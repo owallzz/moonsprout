@@ -1,4 +1,4 @@
-// Story smoke test (docs/STORY_MATRIX.md). Host-only file, built into the game library (not in the
+﻿// Story smoke test (docs/STORY_MATRIX.md). Host-only file, built into the game library (not in the
 // matching build).
 //
 // MPPM_STORY_TEST=<target> boots the disc, leaves the title for Story, skips the file select, sets
@@ -40,6 +40,7 @@
 #include "Game/Cave/Info.h"
 #include "Morimura/Zukan.h"
 #include "Screen/Game2DMgr.h"
+#include "Screen/screenMgr.h"
 #include "Dolphin/pad.h"
 #include "p2_host.h"
 
@@ -189,7 +190,10 @@ void check_wait()
 
 Game::SingleGameSection* story_section()
 {
-	if (Game::gameSystem == nullptr || !Game::gameSystem->isStoryMode()) return nullptr;
+	// ZukanState::init switches the mode to GSM_PIKLOPEDIA while the Piklopedia is open.
+	if (Game::gameSystem == nullptr || (!Game::gameSystem->isStoryMode() && Game::gameSystem->mMode != Game::GSM_PIKLOPEDIA)) {
+		return nullptr;
+	}
 	return static_cast<Game::SingleGameSection*>(Game::gameSystem->getSection());
 }
 
@@ -352,7 +356,14 @@ extern "C" int p2_story_active(void)
 	return sTarget.kind != K_None;
 }
 
-extern "C" int p2_story_skip_save(void) { return p2_story_active() && sTarget.kind == K_Cave; }
+// The save screen between floors (and after the cave entrance, for area:C:enter) is taken as answered, but only once it has finished loading:
+// leaving for SGS_Load while it still loads panics in Screen::Mgr::reset ("can't reset", the
+// lockout-skip crash).
+extern "C" int p2_story_skip_save(void)
+{
+	if (!p2_story_active() || !(sTarget.kind == K_Cave || (sTarget.kind == K_Area && sTarget.enter))) return 0;
+	return Screen::gGame2DMgr != nullptr && !Screen::gGame2DMgr->mScreenMgr->isCurrentSceneLoading();
+}
 
 extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 {

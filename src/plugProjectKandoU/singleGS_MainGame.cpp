@@ -448,7 +448,7 @@ void GameState::exec(SingleGameSection* game)
 	if (mInSaveScreen) {
 		particle2dMgr->update();
 		Screen::gGame2DMgr->update();
-		if ((u8)Screen::gGame2DMgr->check_Save()) {
+		if ((u8)Screen::gGame2DMgr->check_Save() PC_ONLY(|| p2_story_skip_save())) {
 			// MapEnter type isnt used when loading into caves, someone put 100 here for the funny
 			LoadArg arg(100, true, false, false);
 			transit(game, SGS_Load, &arg);

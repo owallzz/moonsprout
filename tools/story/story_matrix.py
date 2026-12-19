@@ -151,7 +151,8 @@ def run_one(args, target, logdir):
         "MPPM_STORY_TEST": target,
         "MPPM_STORY_TICKS": str(args.ticks),
         "MPPM_SKIP_LAUNCHER": "1",  # straight to the title; the start menu would hold the run
-        "MPPM_AUDIO": "0",
+        # Audio stays on (silent through the dummy driver): with MPPM_AUDIO=0 the sound scene's first
+        # load never completes and every cave hangs in Load (PSSystem::Scene::scene1stLoadSync).
         "SDL_AUDIODRIVER": "dummy",
         # Keep physical controllers out of the run.
         "SDL_XINPUT_ENABLED": "0", "SDL_JOYSTICK_RAWINPUT": "0", "SDL_JOYSTICK_HIDAPI": "0",
