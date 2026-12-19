@@ -33,6 +33,7 @@
 #include "Game/MapMgr.h"
 #include "Iterator.h"
 #include "Game/Piki.h"
+#include "Game/PikiMgr.h"
 #include "Game/Entities/ItemHole.h"
 #include "Game/Entities/ItemCave.h"
 #include "Game/Entities/ItemBigFountain.h"
@@ -225,7 +226,8 @@ void drive_area(Game::SingleGameSection* game, int state, PADStatus* st)
 		if (cave == nullptr) finish(false, "no cave entrance in course %d", sTarget.course);
 		printf("mppm: story: entering cave %s from course %d\n", cave->mCaveID.getStr(), sTarget.course);
 		fflush(stdout);
-		sActionTaken = true;
+		sActionTaken       = true;
+		game->mCurrentCave = cave; // what openCaveInMenu sets; the cave-in movie starts from it
 		game->goCave(cave);
 		wait_for("the cave");
 		return;
@@ -284,8 +286,20 @@ void drive_cave(Game::SingleGameSection* game, int state, PADStatus* st)
 	}
 }
 
-void drive_zukan(int state, PADStatus* st)
+void drive_zukan(Game::SingleGameSection* game, int state, PADStatus* st)
 {
+	// The Piklopedia is entered from the world map, as the player does (straight from the file
+	// select its load never finishes).
+	if (state == Game::SingleGame::SGS_Select) {
+		if (sInState >= 300 && !sActionTaken) {
+			sActionTaken = true;
+			Game::SingleGame::ZukanStateArg arg;
+			arg.mZukanType = sTarget.sub == 0 ? Game::SingleGame::ZukanType_Enemy : Game::SingleGame::ZukanType_Item;
+			arg.mCourseID  = 0;
+			game->mCurrentState->transit(game, Game::SingleGame::SGS_Zukan, &arg);
+		}
+		return;
+	}
 	if (state != Game::SingleGame::SGS_Zukan) return;
 	if (sWaitFor != nullptr) sWaitFor = nullptr;
 	const int id = sTarget.sub == 0 ? Screen::gGame2DMgr->getZukanEnemyCurrSelectId() : Screen::gGame2DMgr->getZukanItemCurrSelectId();
@@ -302,6 +316,19 @@ void drive_zukan(int state, PADStatus* st)
 
 void drive_ending(Game::SingleGameSection* game, int state, PADStatus* st)
 {
+	// The ending is entered from a loaded area, as the repay demo does at the end of a day
+	// (MainGameState::exec, RDS_GoToPayDebt / RDS_GameComplete): it clears the game heap first.
+	if (state == Game::SingleGame::SGS_Game && !sActionTaken) {
+		if (sInState < 300 || movie_busy()) return;
+		sActionTaken = true;
+		Game::pikiMgr->forceEnterPikmins(false);
+		game->saveToGeneratorCache(game->mCurrentCourseInfo);
+		game->advanceDayCount();
+		Game::gameSystem->setPause(false, "story-test", 3);
+		Game::SingleGame::EndingArg arg(sTarget.sub == 1 ? Game::SingleGame::EndingState::Ending_IsComplete : 0);
+		game->mCurrentState->transit(game, Game::SingleGame::SGS_Ending, &arg);
+		return;
+	}
 	if (state != Game::SingleGame::SGS_Ending) {
 		if (sLastEnding >= 0) finish(false, "left the ending for state %s", state_name(state));
 		return;
@@ -386,17 +413,18 @@ extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 	}
 	case K_Zukan: {
 		Morimura::TZukanBase::mShowAllObjects = true;
-		Game::SingleGame::ZukanStateArg arg;
-		arg.mZukanType = sTarget.sub == 0 ? Game::SingleGame::ZukanType_Enemy : Game::SingleGame::ZukanType_Item;
-		arg.mCourseID  = 0;
-		state->transit(game, Game::SingleGame::SGS_Zukan, &arg);
+		state->transit(game, Game::SingleGame::SGS_Select, nullptr); // the world map; see drive_zukan
 		wait_for("the Piklopedia");
 		break;
 	}
 	case K_Ending: {
+		// Valley of Repose first; drive_ending moves from there to the ending.
 		Game::playData->setStoryFlag(Game::STORY_DebtPaid);
-		Game::SingleGame::EndingArg arg(sTarget.sub == 1 ? Game::SingleGame::EndingState::Ending_IsComplete : 0);
-		state->transit(game, Game::SingleGame::SGS_Ending, &arg);
+		game->mCurrentCourseInfo = Game::stageList->getCourseInfo(0);
+		game->mDisplayWiper      = game->mWipeInFader;
+		game->mWipeInFader->start(4.0f);
+		Game::SingleGame::LoadArg arg(Game::SingleGame::MapEnter_NewDay, false, true, false);
+		state->transit(game, Game::SingleGame::SGS_Load, &arg);
 		wait_for("the ending");
 		break;
 	}
@@ -428,7 +456,7 @@ extern "C" void p2_story_pad(PADStatus* st)
 	switch (sTarget.kind) {
 	case K_Area: drive_area(game, state, st); break;
 	case K_Cave: drive_cave(game, state, st); break;
-	case K_Zukan: drive_zukan(state, st); break;
+	case K_Zukan: drive_zukan(game, state, st); break;
 	case K_Ending: drive_ending(game, state, st); break;
 	default: break;
 	}

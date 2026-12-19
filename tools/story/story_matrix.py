@@ -19,9 +19,10 @@ import subprocess
 import sys
 import time
 
-# Caves per course in the USA release: Valley of Repose 1, Awakening Wood 4, Perplexing Pool 5,
-# Wistful Wild 4. A target past the end fails with "course C has N caves", which shows the real count.
-CAVES_PER_COURSE = [1, 4, 5, 4]
+# Caves per course in the USA release, in caveinfo order: Valley of Repose 3 (t_01 to t_03), Awakening
+# Wood 4 (f_01 to f_04), Perplexing Pool 4 (y_01 to y_04; index 4 is the unused "test" cave), Wistful
+# Wild 3 (l_01 to l_03).
+CAVES_PER_COURSE = [3, 4, 4, 3]
 COURSE_NAMES = ["Valley of Repose", "Awakening Wood", "Perplexing Pool", "Wistful Wild"]
 
 
@@ -59,6 +60,7 @@ def run_one(args, target, logdir):
     env.update({
         "MPPM_STORY_TEST": target,
         "MPPM_STORY_TICKS": str(args.ticks),
+        "MPPM_SKIP_LAUNCHER": "1",  # straight to the title; the start menu would hold the run
         "MPPM_AUDIO": "0",
         "SDL_AUDIODRIVER": "dummy",
         # Keep physical controllers out of the run.

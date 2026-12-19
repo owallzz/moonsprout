@@ -8,10 +8,11 @@ title into one part of story mode, plays it with scripted input, and ends with a
 ## One run
 
 ```sh
-MPPM_STORY_TEST=cave:1:2 ./build-pc/mppm "<Pikmin 2 (USA).iso>" --headless-ticks
+MPPM_SKIP_LAUNCHER=1 MPPM_STORY_TEST=cave:1:2 ./build-pc/mppm "<Pikmin 2 (USA).iso>" --headless-ticks
 ```
 
-The run leaves the title for Story, skips the file select and sets up a development save: every
+`MPPM_SKIP_LAUNCHER=1` is needed: with a disc on the command line the start menu would otherwise hold
+the run before the title. The run leaves the title for Story, skips the file select and sets up a development save: every
 course open, every cutscene marked as seen, every Pikmin type known, 40 flowered Pikmin of each
 colour in the Onions (so a day never starts in extinction) and day 10. Then it goes to the target:
 
@@ -20,8 +21,8 @@ colour in the Onions (so a day never starts in extinction) and day 10. Then it g
 | `area:C` | Course C above ground (0 Valley of Repose, 1 Awakening Wood, 2 Perplexing Pool, 3 Wistful Wild): loads it as a new day and plays. | The area is still running after `MPPM_STORY_TICKS` reads. |
 | `area:C:enter` | The same, then enters the course's first cave through its entrance (the real cave-in path and movie). | The cave's first floor is running after half of `MPPM_STORY_TICKS`. |
 | `cave:C:K` | Cave K (0-based, in the course's caveinfo order) of course C, loaded as a cave save would load it, with 25 red, blue and yellow Pikmin. On each floor it plays, then goes down the hole (the real hole-in movie and floor load, the save screen taken as answered). On the last floor it takes the geyser out. | Every floor loaded in turn and the cave result screen came up. |
-| `zukan:teki` / `zukan:pellet` | The Piklopedia or the Treasure Hoard with every entry shown (`TZukanBase::mShowAllObjects`), stepped down with the d-pad. | Still running after 4 × `MPPM_STORY_TICKS` reads; the log lists each entry shown. |
-| `ending:debt` / `ending:complete` | The ending after paying the debt, or after collecting every treasure: movie, credits, final results, with A pressed now and then. | Still in the ending after 4 × `MPPM_STORY_TICKS` reads; the log lists each ending step. |
+| `zukan:teki` / `zukan:pellet` | The world map, then the Piklopedia or the Treasure Hoard from there, with every entry shown (`TZukanBase::mShowAllObjects`), stepped down with the d-pad. | Still running after 4 × `MPPM_STORY_TICKS` reads; the log lists each entry shown. |
+| `ending:debt` / `ending:complete` | The Valley of Repose, then the ending as the repay demo enters it at the end of a day (debt paid, or every treasure): movie, credits, final results, with A pressed now and then. | Still in the ending after 4 × `MPPM_STORY_TICKS` reads; the log lists each ending step. |
 
 In areas and caves, A is pressed every 90 reads so that message boxes do not hold the run.
 
@@ -47,7 +48,8 @@ title hook in `port/game/net/vs_boot.cpp`. The code is in `port/game/story/story
 python3 tools/story/story_matrix.py --disc "<Pikmin 2 (USA).iso>"
 ```
 
-runs all 26 targets (4 areas, 4 cave entries, 14 caves, 2 Piklopedia views, 2 endings) and writes
+runs all 26 targets (4 areas, 4 cave entries, 14 caves, 2 Piklopedia views, 2 endings; Perplexing
+Pool's fifth caveinfo entry is the unused `test` cave and is left out) and writes
 `story-matrix.md`, `story-matrix.json` and one log per target in `story-matrix_logs/`. `--only`
 picks targets, `--ticks` sets `MPPM_STORY_TICKS` and `--timeout` the seconds before a run counts
 as hung. On Windows run it from a Developer PowerShell after building; the default executable is
