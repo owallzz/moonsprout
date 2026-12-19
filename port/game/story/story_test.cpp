@@ -245,11 +245,27 @@ void drive_area(Game::SingleGameSection* game, int state, PADStatus* st)
 	}
 }
 
+// The demo (movie) last seen playing, so that an early exit says why (s05_pikminzero extinction,
+// s03_orimadown captain down, s0B_cv_escape escape, ...).
+char sLastMovie[32] = "none";
+
+void note_movie()
+{
+	if (Game::moviePlayer == nullptr || Game::moviePlayer->mDemoState == Game::DEMOSTATE_Inactive) return;
+	Game::MovieConfig* config = Game::moviePlayer->mCurrentConfig;
+	const char* name          = config != nullptr ? config->mParam.mDemoName.mData : nullptr;
+	if (name == nullptr || strcmp(name, sLastMovie) == 0) return;
+	snprintf(sLastMovie, sizeof(sLastMovie), "%s", name);
+	printf("mppm: story: movie %s\n", sLastMovie);
+	fflush(stdout);
+}
+
 void drive_cave(Game::SingleGameSection* game, int state, PADStatus* st)
 {
+	note_movie();
 	if (state == Game::SingleGame::SGS_CaveResult) {
 		if (!sActionTaken || sFloorsDone < sFloorMax) {
-			finish(false, "left the cave early on floor %d of %d", sLastFloor + 1, sFloorMax);
+			finish(false, "left the cave early on floor %d of %d (last movie %s)", sLastFloor + 1, sFloorMax, sLastMovie);
 		}
 		if (sInState >= 60) finish(true, "%d of %d floors, out through the geyser", sFloorsDone, sFloorMax);
 		return;
@@ -307,15 +323,34 @@ void drive_zukan(Game::SingleGameSection* game, int state, PADStatus* st)
 	if (state != Game::SingleGame::SGS_Zukan) return;
 	if (sWaitFor != nullptr) sWaitFor = nullptr;
 	const int id = sTarget.sub == 0 ? Screen::gGame2DMgr->getZukanEnemyCurrSelectId() : Screen::gGame2DMgr->getZukanItemCurrSelectId();
+	static bool sSeenIds[1024];
 	if (id != sLastZukanId) {
 		sLastZukanId = id;
-		sZukanSeen++;
+		if (id >= 0 && id < 1024 && !sSeenIds[id]) {
+			sSeenIds[id] = true;
+			sZukanSeen++; // distinct entries
+		}
 		printf("mppm: story: piklopedia entry %d\n", id);
 		fflush(stdout);
 	}
-	// Step down the list; d-pad only, B would leave the Piklopedia.
-	if (sInState > 120 && sInState % 20 == 0) press(st, PAD_BUTTON_DOWN);
-	if (sInState >= sTicks * 4) finish(true, "%d entries shown", sZukanSeen);
+	// Scroll down the list with the main stick held down: zukan2D moves the selection on
+	// Controller::ANALOG_DOWN (held), not on the d-pad. B would leave the Piklopedia.
+	if (sInState > 120) {
+		st[0].err    = PAD_ERR_NONE;
+		st[0].stickY = -100;
+	}
+	// Done at the end of the list (no new entry for 600 reads), or at the budget.
+	static long sLastNew      = 0;
+	static int sSeenAtLastNew = 0;
+	if (sZukanSeen != sSeenAtLastNew) {
+		sSeenAtLastNew = sZukanSeen;
+		sLastNew       = sInState;
+	}
+	const bool atEnd = sInState > 240 && sInState - sLastNew > 600;
+	if (atEnd || sInState >= sTicks * 20) {
+		if (sZukanSeen < 10) finish(false, "only %d entries shown", sZukanSeen);
+		finish(true, "%d entries shown%s", sZukanSeen, atEnd ? ", end of the list" : " (budget reached)");
+	}
 }
 
 void drive_ending(Game::SingleGameSection* game, int state, PADStatus* st)
@@ -408,7 +443,7 @@ extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 		save.mCourseIdx          = sTarget.course;
 		save.mCavePikis.clear();
 		const int caveColors[] = { Game::Blue, Game::Red, Game::Yellow };
-		for (int c : caveColors) save.mCavePikis.getCount(c, Game::Flower) = 25;
+		for (int c : caveColors) save.mCavePikis.getCount(c, Game::Flower) = 33; // 99, the field limit is 100
 
 		game->mCurrentCourseInfo = info;
 		game->mCurrentFloor      = 0;

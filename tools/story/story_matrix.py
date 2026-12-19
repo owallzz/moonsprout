@@ -159,6 +159,12 @@ def run_one(args, target, logdir):
         "SDL_JOYSTICK_WGI": "0", "SDL_JOYSTICK_GAMEINPUT": "0", "SDL_JOYSTICK_DIRECTINPUT": "0",
     })
     cmd = [args.exe, args.disc, "--headless-ticks", "--cvar", "input.backgroundInput=true"]
+    if target.startswith("cave:"):
+        # Caves test that every floor loads, not survival: the captains cannot be knocked out, and
+        # each floor is played for --cave-ticks reads before the hole, so the standing Pikmin are
+        # not worn down to extinction (Hole of Heroes ended early that way).
+        env["MPPM_STORY_TICKS"] = str(min(args.ticks, args.cave_ticks))
+        cmd += ["--cvar", "cheat.invincibleCaptains=true"]
     log_path = os.path.join(logdir, target.replace(":", "_") + ".log")
     start = time.monotonic()
     timed_out = False
@@ -234,6 +240,7 @@ def main():
     ap.add_argument("--out", default="story-matrix", help="output prefix (.md, .json, and a _logs folder)")
     ap.add_argument("--only", nargs="*", help="run only these targets")
     ap.add_argument("--ticks", type=int, default=900, help="pad reads to play per area or floor")
+    ap.add_argument("--cave-ticks", type=int, default=450, help="pad reads to play per cave floor (at most --ticks)")
     ap.add_argument("--timeout", type=int, default=900, help="seconds before a run counts as hung")
     ap.add_argument("--show", action="store_true",
                     help="Windows: show the game windows (by default each run is on a hidden desktop)")
