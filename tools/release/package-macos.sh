@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Packages a macOS build for a release as a drag-to-Applications disk image.
+# Packages a macOS build for a release as a drag-to-Applications disk image, and as a zip of
+# Moonsprout.app with recomplauncher.json beside it (RecompLauncher installs the zip, not the dmg).
 #   tools/release/package-macos.sh <version> <build dir> <output dir> <arch: arm64|x86_64>
 # Run from the repository root on macOS. The app is ad-hoc signed, not notarized.
 set -euo pipefail
@@ -44,5 +45,12 @@ codesign --force --deep --sign - "$app"
 cp tools/release/README-release.txt "$work/dmg/README.txt"
 cp "$app/Contents/Resources/licenses/THIRD-PARTY-NOTICES.txt" "$work/dmg/"
 ln -s /Applications "$work/dmg/Applications"
+# RecompLauncher's zip: Moonsprout.app and recomplauncher.json at the top, nothing else. -y keeps
+# the links inside the bundle as links.
+zip_out="$(cd "$out" && pwd)/$name.zip"
+rm -f "$zip_out"
+(cd "$work/dmg" && zip -qry "$zip_out" Moonsprout.app)
+zip -qj "$zip_out" recomplauncher.json
+
 hdiutil create -volname "Moonsprout" -srcfolder "$work/dmg" -ov -format UDZO "$out/$name.dmg"
 ls -l "$out"

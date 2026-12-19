@@ -24,6 +24,8 @@ $licenses = Join-Path $work 'licenses'
 if ($LASTEXITCODE -ne 0) { throw "collect-licenses.sh failed ($LASTEXITCODE)" }
 Copy-Item -Recurse $licenses (Join-Path $dir 'licenses')
 Copy-Item tools/release/README-release.txt (Join-Path $dir 'README.txt')
+# RecompLauncher reads recomplauncher.json next to Moonsprout.exe (top of the portable zip).
+Copy-Item recomplauncher.json (Join-Path $dir 'recomplauncher.json')
 Get-ChildItem $dir | Format-Table Name, Length
 
 # Installer (no portable.txt: an installed copy keeps its data in %APPDATA%\mppm).

@@ -29,6 +29,8 @@ echo
 echo "### macOS (13 or newer)"
 link "Apple silicon (dmg)" "Moonsprout-$version-macos-arm64.dmg"
 link "Intel (dmg)" "Moonsprout-$version-macos-x86_64.dmg"
+link "Apple silicon (zip, for RecompLauncher)" "Moonsprout-$version-macos-arm64.zip"
+link "Intel (zip, for RecompLauncher)" "Moonsprout-$version-macos-x86_64.zip"
 echo
 if [[ "$tag" == *-* ]]; then
     echo "> [!WARNING]"
