@@ -8,6 +8,10 @@
 #include "types.h"
 #include "stl/utility.h"
 
+// PC: a table index from a NaN (a zero-length vector) is INT_MIN on x86. The GameCube computed the
+// address in 32 bits, so it wrapped to mTable[0]; do the same instead of reading far out of bounds.
+#define JMATH_GC_INDEX(i) PC_SWITCH((int)((u32)(i) & 0x3FFFFFFF), (i))
+
 namespace JMath {
 
 template <typename T>
@@ -56,16 +60,16 @@ struct TAtanTable {
 	{
 		if (x >= 0.0f) {
 			if (x >= y) {
-				return 0.0f == x ? 0.0f : mTable[round_nearest((y * LENGTH) / x)];
+				return 0.0f == x ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))];
 			} else {
-				return HALF_PI - (y == 0.0f ? 0.0f : mTable[round_nearest((x * LENGTH) / y)]);
+				return HALF_PI - (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]);
 			}
 		} else {
 			x = -x;
 			if (x < y) {
-				return (y == 0.0f ? 0.0f : mTable[round_nearest((x * LENGTH) / y)]) + HALF_PI;
+				return (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]) + HALF_PI;
 			} else {
-				return PI - (x == 0.0f ? 0.0f : mTable[round_nearest((y * LENGTH) / x)]);
+				return PI - (x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))]);
 			}
 		}
 	}
@@ -76,15 +80,15 @@ struct TAtanTable {
 		if (x < 0.0f) {
 			x = -x;
 			if (x >= y) {
-				return (x == 0.0f ? 0.0f : mTable[round_nearest((y * LENGTH) / x)]) + -TAngleConstant_<T>::RADIAN_DEG180();
+				return (x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))]) + -TAngleConstant_<T>::RADIAN_DEG180();
 			} else {
-				return -TAngleConstant_<T>::RADIAN_DEG090() - (y == 0.0f ? 0.0f : mTable[round_nearest((x * LENGTH) / y)]);
+				return -TAngleConstant_<T>::RADIAN_DEG090() - (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]);
 			}
 		} else {
 			if (x < y) {
-				return (y == 0.0f ? 0.0f : mTable[round_nearest((x * LENGTH) / y)]) + -TAngleConstant_<T>::RADIAN_DEG090();
+				return (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]) + -TAngleConstant_<T>::RADIAN_DEG090();
 			} else {
-				return -(x == 0.0f ? 0.0f : mTable[round_nearest((y * LENGTH) / x)]);
+				return -(x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))]);
 			}
 		}
 	}
@@ -109,17 +113,17 @@ T TAtanTable<LENGTH, T>::atan_(T v) const
 	if (v >= 0.0f) {
 		T pi_2 = TAngleConstant_<T>::RADIAN_DEG090();
 		if (v > 1.0f) {
-			return pi_2 - mTable[round_nearest(1024 / v)];
+			return pi_2 - mTable[JMATH_GC_INDEX(round_nearest(1024 / v))];
 		} else {
-			return mTable[round_nearest(v * 1024)];
+			return mTable[JMATH_GC_INDEX(round_nearest(v * 1024))];
 		}
 	} else {
 		v      = -v;
 		T pi_2 = -TAngleConstant_<T>::RADIAN_DEG090();
 		if (v > 1.0f) {
-			return pi_2 + mTable[round_nearest(1024 / v)];
+			return pi_2 + mTable[JMATH_GC_INDEX(round_nearest(1024 / v))];
 		} else {
-			return -mTable[round_nearest(v * 1024)];
+			return -mTable[JMATH_GC_INDEX(round_nearest(v * 1024))];
 		}
 	}
 }
