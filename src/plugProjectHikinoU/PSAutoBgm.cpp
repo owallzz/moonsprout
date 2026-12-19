@@ -721,7 +721,7 @@ void AutoBgm::loadConductor(PSSystem::TaskChecker* task)
 	mHeap = (JKRHeap*)JKRHeap::alloc(size, -0x20, nullptr);
 	P2ASSERTLINE(1207, mHeap);
 
-	uptr ptr = (uptr)this;
+	uptr ptr = (uptr)this; PC_ONLY(mTaskChecker = task;) // PC: the loader thread may finish before res is back
 	if (task) {
 		task->advanceTask();
 	}
