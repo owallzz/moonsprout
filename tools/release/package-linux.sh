@@ -15,13 +15,14 @@ notices() { # $1: destination folder
     cp tools/release/README-release.txt "$1/README.txt"
 }
 
-# ---- Portable tar.gz: moonsprout, res/ and the notices in one folder.
+# ---- Portable tar.gz: moonsprout, res/, the notices and recomplauncher.json in one folder.
 dir="$work/Moonsprout"
 mkdir -p "$dir"
 cp "$build/mppm" "$dir/moonsprout"
 strip --strip-debug "$dir/moonsprout"
 cp -r "$build/res" "$dir/res"
 notices "$dir"
+cp recomplauncher.json "$dir/" # RecompLauncher reads it next to the program
 tar -C "$work" -czf "$out/$name.tar.gz" Moonsprout
 
 # ---- AppImage. The game finds res/ next to its executable (SDL_GetBasePath).
@@ -33,6 +34,7 @@ mkdir -p "$app/usr/share/doc/moonsprout"
 notices "$app/usr/share/doc/moonsprout"
 cp packaging/linux/moonsprout.desktop "$app/usr/share/applications/"
 cp port/launcher/res/img/icon-256.png "$app/usr/share/icons/hicolor/256x256/apps/moonsprout.png"
+cp recomplauncher.json "$app/recomplauncher.json" # RecompLauncher reads it at the AppDir root
 export NO_STRIP=1 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 LINUXDEPLOY_OUTPUT_VERSION="$version" LDAI_OUTPUT="$out/$name.AppImage"
 "${LINUXDEPLOY:-linuxdeploy}" --appdir "$app" --output appimage \
     --desktop-file "$app/usr/share/applications/moonsprout.desktop" \

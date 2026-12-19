@@ -95,12 +95,17 @@ gh release view <tag> --json isPrerelease,isDraft,assets,url \
   -q '{url, isPrerelease, isDraft, assets: [.assets[] | {name, size}]}'
 ```
 
-It must have exactly these 7 files, with sizes in the tens of MB (not a few KB):
+It must have exactly these 9 files, with sizes in the tens of MB (not a few KB):
 
 - `Moonsprout-<version>-windows-x64-setup.exe` and `…-windows-x64-portable.zip`
 - `Moonsprout-<version>-linux-x86_64.AppImage` and `…-linux-x86_64.tar.gz`
 - `Moonsprout-<version>-macos-arm64.dmg` and `…-macos-x86_64.dmg`
+- `Moonsprout-<version>-macos-arm64.zip` and `…-macos-x86_64.zip` (the app and `recomplauncher.json`, for RecompLauncher)
 - `SHA256SUMS.txt`
+
+Every package except the installer and the dmg carries `recomplauncher.json` from the repository root
+at its top (and the AppImage at its AppDir root), so RecompLauncher can set the game up. Check it is
+there: `unzip -l …-portable.zip | grep recomplauncher`, `tar -tzf …-linux-x86_64.tar.gz | grep recomplauncher`.
 
 Then:
 
@@ -155,7 +160,8 @@ smoke-tested under Wine (the `org.winehq.Wine` flatpak, headless under `xvfb-run
 | `tools/release/package-linux.sh` | AppImage (linuxdeploy) and portable tar.gz |
 | `tools/release/check-websocket.sh` | Fails unless a Linux binary has libcurl's WebSocket API (online lobby); run by CI and the release |
 | `tools/release/package-windows.ps1` | Inno Setup installer and portable zip (with `portable.txt`) |
-| `tools/release/package-macos.sh` | `Moonsprout.app` in a dmg (ad-hoc signed, not notarized) |
+| `tools/release/package-macos.sh` | `Moonsprout.app` in a dmg (ad-hoc signed, not notarized), and in a zip with `recomplauncher.json` |
+| `recomplauncher.json` | RecompLauncher's setup file (disc check, settings, saves); every package copies it |
 | `tools/release/notes.sh` | The release notes, with download links first |
 | `tools/release/README-release.txt` | The `README.txt` that ships in every package |
 | `packaging/` | Windows icon, version resource and installer script; Linux desktop file; macOS `Info.plist` |

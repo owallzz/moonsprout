@@ -53,11 +53,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # llvm: llvm-objcopy for the game's symbol renaming (CMakeLists.txt); Xcode has no objcopy.
-      - name: Install tools
-        run: brew install ninja llvm
+      # The runner image already has Ninja and Homebrew's llvm@18 (llvm-objcopy for the game's symbol
+      # renaming, CMakeLists.txt; Xcode has no objcopy). Don't `brew install` them: Homebrew no longer
+      # has bottles for Intel macOS, so it builds LLVM and its dependencies from source for hours.
+      - name: Check tools
+        run: |
+          ninja --version
+          objcopy="$(brew --prefix llvm@18)/bin/llvm-objcopy"
+          "$objcopy" --version | head -2
+          echo "P2_OBJCOPY=$objcopy" >> "$GITHUB_ENV"
       - name: Configure
-        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$(brew --prefix llvm)/bin/llvm-objcopy"
+        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY"
       - name: Build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
 

@@ -72,6 +72,13 @@ Download the build for your system from the
 | Linux (x86_64) | `Moonsprout-<version>-linux-x86_64.AppImage` or `…-linux-x86_64.tar.gz` | Run `chmod +x` on the AppImage, then start it. Needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, SteamOS 3.6 and later) and a Vulkan driver. |
 | macOS 13+ (Apple silicon / Intel) | `Moonsprout-<version>-macos-arm64.dmg` / `…-macos-x86_64.dmg` | Drag Moonsprout to Applications. The app isn't notarized, so the first time, right-click it and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Moonsprout.app`. |
 
+You can also install and update Moonsprout with [RecompLauncher](https://recomplauncher.com): it
+reads `recomplauncher.json` from each release, checks your disc image, shows the main video
+settings on the game's page and backs up your saves. Started from RecompLauncher, Moonsprout keeps
+its settings, saves and mods in the game's `recompdata` folder instead of your user data folder,
+and leaves update checks to the launcher. Saves from a copy you started on its own aren't moved
+over: bring them in with the Save Manager.
+
 On first start, choose a look (Modern or Original), then **Choose Disc Image** and pick your
 `GPVE01` image (`.iso`, `.gcm`, `.ciso`, `.gcz`, `.rvz`, `.wia`, `.nfs` or `.tgc`). Settings and
 saves are stored in your user data folder (`~/.local/share/mppm` on Linux,

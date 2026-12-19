@@ -1,0 +1,143 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Moonsprout",
+  "repo": "owallzz/moonsprout",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image of Pikmin 2, USA release (GPVE01): .iso, .gcm, .rvz, .ciso, .gcz, .wia, .nfs or .tgc.",
+      "help": "Dumped from your own disc. The European and Japanese releases don't work with this build.",
+      "formats": [{ "type": "file", "extensions": ["iso", "gcm", "rvz", "ciso", "gcz", "wia", "nfs", "tgc"] }],
+      "check": { "ids": ["GPVE01"] },
+      "dumps": [{ "name": "USA", "size": 1459978240, "crc32": "3541416b" }]
+    }
+  ],
+  "start": {
+    "program": ["Moonsprout.exe", "Moonsprout.app", "Moonsprout-linux-x86_64.AppImage", "moonsprout"],
+    "args": ["{input:game}", "--play"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [{ "path": "{data}/config.json" }],
+      "game_path": "backend.discPath"
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen", "label": "Fullscreen", "group": "Display",
+      "help": "Fill the whole screen. F11 or Alt+Enter switches in game too.",
+      "choices": [
+        { "label": "Off", "set": { "video.fullscreen": "false" } },
+        { "label": "On", "set": { "video.fullscreen": "true" } }
+      ],
+      "defaults": { "video.fullscreen": "false" }
+    },
+    {
+      "id": "aspect", "label": "Aspect Ratio", "group": "Display",
+      "help": "Automatic shows more of the world on wide screens. Original keeps the GameCube's 4:3 picture.",
+      "choices": [
+        { "label": "Automatic", "set": { "video.aspectRatio": "\"auto\"" } },
+        { "label": "Original (4:3)", "set": { "video.aspectRatio": "\"original\"" } },
+        { "label": "16:10", "set": { "video.aspectRatio": "\"16:10\"" } },
+        { "label": "16:9", "set": { "video.aspectRatio": "\"16:9\"" } },
+        { "label": "21:9", "set": { "video.aspectRatio": "\"21:9\"" } },
+        { "label": "Stretch to Window", "set": { "video.aspectRatio": "\"stretch\"" } }
+      ],
+      "defaults": { "video.aspectRatio": "\"auto\"" }
+    },
+    {
+      "id": "vsync", "label": "VSync", "group": "Display",
+      "help": "Match the picture to your monitor to avoid tearing. The game's speed doesn't change either way.",
+      "choices": [
+        { "label": "On", "set": { "video.vsync": "true" } },
+        { "label": "Off", "set": { "video.vsync": "false" } }
+      ],
+      "defaults": { "video.vsync": "true" }
+    },
+    {
+      "id": "framerate", "label": "Frame Rate", "group": "Display",
+      "help": "Original is 30 in the field and 60 in menus, as on a GameCube. The game's speed never changes.",
+      "choices": [
+        { "label": "Original (30 / 60)", "set": { "video.frameRate": "\"original\"" } },
+        { "label": "Match Display", "set": { "video.frameRate": "\"display\"" } },
+        { "label": "60 FPS", "set": { "video.frameRate": "\"60\"" } },
+        { "label": "120 FPS", "set": { "video.frameRate": "\"120\"" } },
+        { "label": "144 FPS", "set": { "video.frameRate": "\"144\"" } },
+        { "label": "Unlimited", "set": { "video.frameRate": "\"unlimited\"" } }
+      ],
+      "defaults": { "video.frameRate": "\"original\"" }
+    },
+    {
+      "id": "resolution", "label": "Internal Resolution", "group": "Quality",
+      "help": "What the game is drawn at. Auto matches your window; 1x is the GameCube's own.",
+      "choices": [
+        { "label": "Auto (matches window)", "set": { "video.internalResolution": "0" } },
+        { "label": "1x (GameCube)", "set": { "video.internalResolution": "1" } },
+        { "label": "2x", "set": { "video.internalResolution": "2" } },
+        { "label": "3x", "set": { "video.internalResolution": "3" } },
+        { "label": "4x", "set": { "video.internalResolution": "4" } },
+        { "label": "6x", "set": { "video.internalResolution": "6" } },
+        { "label": "8x", "set": { "video.internalResolution": "8" } }
+      ],
+      "defaults": { "video.internalResolution": "0" }
+    },
+    {
+      "id": "anisotropy", "label": "Texture Filtering", "group": "Quality",
+      "help": "Keeps textures sharp at shallow angles. Costs almost nothing on modern graphics cards.",
+      "choices": [
+        { "label": "Original", "set": { "video.anisotropy": "1" } },
+        { "label": "2x", "set": { "video.anisotropy": "2" } },
+        { "label": "4x", "set": { "video.anisotropy": "4" } },
+        { "label": "8x", "set": { "video.anisotropy": "8" } },
+        { "label": "16x", "set": { "video.anisotropy": "16" } }
+      ],
+      "defaults": { "video.anisotropy": "1" }
+    },
+    {
+      "id": "volume", "label": "Master Volume", "group": "Audio",
+      "slider": { "key": "audio.masterVolume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "audio.masterVolume": "80" }
+    },
+    {
+      "id": "bootlogos", "label": "Boot Logos", "group": "Game",
+      "help": "The Nintendo and Dolby logos before the title screen.",
+      "choices": [
+        { "label": "Skip", "set": { "game.skipBootLogos": "true" } },
+        { "label": "Show", "set": { "game.skipBootLogos": "false" } }
+      ],
+      "defaults": { "game.skipBootLogos": "true" }
+    },
+    {
+      "id": "backend", "label": "Graphics Backend", "group": "Advanced", "advanced": true,
+      "help": "Automatic picks the best one for your system. Change it only if the game won't start.",
+      "choices": [
+        { "label": "Automatic", "set": { "backend.graphicsBackend": "\"auto\"" } },
+        { "label": "Vulkan", "set": { "backend.graphicsBackend": "\"vulkan\"" } },
+        { "label": "Direct3D 12 (Windows)", "set": { "backend.graphicsBackend": "\"d3d12\"" } },
+        { "label": "Metal (Mac)", "set": { "backend.graphicsBackend": "\"metal\"" } }
+      ],
+      "defaults": { "backend.graphicsBackend": "\"auto\"" }
+    }
+  ],
+  "looks": { "graphics_key": "backend.graphicsBackend", "in": "main" },
+  "saves": ["{data}/USA", "{data}/MemoryCard*.raw", "{data}/config.json", "{data}/keyboard_bindings.dat"],
+  "folders": {
+    "saves": [{ "path": "{data}/USA" }],
+    "mods": [{ "path": "{data}/mods" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Saves Folder", "help": "Your memory card saves (one .gci file per save).", "open": "saves" },
+    { "id": "mods", "label": "Open Mods Folder", "help": "Data mods, one folder each. Turn them on or off in Moonsprout's Mods window.", "open": "mods" }
+  ],
+  "exit_codes": {
+    "1": "Moonsprout couldn't open your disc image. Check that it's still there, or pick it again on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10" },
+    "linux": { "glibc": "2.39" },
+    "macos": { "version": "13" }
+  }
+}

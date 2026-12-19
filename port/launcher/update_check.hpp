@@ -15,6 +15,11 @@
 
 namespace mppm::launcher::update_check {
 
+// True when RecompLauncher started this process (RECOMPLAUNCHER=1). It installs and updates the
+// game itself, so begin() does nothing, even forced, and summary() says the launcher keeps it up to
+// date. The settings window and the first-run card hide their update controls.
+bool managed();
+
 enum class State {
     Idle,      // not started (checks off, or the start menu has not asked yet)
     Checking,  // request in flight

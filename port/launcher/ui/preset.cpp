@@ -8,6 +8,7 @@
 
 #include "../branding.hpp"
 #include "../settings.hpp"
+#include "../update_check.hpp"
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_timer.h>
@@ -251,15 +252,18 @@ PresetWindow::PresetWindow(bool firstRun) : WindowSmall("modal"), mFirstRun(firs
         mCards.push_back(std::move(card));
     }
 
-    auto* updates = append(mDialog, "preset-updates");
-    // A question, not a setting changed from its default: no "modified" marker.
-    mUpdateToggle = std::make_unique<BoolButton>(updates,
-        bind(settings().interface.checkForUpdates,
-            {.key = "Check for Updates", .isModified = [] { return false; }}));
-    append_text(append(updates, "preset-caption"),
-        fmt::format("Tell me when a new version of {0} is out. {0} asks GitHub at startup; "
-                    "nothing\u00A0is\u00A0downloaded.",
-            branding::kProductName));
+    // Under RecompLauncher there is no update check to agree to (launcher::update_check::managed).
+    if (!launcher::update_check::managed()) {
+        auto* updates = append(mDialog, "preset-updates");
+        // A question, not a setting changed from its default: no "modified" marker.
+        mUpdateToggle = std::make_unique<BoolButton>(updates,
+            bind(settings().interface.checkForUpdates,
+                {.key = "Check for Updates", .isModified = [] { return false; }}));
+        append_text(append(updates, "preset-caption"),
+            fmt::format("Tell me when a new version of {0} is out. {0} asks GitHub at startup; "
+                        "nothing\u00A0is\u00A0downloaded.",
+                branding::kProductName));
+    }
 
     // The card's own key hints (DESIGN 5.17): the start menu's prompt is dimmed behind the scrim.
     mHints = append(mDialog, "button-prompts");
