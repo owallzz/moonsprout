@@ -53,7 +53,8 @@ Pool's fifth caveinfo entry is the unused `test` cave and is left out) and write
 `story-matrix.md`, `story-matrix.json` and one log per target in `story-matrix_logs/`. `--only`
 picks targets, `--ticks` sets `MPPM_STORY_TICKS` and `--timeout` the seconds before a run counts
 as hung. On Windows run it from a Developer PowerShell after building; the default executable is
-`build-pc\mppm.exe`.
+`build-pc\mppm.exe`. On Windows each run is started on a separate, invisible desktop, so no game
+window pops up while the matrix runs; `--show` puts the windows back on the normal desktop.
 
 ## What it does not cover
 

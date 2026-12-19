@@ -50,6 +50,96 @@ def describe(target):
             "ending:complete": "Ending (all treasures)"}.get(target, target)
 
 
+class HiddenDesktop:
+    """Windows: run each mppm on a separate, invisible desktop so no game window pops up.
+
+    The desktop lives in the user's window station, so the GPU and the game run as usual; it is
+    simply never switched to. Output goes through an inherited pipe, as with subprocess.
+    """
+
+    def __init__(self):
+        import ctypes
+        import ctypes.wintypes as wt
+        self.ct, self.wt = ctypes, wt
+        self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.u32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.u32.CreateDesktopW.restype = wt.HANDLE
+        self.u32.CreateDesktopW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, ctypes.c_void_p, wt.DWORD, wt.DWORD, ctypes.c_void_p]
+        self.u32.CloseDesktop.argtypes = [wt.HANDLE]
+        self.k32.CreateProcessW.argtypes = [wt.LPCWSTR, wt.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wt.BOOL, wt.DWORD,
+                                            ctypes.c_void_p, wt.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p]
+        self.k32.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+        self.k32.WaitForSingleObject.restype = wt.DWORD
+        self.k32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+        self.k32.TerminateProcess.argtypes = [wt.HANDLE, wt.UINT]
+        self.k32.CloseHandle.argtypes = [wt.HANDLE]
+        self.name = f"mppm-story-{os.getpid()}"
+        GENERIC_ALL = 0x10000000
+        self.handle = self.u32.CreateDesktopW(self.name, None, None, 0, GENERIC_ALL, None)
+        if not self.handle:
+            raise OSError(f"CreateDesktopW failed ({ctypes.get_last_error()})")
+
+        class STARTUPINFOW(ctypes.Structure):
+            _fields_ = [("cb", wt.DWORD), ("lpReserved", wt.LPWSTR), ("lpDesktop", wt.LPWSTR), ("lpTitle", wt.LPWSTR),
+                        ("dwX", wt.DWORD), ("dwY", wt.DWORD), ("dwXSize", wt.DWORD), ("dwYSize", wt.DWORD),
+                        ("dwXCountChars", wt.DWORD), ("dwYCountChars", wt.DWORD), ("dwFillAttribute", wt.DWORD),
+                        ("dwFlags", wt.DWORD), ("wShowWindow", wt.WORD), ("cbReserved2", wt.WORD),
+                        ("lpReserved2", ctypes.c_void_p), ("hStdInput", wt.HANDLE), ("hStdOutput", wt.HANDLE),
+                        ("hStdError", wt.HANDLE)]
+
+        class PROCESS_INFORMATION(ctypes.Structure):
+            _fields_ = [("hProcess", wt.HANDLE), ("hThread", wt.HANDLE), ("dwProcessId", wt.DWORD),
+                        ("dwThreadId", wt.DWORD)]
+
+        self.STARTUPINFOW, self.PROCESS_INFORMATION = STARTUPINFOW, PROCESS_INFORMATION
+
+    def close(self):
+        self.u32.CloseDesktop(self.handle)
+
+    def run(self, cmd, env, timeout):
+        """Returns (output bytes, exit code or None on timeout)."""
+        import msvcrt
+        import threading
+        ct, wt = self.ct, self.wt
+        rfd, wfd = os.pipe()
+        os.set_inheritable(wfd, True)
+        wh = msvcrt.get_osfhandle(wfd)
+        si = self.STARTUPINFOW()
+        si.cb = ct.sizeof(si)
+        si.lpDesktop = self.name
+        si.dwFlags = 0x100  # STARTF_USESTDHANDLES
+        si.hStdInput = None
+        si.hStdOutput = wh
+        si.hStdError = wh
+        pi = self.PROCESS_INFORMATION()
+        block = "".join(f"{k}={v}\0" for k, v in env.items()) + "\0"
+        env_buf = ct.create_unicode_buffer(block, len(block))
+        CREATE_UNICODE_ENVIRONMENT, CREATE_NO_WINDOW = 0x400, 0x08000000
+        ok = self.k32.CreateProcessW(None, ct.create_unicode_buffer(subprocess.list2cmdline(cmd)), None, None, True,
+                                     CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env_buf, None,
+                                     ct.byref(si), ct.byref(pi))
+        os.close(wfd)
+        if not ok:
+            os.close(rfd)
+            raise OSError(f"CreateProcessW failed ({ct.get_last_error()})")
+        chunks = []
+        reader = threading.Thread(target=lambda: chunks.extend(iter(lambda: os.read(rfd, 65536), b"")), daemon=True)
+        reader.start()
+        code = None
+        if self.k32.WaitForSingleObject(pi.hProcess, int(timeout * 1000)) == 0:
+            c = wt.DWORD()
+            self.k32.GetExitCodeProcess(pi.hProcess, ct.byref(c))
+            code = c.value
+        else:
+            self.k32.TerminateProcess(pi.hProcess, 1)
+            self.k32.WaitForSingleObject(pi.hProcess, 10000)
+        reader.join(10)
+        os.close(rfd)
+        self.k32.CloseHandle(pi.hThread)
+        self.k32.CloseHandle(pi.hProcess)
+        return b"".join(chunks), code
+
+
 RESULT_RE = re.compile(r"mppm: story: RESULT (\S+) (PASS|FAIL) (.*)$")
 CAVE_RE = re.compile(r"mppm: story: cave (\S+) \(([^)]*)\)")
 FLOOR_RE = re.compile(r"mppm: story: floor (\d+) of (\d+) loaded")
@@ -72,14 +162,19 @@ def run_one(args, target, logdir):
     start = time.monotonic()
     timed_out = False
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-        try:
-            proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=args.timeout)
-            output = proc.stdout.decode("utf-8", errors="replace")
-            code = proc.returncode
-        except subprocess.TimeoutExpired as e:
-            output = (e.stdout or b"").decode("utf-8", errors="replace")
-            code = None
-            timed_out = True
+        if args.desktop is not None:
+            raw, code = args.desktop.run(cmd, env, args.timeout)
+            output = raw.decode("utf-8", errors="replace")
+            timed_out = code is None
+        else:
+            try:
+                proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=args.timeout)
+                output = proc.stdout.decode("utf-8", errors="replace")
+                code = proc.returncode
+            except subprocess.TimeoutExpired as e:
+                output = (e.stdout or b"").decode("utf-8", errors="replace")
+                code = None
+                timed_out = True
         log.write(output)
     secs = time.monotonic() - start
 
@@ -139,9 +234,17 @@ def main():
     ap.add_argument("--only", nargs="*", help="run only these targets")
     ap.add_argument("--ticks", type=int, default=900, help="pad reads to play per area or floor")
     ap.add_argument("--timeout", type=int, default=900, help="seconds before a run counts as hung")
+    ap.add_argument("--show", action="store_true",
+                    help="Windows: show the game windows (by default each run is on a hidden desktop)")
     args = ap.parse_args()
     if not args.disc:
         ap.error("--disc (or MPPM_DISC) is required")
+    args.desktop = None
+    if platform.system() == "Windows" and not args.show:
+        try:
+            args.desktop = HiddenDesktop()
+        except OSError as e:
+            print(f"story_matrix: no hidden desktop ({e}); the game windows will show", flush=True)
 
     targets = args.only or all_targets()
     logdir = args.out + "_logs"
@@ -157,6 +260,8 @@ def main():
         print(f"{row['result']} ({row['seconds']} s) {row.get('detail', '')}", flush=True)
         write_report(rows, args.out, meta)
     passed = write_report(rows, args.out, meta)
+    if args.desktop is not None:
+        args.desktop.close()
     print(f"{passed} of {len(rows)} passed; wrote {args.out}.md and {args.out}.json")
     return 0 if passed == len(rows) else 1
 
