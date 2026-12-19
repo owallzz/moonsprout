@@ -1,6 +1,7 @@
 #include "update_check.hpp"
 
 #include "branding.hpp"
+#include "p2_data_dir.hpp"
 #include "settings.hpp"
 
 #include <SDL3/SDL_error.h>
@@ -105,7 +106,15 @@ bool apply_mock() {
 
 } // namespace
 
+bool managed() {
+    return started_by_recomplauncher();
+}
+
 void begin(bool force) {
+    // RecompLauncher installs and updates the game itself: no check at all, not even "Check Now".
+    if (managed()) {
+        return;
+    }
     if (sTask) {
         return; // one request at a time
     }
@@ -175,6 +184,9 @@ bool open_release() {
 }
 
 std::string summary() {
+    if (managed()) {
+        return fmt::format("RecompLauncher keeps {} up to date.", branding::kProductName);
+    }
     switch (sState) {
     case State::Idle:
         return {};

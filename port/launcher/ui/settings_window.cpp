@@ -2120,31 +2120,43 @@ void SettingsWindow::build_interface(Rml::Element* content) {
             .isDisabled = liveOff, .disabledNote = liveOffNote});
 
     rows.section("Updates");
-    rows.toggle(s.interface.checkForUpdates,
-        {
-            .label = "Check for Updates",
-            .help = fmt::format("Look for a new {0} release when the start menu opens. {0} only tells you "
-                                "about it; it never downloads or installs anything. The check contacts "
-                                "GitHub and sends no personal information.",
-                product()),
-        });
-    // The row shows a result only once it was pressed: a quiet startup check that failed is not
-    // the user's question.
-    static bool sCheckNowPressed = false;
-    rows.add_action(
-        {
-            .label = "Check Now",
-            .help = fmt::format("Look for a new {} release now.", product()),
-            .isDisabled = [] { return !action_handler(SettingsAction::CheckForUpdates); },
-            .disabledNote = "Not available yet.",
-        },
-        [] {
-            if (const auto& handler = action_handler(SettingsAction::CheckForUpdates)) {
-                sCheckNowPressed = true;
-                handler();
-            }
-        },
-        [] { return sCheckNowPressed ? action_status(SettingsAction::CheckForUpdates) : Rml::String{}; });
+    if (started_by_recomplauncher()) {
+        // RecompLauncher installs every release itself; the update check is off (update_check.hpp).
+        rows.info(
+            {
+                .label = "Updates",
+                .help = fmt::format("RecompLauncher installs new {0} releases for you, so {0} doesn't "
+                                    "look for them itself.",
+                    product()),
+            },
+            "Kept up to date by RecompLauncher");
+    } else {
+        rows.toggle(s.interface.checkForUpdates,
+            {
+                .label = "Check for Updates",
+                .help = fmt::format("Look for a new {0} release when the start menu opens. {0} only tells you "
+                                    "about it; it never downloads or installs anything. The check contacts "
+                                    "GitHub and sends no personal information.",
+                    product()),
+            });
+        // The row shows a result only once it was pressed: a quiet startup check that failed is not
+        // the user's question.
+        static bool sCheckNowPressed = false;
+        rows.add_action(
+            {
+                .label = "Check Now",
+                .help = fmt::format("Look for a new {} release now.", product()),
+                .isDisabled = [] { return !action_handler(SettingsAction::CheckForUpdates); },
+                .disabledNote = "Not available yet.",
+            },
+            [] {
+                if (const auto& handler = action_handler(SettingsAction::CheckForUpdates)) {
+                    sCheckNowPressed = true;
+                    handler();
+                }
+            },
+            [] { return sCheckNowPressed ? action_status(SettingsAction::CheckForUpdates) : Rml::String{}; });
+    }
 
     rows.section("Notifications");
     rows.toggle(s.interface.controllerToasts,
