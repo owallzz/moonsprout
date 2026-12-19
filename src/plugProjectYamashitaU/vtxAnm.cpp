@@ -230,18 +230,18 @@ void FieldVtxColorMgr::setupFieldVtxColorInfoFromFan(void* fan, int p1, int p2, 
 	u8* vertex0 = static_cast<u8*>(fan);
 	u8* vertex1 = static_cast<u8*>(fan) + p1;
 
-	u16 positionIndex0 = *reinterpret_cast<u16*>(vertex0 + p2);
-	u16 positionIndex1 = *reinterpret_cast<u16*>(vertex1 + p2);
-	u16 colorIndex0    = *reinterpret_cast<u16*>(vertex0 + p3);
-	u16 colorIndex1    = *reinterpret_cast<u16*>(vertex1 + p3);
+	u16 positionIndex0 = BE_READ(u16, vertex0 + p2);
+	u16 positionIndex1 = BE_READ(u16, vertex1 + p2);
+	u16 colorIndex0    = BE_READ(u16, vertex0 + p3);
+	u16 colorIndex1    = BE_READ(u16, vertex1 + p3);
 
 	mInfo[positionIndex0].setVtxColorIndex(colorIndex0);
 	mInfo[positionIndex1].setVtxColorIndex(colorIndex1);
 
 	for (int i = 2; i < p4; i++) {
 		u8* vertex2        = static_cast<u8*>(fan) + i * p1;
-		u16 positionIndex2 = *reinterpret_cast<u16*>(vertex2 + p2);
-		u16 colorIndex2    = *reinterpret_cast<u16*>(vertex2 + p3);
+		u16 positionIndex2 = BE_READ(u16, vertex2 + p2);
+		u16 colorIndex2    = BE_READ(u16, vertex2 + p3);
 		mInfo[positionIndex2].setVtxColorIndex(colorIndex2);
 	}
 }
@@ -257,12 +257,12 @@ void FieldVtxColorMgr::setupFieldVtxColorInfoFromStrip(void* strip, int p1, int 
 	u8* vertex1  = vertices + p1;
 	u8* vertex2  = vertices + 2 * p1;
 
-	u16 positionIndex0 = *reinterpret_cast<u16*>(vertex0 + p2);
-	u16 positionIndex1 = *reinterpret_cast<u16*>(vertex1 + p2);
-	u16 positionIndex2 = *reinterpret_cast<u16*>(vertex2 + p2);
-	u16 colorIndex0    = *reinterpret_cast<u16*>(vertex0 + p3);
-	u16 colorIndex1    = *reinterpret_cast<u16*>(vertex1 + p3);
-	u16 colorIndex2    = *reinterpret_cast<u16*>(vertex2 + p3);
+	u16 positionIndex0 = BE_READ(u16, vertex0 + p2);
+	u16 positionIndex1 = BE_READ(u16, vertex1 + p2);
+	u16 positionIndex2 = BE_READ(u16, vertex2 + p2);
+	u16 colorIndex0    = BE_READ(u16, vertex0 + p3);
+	u16 colorIndex1    = BE_READ(u16, vertex1 + p3);
+	u16 colorIndex2    = BE_READ(u16, vertex2 + p3);
 
 	if (p4 <= 3) {
 		mInfo[positionIndex0].setVtxColorIndex(colorIndex0);
@@ -274,12 +274,12 @@ void FieldVtxColorMgr::setupFieldVtxColorInfoFromStrip(void* strip, int p1, int 
 			u8* v1 = vertices + p1 * (i + 1);
 			u8* v2 = vertices + p1 * (i + 2);
 
-			u16 pos0 = *reinterpret_cast<u16*>(v0 + p2);
-			u16 pos1 = *reinterpret_cast<u16*>(v1 + p2);
-			u16 pos2 = *reinterpret_cast<u16*>(v2 + p2);
-			u16 col0 = *reinterpret_cast<u16*>(v0 + p3);
-			u16 col1 = *reinterpret_cast<u16*>(v1 + p3);
-			u16 col2 = *reinterpret_cast<u16*>(v2 + p3);
+			u16 pos0 = BE_READ(u16, v0 + p2);
+			u16 pos1 = BE_READ(u16, v1 + p2);
+			u16 pos2 = BE_READ(u16, v2 + p2);
+			u16 col0 = BE_READ(u16, v0 + p3);
+			u16 col1 = BE_READ(u16, v1 + p3);
+			u16 col2 = BE_READ(u16, v2 + p3);
 
 			mInfo[pos0].setVtxColorIndex(col0);
 			mInfo[pos1].setVtxColorIndex(col1);
@@ -327,7 +327,7 @@ void FieldVtxColorMgr::setupFieldVtxColorInfo(J3DShape* shape)
 				return;
 			}
 
-			u16 val = *reinterpret_cast<u16*>(ptr + 1);
+			u16 val = BE_READ(u16, ptr + 1);
 			if (ptr[0] == 152) {
 				setupFieldVtxColorInfoFromStrip(&ptr[3], p3, p1, p2, val);
 			} else if (ptr[0] == 160) {

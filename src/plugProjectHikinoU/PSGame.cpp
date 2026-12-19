@@ -31,7 +31,7 @@ u8 CaveFloorInfo::getCaveNoFromID()
 	if (mCaveID.fullView == 'test') {
 		return 0;
 	}
-	return (u8)(mCaveID.byteView[3] - '1');
+	return (u8)(PC_SWITCH((u8)(mCaveID.fullView & 0xFF), mCaveID.byteView[3]) - '1'); // PC: byteView is memory order (little-endian), the number is the low byte
 }
 
 /**
