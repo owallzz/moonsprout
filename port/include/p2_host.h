@@ -197,6 +197,8 @@ extern "C" P2PresentState gP2Present;
 // ---- Online harness (docs/ONLINE_MULTIPLAYER.md, M5.1a): port/net ----
 #include "p2_navi.h"
 #include "p2_net.h"
+// ---- Story smoke test (docs/STORY_MATRIX.md): port/game/story ----
+#include "p2_story.h"
 
 #if defined(_WIN32)
 // The Windows CRT's math.h defines _C2, which the game uses as a member name (HurryUp.h). Read

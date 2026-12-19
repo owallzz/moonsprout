@@ -1,0 +1,436 @@
+// Story smoke test (docs/STORY_MATRIX.md). Host-only file, built into the game library (not in the
+// matching build).
+//
+// MPPM_STORY_TEST=<target> boots the disc, leaves the title for Story, skips the file select, sets
+// up a development save (every course open, every cutscene marked seen, Pikmin in the Onions) and
+// jumps to the target:
+//
+//   area:C            above ground in course C (0 Valley of Repose, 1 Awakening Wood, 2 Perplexing
+//                     Pool, 3 Wistful Wild): load, play MPPM_STORY_TICKS reads.
+//   area:C:enter      the same, then enter the course's first cave through its entrance (the real
+//                     cave-in path and movie) and play on its first floor.
+//   cave:C:K          cave K (0-based, in the course's caveinfo order) of course C, loaded as a cave
+//                     save would load it, then every floor in turn: play, go down the hole (the real
+//                     hole-in movie and floor load), and on the last floor take the geyser out to
+//                     the cave result screen.
+//   zukan:teki        the Piklopedia (creatures), every entry shown, stepped through with the d-pad.
+//   zukan:pellet      the Treasure Hoard, the same.
+//   ending:debt       the ending after paying the debt (movie, credits, final results).
+//   ending:complete   the ending after collecting every treasure.
+//
+// The run ends with one line, `mppm: story: RESULT <target> PASS|FAIL <detail>`, and exit code 0
+// (PASS) or 10 (FAIL: the expected state never came, or the game left it early). A crash ends the
+// run as any other crash does (abort, or exit 5 under --headless-ticks). Each state change is
+// logged as `mppm: story: state <name> ...` so a failing run shows where it stopped.
+#include "Game/SingleGame.h"
+#include "Game/SingleGameSection.h"
+#include "Game/GameSystem.h"
+#include "Game/gamePlayData.h"
+#include "Game/gameStages.h"
+#include "Game/TimeMgr.h"
+#include "Game/MoviePlayer.h"
+#include "Game/mapParts.h"
+#include "Game/MapMgr.h"
+#include "Iterator.h"
+#include "Game/Piki.h"
+#include "Game/Entities/ItemHole.h"
+#include "Game/Entities/ItemCave.h"
+#include "Game/Entities/ItemBigFountain.h"
+#include "Game/Cave/Info.h"
+#include "Morimura/Zukan.h"
+#include "Screen/Game2DMgr.h"
+#include "Dolphin/pad.h"
+#include "p2_host.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace {
+
+enum Kind { K_None = 0, K_Area, K_Cave, K_Zukan, K_Ending };
+
+struct Target {
+	Kind kind     = K_None;
+	int course    = 0;
+	int cave      = 0;
+	bool enter    = false; // area:C:enter
+	int sub       = 0;     // zukan: 0 teki, 1 pellet; ending: 0 debt, 1 complete
+	char text[64] = { 0 };
+};
+
+Target sTarget;
+bool sParsed = false;
+
+// Pad reads to play on each area or floor (MPPM_STORY_TICKS), and the most reads to wait for an
+// expected state (MPPM_STORY_TIMEOUT). Under --headless-ticks a read is one game frame.
+long sTicks   = 900;
+long sTimeout = 9000;
+
+long sReads        = 0;  // pad reads since boot
+long sInState      = 0;  // reads since the current state (or floor) began
+long sWaitSince    = -1; // read at which the current wait began, -1 = none
+const char* sWaitFor = nullptr;
+int sLastState     = -2;
+int sLastFloor     = -1;
+int sFloorMax      = 0;
+int sFloorsDone    = 0;
+bool sActionTaken  = false; // the hole, the geyser or the cave entrance has been taken
+bool sEnteredCave  = false; // area:C:enter reached the cave
+int sLastZukanId   = -1;
+int sZukanSeen     = 0;
+int sLastEnding    = -1;
+
+const char* state_name(int id)
+{
+	static const char* const names[] = { "File",       "Select",     "Load",   "Game",  "Cave",  "DayEnd",
+		                                 "CaveDayEnd", "MainResult", "CaveResult", "Movie", "Zukan", "Ending" };
+	return (id >= 0 && id < (int)(sizeof(names) / sizeof(names[0]))) ? names[id] : "none";
+}
+
+bool parse_int(const char* s, int lo, int hi, int* out)
+{
+	if (s == nullptr || *s == '\0') return false;
+	char* end = nullptr;
+	long v    = strtol(s, &end, 10);
+	if (end == nullptr || (*end != '\0' && *end != ':') || v < lo || v > hi) return false;
+	*out = (int)v;
+	return true;
+}
+
+long env_long(const char* name, long fallback)
+{
+	const char* v = getenv(name);
+	if (v == nullptr || *v == '\0') return fallback;
+	char* end = nullptr;
+	long n    = strtol(v, &end, 10);
+	if (end == nullptr || *end != '\0' || n <= 0) {
+		fprintf(stderr, "mppm: story: bad %s '%s'; using %ld\n", name, v, fallback);
+		return fallback;
+	}
+	return n;
+}
+
+void parse()
+{
+	if (sParsed) return;
+	sParsed       = true;
+	const char* v = getenv("MPPM_STORY_TEST");
+	if (v == nullptr || *v == '\0') return;
+	snprintf(sTarget.text, sizeof(sTarget.text), "%s", v);
+	sTicks   = env_long("MPPM_STORY_TICKS", sTicks);
+	sTimeout = env_long("MPPM_STORY_TIMEOUT", sTimeout);
+
+	Target t;
+	memcpy(t.text, sTarget.text, sizeof(t.text));
+	bool ok = false;
+	if (strncmp(v, "area:", 5) == 0) {
+		t.kind = K_Area;
+		ok     = parse_int(v + 5, 0, MAX_LEVELS - 1, &t.course);
+		if (ok) {
+			const char* rest = strchr(v + 5, ':');
+			if (rest != nullptr) {
+				t.enter = strcmp(rest, ":enter") == 0;
+				ok      = t.enter;
+			}
+		}
+	} else if (strncmp(v, "cave:", 5) == 0) {
+		t.kind            = K_Cave;
+		const char* colon = strchr(v + 5, ':');
+		ok                = colon != nullptr && parse_int(v + 5, 0, MAX_LEVELS - 1, &t.course) && parse_int(colon + 1, 0, 15, &t.cave);
+	} else if (strcmp(v, "zukan:teki") == 0 || strcmp(v, "zukan:pellet") == 0) {
+		t.kind = K_Zukan;
+		t.sub  = strcmp(v, "zukan:pellet") == 0 ? 1 : 0;
+		ok     = true;
+	} else if (strcmp(v, "ending:debt") == 0 || strcmp(v, "ending:complete") == 0) {
+		t.kind = K_Ending;
+		t.sub  = strcmp(v, "ending:complete") == 0 ? 1 : 0;
+		ok     = true;
+	}
+	if (!ok) {
+		fprintf(stderr,
+		        "mppm: story: bad MPPM_STORY_TEST '%s' (area:C[:enter], cave:C:K, zukan:teki|pellet, ending:debt|complete); "
+		        "ignored\n",
+		        v);
+		return;
+	}
+	sTarget = t;
+	printf("mppm: story: target %s, %ld reads per area or floor, timeout %ld reads\n", sTarget.text, sTicks, sTimeout);
+	fflush(stdout);
+}
+
+[[noreturn]] void finish(bool pass, const char* fmt, ...)
+{
+	char detail[256];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(detail, sizeof(detail), fmt, ap);
+	va_end(ap);
+	printf("mppm: story: RESULT %s %s %s (after %ld reads)\n", sTarget.text, pass ? "PASS" : "FAIL", detail, sReads);
+	fflush(stdout);
+	fflush(stderr);
+	_Exit(pass ? 0 : 10);
+}
+
+void wait_for(const char* what)
+{
+	sWaitFor   = what;
+	sWaitSince = sReads;
+}
+
+void check_wait()
+{
+	if (sWaitFor != nullptr && sReads - sWaitSince > sTimeout) {
+		finish(false, "timed out waiting for %s (state %s)", sWaitFor, state_name(sLastState));
+	}
+}
+
+Game::SingleGameSection* story_section()
+{
+	if (Game::gameSystem == nullptr || !Game::gameSystem->isStoryMode()) return nullptr;
+	return static_cast<Game::SingleGameSection*>(Game::gameSystem->getSection());
+}
+
+bool movie_busy() { return Game::moviePlayer != nullptr && Game::moviePlayer->mDemoState != Game::DEMOSTATE_Inactive; }
+
+template <typename T, typename M>
+T* first_item(M* mgr)
+{
+	if (mgr == nullptr) return nullptr;
+	Iterator<Game::BaseItem> it(mgr);
+	it.first();
+	return it.isDone() ? nullptr : static_cast<T*>(*it);
+}
+
+void press(PADStatus* st, u16 buttons)
+{
+	st[0].err = PAD_ERR_NONE;
+	st[0].button |= buttons;
+}
+
+// ---- per-target drivers, once per pad read -------------------------------------------------------
+
+void drive_area(Game::SingleGameSection* game, int state, PADStatus* st)
+{
+	if (state == Game::SingleGame::SGS_DayEnd || state == Game::SingleGame::SGS_MainResult) {
+		finish(false, "the day ended early (state %s)", state_name(state));
+	}
+	if (!sEnteredCave && state == Game::SingleGame::SGS_Game) {
+		if (sWaitFor != nullptr && strcmp(sWaitFor, "the area") == 0) sWaitFor = nullptr;
+		if (sInState % 90 == 30) press(st, PAD_BUTTON_A); // through any message box
+		if (sInState < sTicks || movie_busy() || sActionTaken) return;
+		if (!sTarget.enter) finish(true, "played %ld reads in course %d", sTicks, sTarget.course);
+		Game::ItemCave::Item* cave = first_item<Game::ItemCave::Item>(Game::ItemCave::mgr);
+		if (cave == nullptr) finish(false, "no cave entrance in course %d", sTarget.course);
+		printf("mppm: story: entering cave %s from course %d\n", cave->mCaveID.getStr(), sTarget.course);
+		fflush(stdout);
+		sActionTaken = true;
+		game->goCave(cave);
+		wait_for("the cave");
+		return;
+	}
+	if (state == Game::SingleGame::SGS_Cave) {
+		if (!sEnteredCave) {
+			sEnteredCave = true;
+			sWaitFor     = nullptr;
+		}
+		if (sInState >= sTicks / 2) finish(true, "played course %d and entered cave %s", sTarget.course, game->mCaveID.getStr());
+	}
+}
+
+void drive_cave(Game::SingleGameSection* game, int state, PADStatus* st)
+{
+	if (state == Game::SingleGame::SGS_CaveResult) {
+		if (!sActionTaken || sFloorsDone < sFloorMax) {
+			finish(false, "left the cave early on floor %d of %d", sLastFloor + 1, sFloorMax);
+		}
+		if (sInState >= 60) finish(true, "%d of %d floors, out through the geyser", sFloorsDone, sFloorMax);
+		return;
+	}
+	if (state != Game::SingleGame::SGS_Cave) return;
+
+	Game::RoomMapMgr* map = static_cast<Game::RoomMapMgr*>(Game::mapMgr);
+	if (map == nullptr || map->mCaveInfo == nullptr) return;
+	const int floor = game->getCurrFloor();
+	if (floor != sLastFloor) {
+		sLastFloor   = floor;
+		sFloorMax    = map->mCaveInfo->getFloorMax();
+		sInState     = 0;
+		sActionTaken = false;
+		sWaitFor     = nullptr;
+		printf("mppm: story: floor %d of %d loaded (cave %s, sublevel %d)\n", floor + 1, sFloorMax, game->mCaveID.getStr(), map->mSublevel);
+		fflush(stdout);
+	}
+	if (sInState % 90 == 30) press(st, PAD_BUTTON_A);
+	if (sInState < sTicks || sActionTaken || movie_busy()) return;
+
+	sFloorsDone = floor + 1;
+	if (floor < sFloorMax - 1) {
+		Game::ItemHole::Item* hole = first_item<Game::ItemHole::Item>(Game::ItemHole::mgr);
+		if (hole == nullptr) finish(false, "no hole on floor %d of %d", floor + 1, sFloorMax);
+		Game::playData->setSaveFlag(Game::STORYSAVE_Cave, nullptr);
+		game->mHole  = hole;
+		sActionTaken = true;
+		game->goNextFloor(hole);
+		wait_for("the next floor");
+	} else {
+		Game::ItemBigFountain::Item* geyser = first_item<Game::ItemBigFountain::Item>(Game::ItemBigFountain::mgr);
+		if (geyser == nullptr) finish(false, "no geyser on the last floor (%d)", sFloorMax);
+		game->mFountain = geyser;
+		sActionTaken    = true;
+		game->goMainMap(geyser);
+		wait_for("the cave result");
+	}
+}
+
+void drive_zukan(int state, PADStatus* st)
+{
+	if (state != Game::SingleGame::SGS_Zukan) return;
+	if (sWaitFor != nullptr) sWaitFor = nullptr;
+	const int id = sTarget.sub == 0 ? Screen::gGame2DMgr->getZukanEnemyCurrSelectId() : Screen::gGame2DMgr->getZukanItemCurrSelectId();
+	if (id != sLastZukanId) {
+		sLastZukanId = id;
+		sZukanSeen++;
+		printf("mppm: story: piklopedia entry %d\n", id);
+		fflush(stdout);
+	}
+	// Step down the list; d-pad only, B would leave the Piklopedia.
+	if (sInState > 120 && sInState % 20 == 0) press(st, PAD_BUTTON_DOWN);
+	if (sInState >= sTicks * 4) finish(true, "%d entries shown", sZukanSeen);
+}
+
+void drive_ending(Game::SingleGameSection* game, int state, PADStatus* st)
+{
+	if (state != Game::SingleGame::SGS_Ending) {
+		if (sLastEnding >= 0) finish(false, "left the ending for state %s", state_name(state));
+		return;
+	}
+	if (sWaitFor != nullptr) sWaitFor = nullptr;
+	const int status = static_cast<Game::SingleGame::EndingState*>(game->mCurrentState)->mStatus;
+	if (status != sLastEnding) {
+		sLastEnding = status;
+		printf("mppm: story: ending step %d\n", status);
+		fflush(stdout);
+	}
+	if (sInState % 90 == 45) press(st, PAD_BUTTON_A);
+	if (sInState >= sTicks * 4) finish(true, "ending reached step %d", sLastEnding);
+}
+
+} // namespace
+
+extern "C" int p2_story_active(void)
+{
+	parse();
+	return sTarget.kind != K_None;
+}
+
+extern "C" int p2_story_skip_save(void) { return p2_story_active() && sTarget.kind == K_Cave; }
+
+extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
+{
+	if (!p2_story_active()) return 0;
+	static bool sDone = false;
+	if (sDone) return 0; // a later return to the file select runs the stock menu
+	sDone = true;
+
+	Game::SingleGameSection* game         = (Game::SingleGameSection*)sectionPtr;
+	Game::SingleGame::FileState* state     = (Game::SingleGame::FileState*)statePtr;
+
+	// A development save: every course open, every cutscene seen, every Pikmin type known, 40 of each
+	// (flowered) in the Onions so that a day never starts in extinction.
+	Game::playData->reset();
+	Game::playData->setDevelopSetting(true, true);
+	const int colors[] = { Game::Blue, Game::Red, Game::Yellow, Game::Purple, Game::White };
+	for (int c : colors) Game::playData->mPikiContainer.getCount(c, Game::Flower) = 40;
+	Game::gameSystem->mTimeMgr->mDayCount = 10;
+
+	switch (sTarget.kind) {
+	case K_Area: {
+		game->mCurrentCourseInfo = Game::stageList->getCourseInfo(sTarget.course);
+		if (game->mCurrentCourseInfo == nullptr) finish(false, "no course %d", sTarget.course);
+		game->mDisplayWiper = game->mWipeInFader;
+		game->mWipeInFader->start(4.0f);
+		Game::SingleGame::LoadArg arg(Game::SingleGame::MapEnter_NewDay, false, true, false);
+		state->transit(game, Game::SingleGame::SGS_Load, &arg);
+		wait_for("the area");
+		break;
+	}
+	case K_Cave: {
+		Game::CourseInfo* info = Game::stageList->getCourseInfo(sTarget.course);
+		if (info == nullptr) finish(false, "no course %d", sTarget.course);
+		if (sTarget.cave >= info->getCaveNum()) finish(false, "course %d has %d caves", sTarget.course, info->getCaveNum());
+		ID32 id(info->getCaveID_FromIndex(sTarget.cave));
+		printf("mppm: story: cave %s (%s) of course %d\n", id.getStr(), info->getCaveinfoFilename_FromID(id), sTarget.course);
+		fflush(stdout);
+		Game::playData->setCurrentCourse(sTarget.course);
+		Game::playData->setCurrentCave(id, 0);
+		Game::CaveSaveData& save = Game::playData->mCaveSaveData;
+		save.mIsInCave           = true;
+		save.mCourseIdx          = sTarget.course;
+		save.mCavePikis.clear();
+		const int caveColors[] = { Game::Blue, Game::Red, Game::Yellow };
+		for (int c : caveColors) save.mCavePikis.getCount(c, Game::Flower) = 25;
+
+		game->mCurrentCourseInfo = info;
+		game->mCurrentFloor      = 0;
+		game->mCaveIndex         = id.getID();
+		game->mInCave            = true;
+		game->mCaveID            = id;
+		strcpy(game->mCaveFilename, info->getCaveinfoFilename_FromID(id));
+		game->loadMainMapSituation();
+		Game::SingleGame::LoadArg arg(Game::SingleGame::MapEnter_NewDay, true, true, false);
+		state->transit(game, Game::SingleGame::SGS_Load, &arg);
+		wait_for("the first floor");
+		break;
+	}
+	case K_Zukan: {
+		Morimura::TZukanBase::mShowAllObjects = true;
+		Game::SingleGame::ZukanStateArg arg;
+		arg.mZukanType = sTarget.sub == 0 ? Game::SingleGame::ZukanType_Enemy : Game::SingleGame::ZukanType_Item;
+		arg.mCourseID  = 0;
+		state->transit(game, Game::SingleGame::SGS_Zukan, &arg);
+		wait_for("the Piklopedia");
+		break;
+	}
+	case K_Ending: {
+		Game::playData->setStoryFlag(Game::STORY_DebtPaid);
+		Game::SingleGame::EndingArg arg(sTarget.sub == 1 ? Game::SingleGame::EndingState::Ending_IsComplete : 0);
+		state->transit(game, Game::SingleGame::SGS_Ending, &arg);
+		wait_for("the ending");
+		break;
+	}
+	default:
+		return 0;
+	}
+	return 1;
+}
+
+extern "C" void p2_story_pad(PADStatus* st)
+{
+	if (!p2_story_active() || st == nullptr) return;
+	sReads++;
+	sInState++;
+
+	Game::SingleGameSection* game = story_section();
+	if (game == nullptr || game->mCurrentState == nullptr) {
+		if (sReads > sTimeout * 3) finish(false, "story mode never started");
+		check_wait();
+		return;
+	}
+	const int state = game->mCurrentState->mId;
+	if (state != sLastState) {
+		printf("mppm: story: state %s (read %ld)\n", state_name(state), sReads);
+		fflush(stdout);
+		sLastState = state;
+		sInState   = 0;
+	}
+	switch (sTarget.kind) {
+	case K_Area: drive_area(game, state, st); break;
+	case K_Cave: drive_cave(game, state, st); break;
+	case K_Zukan: drive_zukan(state, st); break;
+	case K_Ending: drive_ending(game, state, st); break;
+	default: break;
+	}
+	check_wait();
+}
