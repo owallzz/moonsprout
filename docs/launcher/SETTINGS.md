@@ -533,6 +533,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | Controllers | Configure Controllers | (opens window, section 8) | | | RT | L | v1 |
 | Controllers | Rumble | `input.rumble` | bool | `true` | RT | L | v1.1 |
 | Controllers | Player Colour Light | `input.playerLed` | bool | `true` | RT | L | v1 |
+| Controllers | Menu Confirm | `input.menuConfirm` | enum `auto`/`bottom`/`right`/`left`/`top` | `auto` | RT | L | v1 |
+| Controllers | Menu Back | `input.menuBack` | enum (as above) | `auto` | RT | L | v1 |
 | General | Input While in Background | `input.backgroundInput` | bool | `true` | RT | L (X off while a menu is typing) | v1 |
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 
@@ -554,6 +556,20 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 - Hook: `PADSetColor(port, r, g, b)` (`A:include/dolphin/pad.h:253`) when `PADHasLED(port)`
   (`pad.h:272`), on connect (`AURORA_CONTROLLER_ADDED`, `event.h:23`) and on change. Colours: port 0
   `#E8322B`, port 1 `#2F7BEA`, port 2 `#FFD23F`, port 3 `#8A4FC8`.
+
+**Menu Confirm / Menu Back**
+- Help: "The face button that selects in menus (backs out of menus), both mppm's and the game's own.
+  Automatic: A (B) on Xbox controllers, and whichever button is the GameCube A (B) on others."
+- Choices name a face button by position (SDL south/east/west/north), shown with its Xbox letter.
+  Automatic on Xbox controllers is bottom/right, because Aurora's Xbox defaults put the GameCube B
+  (whistle) on X and the GameCube X on B; elsewhere it keeps the game's A and B. A Back equal to
+  Confirm falls back to Automatic. Controllers only: keyboard keys are bound to GameCube buttons.
+- Hook: `mppm::launcher::remap_menu_buttons` (`port/launcher/menu_buttons.cpp`) reorders the face
+  bits so the chosen buttons read as A and B. Launcher menus apply it to every gamepad button
+  (`port/launcher/ui/input.cpp`); the game's menus apply it in `JUTGamePad::read` while a menu is up
+  (`port/game/pad_menu_layout.cpp`: anywhere outside field play, and in the field while a pause,
+  Onion, ship, cave, save or Piklopedia screen is open). A button held across a switch is ignored
+  until released. Gameplay is unchanged.
 
 **Input While in Background**
 - Help: "Keep reading your controller when the mppm window is not focused. Keyboard input always

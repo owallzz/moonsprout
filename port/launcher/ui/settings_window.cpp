@@ -1912,6 +1912,26 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "1, blue for Player 2.",
         });
 
+    const std::vector<Choice<MenuButton>> menuButtons{{MenuButton::Auto, "Automatic"},
+        {MenuButton::Bottom, "Bottom (Xbox A)"}, {MenuButton::Right, "Right (Xbox B)"},
+        {MenuButton::Left, "Left (Xbox X)"}, {MenuButton::Top, "Top (Xbox Y)"}};
+    rows.choices(s.input.menuConfirm, menuButtons,
+        {
+            .label = "Menu Confirm",
+            .help = fmt::format("The face button that selects in menus, both {}'s and the game's own. "
+                                "Automatic: A on Xbox controllers, and whichever button is the GameCube A "
+                                "on others. Gameplay buttons don't change.",
+                product()),
+        });
+    rows.choices(s.input.menuBack, menuButtons,
+        {
+            .label = "Menu Back",
+            .help = fmt::format("The face button that backs out of menus, both {}'s and the game's own. "
+                                "Automatic: B on Xbox controllers, and whichever button is the GameCube B "
+                                "on others. If it's the same button as Menu Confirm, it stays automatic.",
+                product()),
+        });
+
     rows.section("General");
     rows.toggle(s.input.backgroundInput,
         {

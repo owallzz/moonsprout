@@ -2,6 +2,8 @@
 
 #include "ui.hpp"
 
+#include "mppm/menu_buttons.hpp"
+
 #include <RmlUi/Core.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keyboard.h>
@@ -289,15 +291,6 @@ bool find_event_port(SDL_JoystickID instance, u32& port) noexcept {
     return false;
 }
 
-bool uses_xbox_face_labels(SDL_JoystickID instance) noexcept {
-    SDL_Gamepad* gamepad = SDL_GetGamepadFromID(instance);
-    if (gamepad == nullptr) {
-        return false;
-    }
-    const SDL_GamepadType type = SDL_GetGamepadType(gamepad);
-    return type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE;
-}
-
 bool find_mapped_pad_button(u32 port, SDL_GamepadButton nativeButton, PADButton& button) noexcept {
     u32 buttonCount = 0;
     PADButtonMapping* buttons = PADGetButtonMappings(port, &buttonCount);
@@ -373,25 +366,12 @@ Rml::Input::KeyIdentifier map_gamepad_button(const SDL_GamepadButtonEvent& event
         return map_raw_gamepad_button(nativeButton);
     }
 
-    // Aurora's Xbox defaults follow the GameCube's face layout for play: the west X button is the
-    // GameCube B (whistle) and the east B button is the GameCube X. Menus follow the labels printed
-    // on the controller instead, so B backs out and A confirms there, and X never backs out.
-    const bool xboxFaceLabels = uses_xbox_face_labels(event.which);
-    if (xboxFaceLabels) {
-        if (nativeButton == SDL_GAMEPAD_BUTTON_EAST) {
-            return Rml::Input::KI_ESCAPE;
-        }
-        if (nativeButton == SDL_GAMEPAD_BUTTON_SOUTH) {
-            return Rml::Input::KI_RETURN;
-        }
-    }
-
+    // Menu Confirm and Menu Back (settings): the face buttons are reordered as in the game's own
+    // menus, so by default an Xbox B backs out though it is the GameCube X in play.
     PADButton button = 0;
     if (find_mapped_pad_button(port, nativeButton, button)) {
-        auto key = map_pad_button(button);
-        if (xboxFaceLabels && (key == Rml::Input::KI_ESCAPE || key == Rml::Input::KI_RETURN)) {
-            key = Rml::Input::KI_UNKNOWN;
-        }
+        button = static_cast<PADButton>(mppm::launcher::remap_menu_buttons(port, static_cast<std::uint16_t>(button)));
+        const auto key = map_pad_button(button);
         return key == Rml::Input::KI_UNKNOWN ? map_raw_button_alias(nativeButton) : key;
     }
 

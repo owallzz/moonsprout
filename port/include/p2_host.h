@@ -64,12 +64,12 @@ extern "C" int p2_game_progress_at_risk(void);
 // so the bar's "Paused" tag stays out of its title (the menu already says the game is paused).
 extern "C" int p2_game_pause_menu_open(void);
 
-// ---- Xbox face buttons in the game's menus ----
-// Host side, port/launcher/pad_menu_layout.cpp: bit n set while port n holds an Xbox controller
-// whose X and B are still on Aurora's defaults (X = GameCube B, B = GameCube X).
-extern "C" unsigned p2_host_xbox_face_ports(void);
-// Game side, port/game/pad_menu_layout.cpp. JUTGamePad::read, after PADRead: while one of the
-// game's menus is on screen, swaps GameCube B and X on those ports so the Xbox B backs out.
+// ---- Menu Confirm and Menu Back in the game's menus (SETTINGS.md 4) ----
+// Host side, port/launcher/menu_buttons.cpp: `buttons` (PAD_BUTTON_* bits read from `port`) as the
+// game's menus should see them, with the Menu Confirm button as A and Menu Back as B.
+extern "C" unsigned short p2_host_menu_buttons(unsigned port, unsigned short buttons);
+// Game side, port/game/pad_menu_layout.cpp. JUTGamePad::read, after PADRead: applies
+// p2_host_menu_buttons while one of the game's menus is on screen.
 struct PADStatus;
 extern "C" void p2_game_pad_menu_layout(struct PADStatus* status);
 

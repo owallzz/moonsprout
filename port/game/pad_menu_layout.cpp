@@ -1,11 +1,10 @@
-// Xbox face buttons in the game's own menus. Aurora's Xbox defaults follow the GameCube layout
-// for play: the west X button is the GameCube B (whistle) and the east B button is the GameCube X
-// (dismiss). The game's menus back out with the GameCube B, which put Back on the Xbox X. While a
-// menu is on screen this swaps the two on those pads, so the button printed "B" backs out; in the
-// field nothing changes and X still whistles.
+// Menu Confirm and Menu Back in the game's own menus (SETTINGS.md 4; the mapping itself is in
+// port/launcher/menu_buttons.cpp). While a menu is on screen the face buttons are reordered so the
+// chosen buttons read as GameCube A and B: by default the Xbox B backs out, though Aurora's Xbox
+// defaults put the GameCube B (whistle) on X. In the field nothing changes and X still whistles.
 //
 // A button held across a switch (B pressed to close the pause menu, still down as play resumes)
-// would turn into the other GameCube button and press it; it is held back until released.
+// would turn into another GameCube button and press it; it is held back until released.
 
 #include "GameFlow.h"
 #include "RootMenuSection.h"
@@ -25,8 +24,6 @@ P2_VTABLE(_ZTVN4Game17SingleGameSectionE, "??_7SingleGameSection@Game@@6B@")
 P2_VTABLE(_ZTVN4Game13VsGameSectionE, "??_7VsGameSection@Game@@6B@")
 
 namespace {
-
-constexpr u16 kSwapButtons = PAD_BUTTON_B | PAD_BUTTON_X;
 
 bool sMenuLayout[PAD_MAX_CONTROLLERS];
 u16 sHeldBack[PAD_MAX_CONTROLLERS];
@@ -90,35 +87,30 @@ bool field_menu_open()
 	}
 }
 
-u16 swap_b_x(u16 buttons)
-{
-	const u16 b = buttons & PAD_BUTTON_B;
-	const u16 x = buttons & PAD_BUTTON_X;
-	return static_cast<u16>((buttons & ~kSwapButtons) | (b ? PAD_BUTTON_X : 0) | (x ? PAD_BUTTON_B : 0));
-}
-
 } // namespace
 
 extern "C" void p2_game_pad_menu_layout(struct PADStatus* status)
 {
-	const unsigned ports = p2_host_xbox_face_ports();
-	const bool menu      = ports != 0 && (!in_field() || field_menu_open());
+	const bool menu = !in_field() || field_menu_open();
 
 	for (int port = 0; port < PAD_MAX_CONTROLLERS; ++port) {
-		PADStatus& pad      = status[port];
-		const bool swapped = menu && (ports & (1u << port)) != 0;
+		PADStatus& pad = status[port];
 		if (pad.err != PAD_ERR_NONE) {
-			sMenuLayout[port] = swapped;
+			sMenuLayout[port] = menu;
 			sHeldBack[port]   = 0;
 			continue;
 		}
 
-		u16 buttons = swapped ? swap_b_x(pad.button) : pad.button;
-		if (swapped != sMenuLayout[port]) {
-			sMenuLayout[port] = swapped;
-			sHeldBack[port]   = buttons & kSwapButtons;
+		const u16 raw    = pad.button;
+		const u16 mapped = p2_host_menu_buttons(port, raw);
+		const u16 now    = menu ? mapped : raw;
+		if (menu != sMenuLayout[port]) {
+			// A bit the same held buttons did not give a frame ago would be a new press.
+			const u16 before  = sMenuLayout[port] ? mapped : raw;
+			sMenuLayout[port] = menu;
+			sHeldBack[port]   = now & ~before;
 		}
-		sHeldBack[port] &= buttons; // released buttons count again
-		pad.button = static_cast<u16>(buttons & ~sHeldBack[port]);
+		sHeldBack[port] &= now; // released buttons count again
+		pad.button = static_cast<u16>(now & ~sHeldBack[port]);
 	}
 }

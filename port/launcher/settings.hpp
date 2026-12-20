@@ -46,6 +46,8 @@ enum class LaunchAnimation : uint8_t { Auto, Full, Short, Off };
 enum class HudLayout : uint8_t { Centered, Edges, Stretched };
 enum class HudMaxAspect : uint8_t { Ratio16x9, Ratio21x9, Unlimited };
 enum class LogLevel : uint8_t { Debug, Info, Warning, Error };
+// A face button by where it sits on the controller (SDL's south/east/west/north), or Auto.
+enum class MenuButton : uint8_t { Auto, Bottom, Right, Left, Top };
 
 // Name tables, found by ADL from borealis::config (config_enum_values).
 constexpr auto config_enum_values(DiscVerification) {
@@ -130,6 +132,11 @@ constexpr auto config_enum_values(HudMaxAspect) {
     return borealis::config::enum_table<HudMaxAspect>(
         {{Ratio16x9, "16:9"}, {Ratio21x9, "21:9"}, {Unlimited, "unlimited"}});
 }
+constexpr auto config_enum_values(MenuButton) {
+    using enum MenuButton;
+    return borealis::config::enum_table<MenuButton>(
+        {{Auto, "auto"}, {Bottom, "bottom"}, {Right, "right"}, {Left, "left"}, {Top, "top"}});
+}
 constexpr auto config_enum_values(LogLevel) {
     using enum LogLevel;
     return borealis::config::enum_table<LogLevel>(
@@ -179,6 +186,8 @@ struct Settings {
         Var<bool> rumble;
         Var<bool> playerLed;
         Var<bool> backgroundInput;
+        Var<MenuButton> menuConfirm;              // menus only (launcher and the game's own)
+        Var<MenuButton> menuBack;
     } input;
 
     // AUDIO (SETTINGS 5). Percentages are 0-100.
