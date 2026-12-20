@@ -90,7 +90,7 @@ Everything here is input mapping or presentation (`Local`) unless marked. Inputs
 
 | Item | What | Notes |
 |------|------|-------|
-| Controller presets and prompts | Nintendo-style positional defaults, one-click layout presets, live input preview, prompts and glyphs that name the connected controller's real buttons | In progress in PR #20 (controls overhaul) |
+| Controller presets and prompts | Nintendo-style positional defaults, one-click layout presets, live input preview, prompts and glyphs that name the connected controller's real buttons | Shipped in PR #20 (controls overhaul); SETTINGS.md 4 and 8 |
 | Mouse in the game's menus | Hover and click in Pikmin 2's own 2D screens (title, file select, pause, world map, results, Piklopedia, treasure hoard), not only the launcher. Scroll wheel scrolls lists | Per-screen hit boxes in `port/input/` from J2D pane bounds; hover moves the selection and click sends A, so menu logic is unchanged. `PC_ONLY` hooks only where a screen has no pane to hit |
 | Scroll-wheel shortcuts | Wheel as a bindable input in the field: camera zoom by default, other actions by choice | A binding that only maps to an existing button stays `Local`. A new shortcut that changes what the captain does (for example cycling the Pikmin type to throw) is a modern-control toggle (P1) and `Net::Synced` |
 | Gyro aiming | Optional motion aiming of the throw cursor on controllers with a gyro (Switch Pro, Joy-Con, DualShock 4 / DualSense, handheld PCs), through SDL3 sensors | Feeds the same cursor path as mouse pointer aim, so it inherits that path's net handling. Off by default; recentre button, sensitivity, ratchet while held |
@@ -177,4 +177,4 @@ Places where the host build is knowingly not bit-exact with the GameCube. Revisi
 - ~~Lobby/relay server~~: decided. `mppm-server` on Fly.io for the lobby, Cloudflare Realtime TURN as the relay, self-hostable with Docker and a custom server URL (see [ONLINE_MULTIPLAYER.md](ONLINE_MULTIPLAYER.md) §2.11).
 - Mobile distribution: personal sideload/TestFlight only? App stores are not realistic for this project.
 - Region builds: separate executables, or one launcher loading a per-region game library? Either keeps the decomp's compile-time `#if`s.
-- Settings placement for the opt-in gameplay toggles (P1) and gyro/free camera, which SETTINGS.md 4 and 6 currently rule out or leave as backlog.
+- ~~Settings placement for P1 and gyro/free camera~~: decided. Keys reserved in SETTINGS.md 4 (`input.menuPointer`, `input.gyroAim`) and 6 (Modern Controls group, Synced, never in a preset).
