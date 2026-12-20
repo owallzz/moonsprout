@@ -1093,6 +1093,9 @@ static void wait_for_shader_warmup()
 	if (stats == nullptr || stats->queuedPipelines == 0) {
 		return;
 	}
+	// On the start-menu path the window is still hidden (it waits for the menu's first frame), and
+	// a hidden window never begins a frame: show it, black with the progress pill, for the wait.
+	mppm::launcher::show_window();
 	const int64_t start    = now_ns();
 	const uint32_t created = stats->createdPipelines;
 	while (stats->queuedPipelines > 0) {

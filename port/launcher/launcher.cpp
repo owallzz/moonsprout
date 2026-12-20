@@ -256,6 +256,8 @@ void sync_prelaunch_state() {
 
 } // namespace
 
+void show_window() { reveal_window(); }
+
 void preinit(AuroraConfig& config, int argc, char** argv) {
     const auto cvars = parse_args(argc, argv);
     settings(); // register the vars before loading

@@ -40,6 +40,11 @@ void handle_aurora_event(const AuroraEvent& event);
 // Once per presented frame, after aurora_begin_frame succeeded (main/game thread).
 void update();
 
+// Shows the window now if it is still hidden (startHidden waits for the start menu's first frame).
+// For a loop that presents frames before any start menu exists (the shader warm-up, port/main.cpp):
+// a hidden window never begins a frame.
+void show_window();
+
 enum class BootMode {
     Direct,         // boot the game now; no start menu
     LiveMenu,       // boot behind the start menu (live scene); Play runs the take-off
