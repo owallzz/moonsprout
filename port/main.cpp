@@ -323,9 +323,8 @@ bool present_due(const Policy& p, int64_t now, int64_t limit, bool halfStep)
 	// the next tick, where it was dropped; at a 60.00 cap the 59.94 Hz ticks also drifted through
 	// the absolute present schedule, so the motion beat between 30 and 60 every few seconds.
 	if (halfStep) {
-		const int64_t mid = p2_vi_retrace_time_ns(s_dueCount) + static_cast<int64_t>(s_tickTime) * kRetraceNs / 2;
-		s_halfSlotNs      = std::max(mid, now_ns() + p.presentNs / 2);
-		s_presentPacer.restart(at_ns(s_halfSlotNs));
+		// The slot is set below, once the wait for a previous present is over (this picture is
+		// presented right after it).
 	} else if (s_uiTick) {
 		// HostFrames: the tick's new picture always takes a slot (UI frames leave room for it),
 		// and the UI frames continue one interval after it.
@@ -335,6 +334,11 @@ bool present_due(const Policy& p, int64_t now, int64_t limit, bool halfStep)
 	}
 	while (aurora_presents_in_flight() > 0 && now_ns() < limit) {
 		SDL_DelayNS(200000);
+	}
+	if (halfStep) {
+		const int64_t mid = p2_vi_retrace_time_ns(s_dueCount) + static_cast<int64_t>(s_tickTime) * kRetraceNs / 2;
+		s_halfSlotNs      = std::max(mid, now_ns() + p.presentNs / 2);
+		s_presentPacer.restart(at_ns(s_halfSlotNs));
 	}
 	return aurora_presents_in_flight() == 0;
 }
@@ -539,14 +543,19 @@ Step host_frame_step(uint32_t time, int64_t tickDueNs, bool& smoothLoop, int64_t
 	// The supported 60 FPS cadence: one in-between per tick, at the slot present_due set (the
 	// tick's midpoint), without the pacer's early tolerance; none when that tick set no slot.
 	const bool half = smooth && smooth_half_step(p, time);
-	const bool due  = half ? s_halfSlotNs != 0 && now >= s_halfSlotNs - 250000
-	                       : s_presentPacer.due(at_ns(now), std::chrono::nanoseconds(interval));
+	const bool room = tickDueNs - now > margin;
+	if (half && !room) {
+		s_halfSlotNs = 0; // no room left before the tick: this tick has no in-between
+	}
+	// The pacer's due() advances its schedule, so it is asked only when a frame can be drawn.
+	const bool due = room && (half ? s_halfSlotNs != 0 && now >= s_halfSlotNs - 250000
+	                               : s_presentPacer.due(at_ns(now), std::chrono::nanoseconds(interval)));
 	// Where the next wait ends: the next slot, or in the half-step cadence the tick once the slot
 	// is used (the pacer's schedule is not advanced there, so it would point at a passed slot).
 	const auto nextSlot = [&] {
 		return half ? (s_halfSlotNs != 0 ? at_ns(s_halfSlotNs) : at_ns(tickDueNs)) : s_presentPacer.next();
 	};
-	if (tickDueNs - now > margin && due) {
+	if (due) {
 		if (smooth) {
 			if (!s_frameOpen || !p2_game_present(smooth_alpha(p, now_ns(), time))) {
 				return Step::Break; // let the tick draw

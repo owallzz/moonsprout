@@ -382,7 +382,8 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
   "165 FPS", "240 FPS", "Unlimited". A number in the file that the list does not offer is
   appended as "N FPS (custom)". Since FPS phase 3 every choice above 60 carries "(Experimental)"
   ("90 FPS (Experimental)", "Unlimited (Experimental)", "Match Display (144 Hz, Experimental)"
-  on a screen above 65 Hz), and while such a value is chosen the row shows the Experimental badge
+  on a screen more than 5 Hz above 59.94, "N FPS (custom, Experimental)" for a custom number above
+  60), and while such a value is chosen the row shows the Experimental badge
   and the note "Experimental above 60 FPS: the game may show small visual glitches or uneven
   motion. Choose 60 FPS for the supported experience." 60 FPS, and Match Display on a 59.94 or
   60 Hz screen, are the supported Smooth Motion rates.
@@ -452,7 +453,9 @@ since phase 3)
   rate (60 FPS, or Match Display on a 59.94 / 60 Hz screen; `smooth_half_step`), every tick's own
   picture is shown and the tick gets exactly one in-between picture. `present_due` sets its slot
   to the tick's midpoint on the retrace grid, but never less than half a frame after the tick's
-  own picture; `host_frame_step` draws it at that slot without the pacer's early tolerance.
+  own picture (set after the wait for any previous present, so right before that picture goes
+  out); `host_frame_step` draws it at that slot without the pacer's early tolerance, and drops it
+  for that tick when there is no longer room before the next tick.
   (Counted from the tick's present, as before phase 3, a tick that drew slowly pushed the
   in-between too close to the next tick and it was dropped: about 40% of ticks in a cave run.)
   The in-between is drawn at exactly `alpha = 0.5` whenever its wall-time alpha falls in
