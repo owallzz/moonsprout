@@ -166,7 +166,8 @@ jobs:
           key: ccache-windows-x64-${{ github.run_id }}
           restore-keys: ccache-windows-x64-
       # Visual Studio's own clang-cl: its STL needs a newer Clang than the runner's C:\Program Files\LLVM.
-      # ccache can't cache /Zi (one PDB shared by every compile), so CI embeds debug info with /Z7.
+      # ccache can't cache /Zi (one PDB shared by every compile), so CI embeds debug info with /Z7, and
+      # can't take clang-cl's gcc-style depfile flags, so .github/ci-ccache-clang-cl.cmake swaps them.
       - name: Configure
         shell: pwsh
         run: |
@@ -174,7 +175,8 @@ jobs:
           & $cl --version
           ccache --zero-stats
           cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=$cl" "-DCMAKE_CXX_COMPILER=$cl" `
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            "-DCMAKE_PROJECT_INCLUDE=$env:GITHUB_WORKSPACE/.github/ci-ccache-clang-cl.cmake"
       - name: Build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
       - name: Compiler cache statistics
