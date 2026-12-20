@@ -26,11 +26,36 @@ jobs:
           sudo apt-get update
           sudo apt-get -y install ninja-build clang lld libvulkan-dev libx11-xcb-dev libxi-dev libxrandr-dev \
             libxinerama-dev libxcursor-dev libxss-dev libxtst-dev libxfixes-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev \
-            libdecor-0-dev libpipewire-0.3-dev libwayland-dev libxkbcommon-dev libcurl4-openssl-dev libssl-dev
+            libdecor-0-dev libpipewire-0.3-dev libwayland-dev libxkbcommon-dev libcurl4-openssl-dev libssl-dev ccache
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=true"
+          } >> "$GITHUB_ENV"
+      # Compiles go through ccache, kept between runs; see the macOS job.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-linux-x86_64-${{ github.run_id }}
+          restore-keys: ccache-linux-x86_64-
       - name: Configure
-        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+        run: |
+          ccache --zero-stats
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build-pc --target mppm
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-linux-x86_64-${{ github.run_id }}
       # rc.3 shipped Linux builds whose lobby client had no WebSocket backend (borealis fell back to
       # src/ws/no_backend.cpp). The configure now fails on that too; this checks the binary itself.
       - name: Check the WebSocket backend
@@ -62,10 +87,52 @@ jobs:
           objcopy="$(brew --prefix llvm@18)/bin/llvm-objcopy"
           "$objcopy" --version | head -2
           echo "P2_OBJCOPY=$objcopy" >> "$GITHUB_ENV"
+      # The macOS jobs spend nearly all their time compiling ~2,100 files on a 4-core Intel runner, so
+      # compiles go through ccache, kept between runs with actions/cache. A pull request starts from
+      # the cache of its own earlier runs, or else of main. The Homebrew ccache formula has no Intel
+      # bottle (see above), so this uses ccache's own universal macOS binary, pinned by checksum.
+      - name: Install ccache
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/ccache-$CCACHE_VERSION-darwin.tar.gz"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/ccache.tar.gz"
+          echo "$RUNNER_TEMP/ccache-$CCACHE_VERSION-darwin" >> "$GITHUB_PATH"
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=true"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: ccache-macos-${{ matrix.arch }}-
       - name: Configure
-        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY"
+        run: |
+          ccache --version | head -1
+          ccache --zero-stats
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
+      # Saved even when the build fails or is cancelled, so the files that did compile are not redone.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
 
   windows:
     name: Windows x64
@@ -77,15 +144,46 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # Compiles go through sccache, kept between runs like ccache on macOS and Linux. Not ccache: the
+      # game's GCC-style options reach clang-cl as /clang:<option> (cmake/mppm_gnu_options.cmake), and
+      # ccache refuses to cache any compile with one. sccache's own Windows binary, pinned by checksum.
+      - name: Install sccache
+        shell: pwsh
+        env:
+          SCCACHE_VERSION: 0.21.0
+          SCCACHE_SHA256: 1a2b19e68170ce500784a9d252c2a63eeca37fe5649bccb6a6bc681072241a34
+        run: |
+          $zip = "$env:RUNNER_TEMP\sccache.zip"
+          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v$env:SCCACHE_VERSION/sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:SCCACHE_SHA256) { throw "sccache checksum mismatch" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "SCCACHE_DIR=$HOME\.sccache-ci", "SCCACHE_CACHE_SIZE=2G" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.sccache-ci
+          key: sccache-windows-x64-${{ github.run_id }}
+          restore-keys: sccache-windows-x64-
       # Visual Studio's own clang-cl: its STL needs a newer Clang than the runner's C:\Program Files\LLVM.
+      # A compiler cache can't cache /Zi (one PDB shared by every compile), so CI embeds debug info
+      # with /Z7, and .github/ci-cache-clang-cl.cmake swaps clang-cl's gcc-style depfile flags for
+      # /showIncludes, which the cache replays on a hit.
       - name: Configure
         shell: pwsh
         run: |
           $cl = "$env:VCINSTALLDIR\Tools\Llvm\x64\bin\clang-cl.exe"
           & $cl --version
-          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=$cl" "-DCMAKE_CXX_COMPILER=$cl"
+          sccache --version
+          sccache --start-server
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=$cl" "-DCMAKE_CXX_COMPILER=$cl" `
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            "-DCMAKE_PROJECT_INCLUDE=$env:GITHUB_WORKSPACE/.github/ci-cache-clang-cl.cmake"
       - name: Build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
+      - name: Compiler cache statistics
+        if: always()
+        run: sccache --show-stats
       - name: Upload the build
         uses: actions/upload-artifact@v4
         with:
@@ -95,6 +193,15 @@ jobs:
             build-pc/*.dll
             build-pc/res/
           retention-days: 7
+      - name: Save the compiler cache
+        if: always()
+        shell: pwsh
+        run: sccache --stop-server
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.sccache-ci
+          key: sccache-windows-x64-${{ github.run_id }}
 
   server:
     name: Lobby server
