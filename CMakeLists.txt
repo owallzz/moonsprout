@@ -422,6 +422,17 @@ foreach (res ${LAUNCHER_RESOURCES})
             VERBATIM)
     list(APPEND LAUNCHER_RESOURCE_OUTPUTS ${out})
 endforeach ()
+# Shipped shader list (docs/SHADER_CACHE.md): Aurora merges it into the player's pipeline cache at
+# start-up (it reads initial_pipeline_cache.db from SDL_GetBasePath(), next to the program).
+set(MPPM_SHADER_SEED ${CMAKE_SOURCE_DIR}/packaging/shaders/initial_pipeline_cache.db)
+if (EXISTS ${MPPM_SHADER_SEED})
+    add_custom_command(OUTPUT ${MPPM_RUNTIME_DIR}/initial_pipeline_cache.db
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MPPM_SHADER_SEED} ${MPPM_RUNTIME_DIR}/initial_pipeline_cache.db
+            DEPENDS ${MPPM_SHADER_SEED}
+            COMMENT "Copying initial_pipeline_cache.db"
+            VERBATIM)
+    list(APPEND LAUNCHER_RESOURCE_OUTPUTS ${MPPM_RUNTIME_DIR}/initial_pipeline_cache.db)
+endif ()
 add_custom_target(mppm_resources DEPENDS ${LAUNCHER_RESOURCE_OUTPUTS})
 add_dependencies(mppm mppm_resources)
 

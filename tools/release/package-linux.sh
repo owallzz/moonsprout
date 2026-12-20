@@ -21,6 +21,8 @@ mkdir -p "$dir"
 cp "$build/mppm" "$dir/moonsprout"
 strip --strip-debug "$dir/moonsprout"
 cp -r "$build/res" "$dir/res"
+# The shipped shader list (docs/SHADER_CACHE.md), next to the program where Aurora looks for it.
+if [ -f "$build/initial_pipeline_cache.db" ]; then cp "$build/initial_pipeline_cache.db" "$dir/"; fi
 notices "$dir"
 cp recomplauncher.json "$dir/" # RecompLauncher reads it next to the program
 tar -C "$work" -czf "$out/$name.tar.gz" Moonsprout
@@ -30,6 +32,7 @@ app="$work/AppDir"
 mkdir -p "$app/usr/bin" "$app/usr/share/applications" "$app/usr/share/icons/hicolor/256x256/apps"
 cp "$dir/moonsprout" "$app/usr/bin/moonsprout"
 cp -r "$build/res" "$app/usr/bin/res"
+if [ -f "$build/initial_pipeline_cache.db" ]; then cp "$build/initial_pipeline_cache.db" "$app/usr/bin/"; fi
 mkdir -p "$app/usr/share/doc/moonsprout"
 notices "$app/usr/share/doc/moonsprout"
 cp packaging/linux/moonsprout.desktop "$app/usr/share/applications/"

@@ -18,6 +18,9 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item (Join-Path $BuildDir 'mppm.exe') (Join-Path $dir 'Moonsprout.exe')
 Get-ChildItem $BuildDir -Filter *.dll | Copy-Item -Destination $dir
 Copy-Item -Recurse (Join-Path $BuildDir 'res') (Join-Path $dir 'res')
+# The shipped shader list (docs/SHADER_CACHE.md), next to the program where Aurora looks for it.
+$seed = Join-Path $BuildDir 'initial_pipeline_cache.db'
+if (Test-Path $seed) { Copy-Item $seed (Join-Path $dir 'initial_pipeline_cache.db') }
 Copy-Item LICENSE.MD (Join-Path $dir 'LICENSE.txt')
 $licenses = Join-Path $work 'licenses'
 & bash tools/release/collect-licenses.sh $BuildDir ($licenses -replace '\\', '/')

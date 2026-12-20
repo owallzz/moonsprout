@@ -16,6 +16,8 @@ cp "$build/mppm" "$app/Contents/MacOS/Moonsprout"
 strip -S "$app/Contents/MacOS/Moonsprout"
 # Aurora's resource folder in a bundle is Contents/Resources (SDL_GetBasePath).
 cp -r "$build/res" "$app/Contents/Resources/res"
+# The shipped shader list (docs/SHADER_CACHE.md), in the same resource folder.
+if [ -f "$build/initial_pipeline_cache.db" ]; then cp "$build/initial_pipeline_cache.db" "$app/Contents/Resources/"; fi
 short=${version%%-*}
 sed -e "s/@SHORT_VERSION@/$short/" -e "s/@VERSION@/$version/" packaging/macos/Info.plist.in > "$app/Contents/Info.plist"
 
