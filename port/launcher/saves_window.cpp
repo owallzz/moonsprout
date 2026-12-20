@@ -139,12 +139,27 @@ struct SaveFile {
     uint64_t size    = 0;
     fs::path path;        // GCI folder: the file on disk; card image: empty
 
+    // The file name on disk. The card's own name comes from an untrusted .gci, so anything that
+    // could leave the folder (separators, drive colons, "." / "..") is replaced.
     std::string gci_name() const {
         std::array<char, 64> buffer{};
+        std::string name;
         if (aurora_card_gci_filename(game.c_str(), maker.c_str(), fileName.c_str(), buffer.data(), buffer.size()) == 0) {
-            return fileName + ".gci";
+            name = fileName + ".gci";
+        } else {
+            name = buffer.data();
         }
-        return buffer.data();
+        for (char& c : name) {
+            if (c == '/' || c == '\\' || c == ':' || c == '<' || c == '>' || c == '"' || c == '|' || c == '?' ||
+                c == '*' || static_cast<unsigned char>(c) < 0x20)
+            {
+                c = '_';
+            }
+        }
+        if (name.empty() || name == "." || name == "..") {
+            name = "save.gci";
+        }
+        return name;
     }
     bool ours() const { return game == kGame && maker == kMaker; }
 };
@@ -305,7 +320,11 @@ Status install_gci(const Storage& storage, std::span<const uint8_t> gci) {
         return fail("The save file is damaged.");
     }
     if (storage.type == AURORA_CARD_GCI_DIRECTORY) {
-        return write_file(storage.path / file->gci_name(), gci);
+        const fs::path name = file->gci_name();
+        if (name.has_parent_path() || name.has_root_path() || name != name.filename()) {
+            return fail("The save file has an invalid name.");
+        }
+        return write_file(storage.path / name, gci);
     }
     std::error_code ec;
     fs::create_directories(storage.path.parent_path(), ec);

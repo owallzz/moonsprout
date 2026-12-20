@@ -123,7 +123,11 @@ typedef s32 sptr;
 #define RESET_FLAG(x, val)   (x &= ~(val))
 #define IS_FLAG(x, val)      (x & val)
 #define ARRAY_SIZE(o)        (sizeof((o)) / sizeof(*(o)))
+#if TARGET_PC // the mask in the type of X & N, so a 32-bit N doesn't clear a 64-bit pointer's high bits
+#define ALIGN_PREV(X, N)     ((X) & ~((__typeof__((X) + (N)))(N) - 1))
+#else
 #define ALIGN_PREV(X, N)     ((X) & ~((N) - 1))
+#endif
 #define ALIGN_NEXT(X, N)     ALIGN_PREV(((X) + (N) - 1), N)
 #define IS_ALIGNED(X, N)     ((X & ((N) - 1)) == 0)
 #define IS_NOT_ALIGNED(X, N) (((X) & ((N) - 1)) != 0)

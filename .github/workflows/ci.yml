@@ -30,7 +30,7 @@ jobs:
           {
             echo "CCACHE_DIR=$HOME/.ccache-ci"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
-            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_MAXSIZE=1G"
             echo "CCACHE_COMPRESS=true"
           } >> "$GITHUB_ENV"
       # Compiles go through ccache, kept between runs; see the macOS job.
@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.ccache-ci
-          key: ccache-linux-x86_64-${{ github.run_id }}
+          key: ccache-linux-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-linux-x86_64-
       - name: Configure
         run: |
@@ -46,20 +46,45 @@ jobs:
           cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
+        id: build
         run: cmake --build build-pc --target mppm
+      # The fast disc-free self-tests (CMakeLists.txt "CTest", label unit). The timing, net and
+      # server labels stay local: they need quiet clocks, helper processes or a running server.
+      - name: Build the self-tests
+        run: |
+          targets="p2libm_selftest p2mods_selftest p2net_selftest"
+          if ninja -C build-pc -t targets all | grep -q '^p2bitflag_test:'; then targets="$targets p2bitflag_test"; fi
+          cmake --build build-pc --target $targets
+      - name: Run the self-tests
+        run: ctest --test-dir build-pc -L unit --output-on-failure
       - name: Compiler cache statistics
         if: always()
         run: ccache --show-stats --verbose || true
       - name: Save the compiler cache
-        if: always()
+        if: always() && steps.build.outcome != 'skipped' # see the macOS job
         uses: actions/cache/save@v4
         with:
           path: ~/.ccache-ci
-          key: ccache-linux-x86_64-${{ github.run_id }}
+          key: ccache-linux-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
       # rc.3 shipped Linux builds whose lobby client had no WebSocket backend (borealis fell back to
       # src/ws/no_backend.cpp). The configure now fails on that too; this checks the binary itself.
       - name: Check the WebSocket backend
         run: tools/release/check-websocket.sh build-pc/mppm
+
+  # Python self-tests and source checks: no build, no dependencies.
+  checks:
+    name: Tool self-tests and include case
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Include paths match the files' case
+        run: python3 tools/pc/check_include_case.py
+      - name: modhash.py self-test
+        run: python3 tools/mods/modhash.py --selftest
+      - name: netlog.py self-test
+        run: python3 tools/net/netlog.py selftest
+      - name: netstats.py self-test
+        run: python3 tools/net/netstats.py --selftest
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -104,14 +129,14 @@ jobs:
           {
             echo "CCACHE_DIR=$HOME/.ccache-ci"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
-            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_MAXSIZE=1G"
             echo "CCACHE_COMPRESS=true"
           } >> "$GITHUB_ENV"
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
         with:
           path: ~/.ccache-ci
-          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-macos-${{ matrix.arch }}-
       - name: Configure
         run: |
@@ -122,17 +147,22 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
       - name: Build
+        id: build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
       - name: Compiler cache statistics
         if: always()
         run: ccache --show-stats --verbose || true
-      # Saved even when the build fails or is cancelled, so the files that did compile are not redone.
+      # Saved even when the build fails or is cancelled, so the files that did compile are not redone,
+      # but not when the run ended before the build started (cancel-in-progress cancels most runs of a
+      # quick series of pushes): its near-empty cache would be the newest, the next run's restore.
+      # The key is unique per attempt (a re-run keeps the run_id). A full cache is ~70-260 MB, and
+      # the 1 GB limits keep a few runs of every job inside the repository's 10 GB of caches.
       - name: Save the compiler cache
-        if: always()
+        if: always() && steps.build.outcome != 'skipped'
         uses: actions/cache/save@v4
         with:
           path: ~/.ccache-ci
-          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   windows:
     name: Windows x64
@@ -158,12 +188,12 @@ jobs:
           if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:SCCACHE_SHA256) { throw "sccache checksum mismatch" }
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           "$env:RUNNER_TEMP\sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          "SCCACHE_DIR=$HOME\.sccache-ci", "SCCACHE_CACHE_SIZE=2G" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "SCCACHE_DIR=$HOME\.sccache-ci", "SCCACHE_CACHE_SIZE=1G" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
         with:
           path: ~/.sccache-ci
-          key: sccache-windows-x64-${{ github.run_id }}
+          key: sccache-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: sccache-windows-x64-
       # Visual Studio's own clang-cl: its STL needs a newer Clang than the runner's C:\Program Files\LLVM.
       # A compiler cache can't cache /Zi (one PDB shared by every compile), so CI embeds debug info
@@ -180,9 +210,12 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
             "-DCMAKE_PROJECT_INCLUDE=$env:GITHUB_WORKSPACE/.github/ci-cache-clang-cl.cmake"
       - name: Build
+        id: build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
+      # Non-fatal like ccache's: sccache is not installed or running if an earlier step failed.
       - name: Compiler cache statistics
         if: always()
+        continue-on-error: true
         run: sccache --show-stats
       - name: Upload the build
         uses: actions/upload-artifact@v4
@@ -192,16 +225,18 @@ jobs:
             build-pc/mppm.exe
             build-pc/*.dll
             build-pc/res/
+            build-pc/initial_pipeline_cache.db
           retention-days: 7
       - name: Save the compiler cache
         if: always()
+        continue-on-error: true
         shell: pwsh
         run: sccache --stop-server
-      - if: always()
+      - if: always() && steps.build.outcome != 'skipped' # see the macOS job
         uses: actions/cache/save@v4
         with:
           path: ~/.sccache-ci
-          key: sccache-windows-x64-${{ github.run_id }}
+          key: sccache-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
 
   server:
     name: Lobby server

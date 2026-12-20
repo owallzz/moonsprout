@@ -446,6 +446,14 @@ target_compile_features(p2mods_selftest PRIVATE cxx_std_20)
 target_include_directories(p2mods_selftest PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${CMAKE_SOURCE_DIR}/port/mods)
 target_link_libraries(p2mods_selftest PRIVATE nlohmann_json::nlohmann_json)
 
+# BitFlag save-serialization self-test: `ninja -C build-pc p2bitflag_test`, then run it. Built with
+# the game's defines and include order (header-only; it brings its own Stream byte functions).
+add_executable(p2bitflag_test EXCLUDE_FROM_ALL tests/bitflag/bitflag_test.cpp)
+target_compile_features(p2bitflag_test PRIVATE cxx_std_20)
+target_compile_definitions(p2bitflag_test PRIVATE ${P2_DEFINES})
+target_include_directories(p2bitflag_test PRIVATE ${P2_INCLUDES})
+mppm_target_gnu_options(p2bitflag_test PRIVATE -iquote ${CMAKE_SOURCE_DIR}/include/stl -include ${CMAKE_SOURCE_DIR}/include/types.h)
+
 # Frame pacer self-test (fps_design 10, T1): `ninja -C build-pc frame_pacer_test`, then run it.
 # Not part of the default build.
 add_executable(frame_pacer_test EXCLUDE_FROM_ALL tests/frame_pacer_test.cpp)
@@ -459,10 +467,42 @@ target_compile_features(zip_extract_test PRIVATE cxx_std_20)
 target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
+# Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
+# cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.
+set(MPPM_DEFAULT_SERVER_URL "https://moonsprout-lobby.fly.dev" CACHE STRING "Default lobby server URL for online play (empty = none)")
 # ---- M5.3b online (docs/online/M5_3B_NETCODE.md): one CMake fragment per package, each owned by it ----
 include(cmake/mppm_net_transport.cmake OPTIONAL) # transport package: ENet, libjuice, socket shim, transport tests
 include(cmake/mppm_net_lobby.cmake OPTIONAL)     # server package: borealis::ws for the lobby client, its test
 include(cmake/mppm_net_session.cmake OPTIONAL)   # lockstep package: session self-test, build-flags header
-# Default lobby server for online.serverUrl; empty until the official server is deployed.
-set(MPPM_DEFAULT_SERVER_URL "https://moonsprout-lobby.fly.dev" CACHE STRING "Default lobby server URL for online play (empty = none)")
 target_compile_definitions(mppm_launcher PRIVATE "MPPM_DEFAULT_SERVER_URL=\"${MPPM_DEFAULT_SERVER_URL}\"")
+
+# ---- CTest: the disc-free self-tests. None of them is in the default build: build the ones you
+# run first, e.g. `cmake --build build-pc --target p2libm_selftest p2mods_selftest p2net_selftest`,
+# then `ctest --test-dir build-pc -L unit`. Labels: unit (fast, no network, run in CI), timing
+# (wall-clock sensitive), net (local sockets and helper processes, Linux/macOS shell scripts), server
+# (needs a running mppm-server: -DMPPM_TEST_SERVER_URL=http://127.0.0.1:PORT).
+enable_testing()
+add_test(NAME p2libm_selftest COMMAND p2libm_selftest ${CMAKE_SOURCE_DIR}/port/libm/selftest_expected.txt)
+set_tests_properties(p2libm_selftest PROPERTIES LABELS unit)
+if (NOT WIN32) # tests/mods uses POSIX headers
+    add_test(NAME p2mods_selftest COMMAND p2mods_selftest)
+    set_tests_properties(p2mods_selftest PROPERTIES LABELS unit)
+endif ()
+foreach (_t p2net_selftest p2bitflag_test)
+    if (TARGET ${_t})
+        add_test(NAME ${_t} COMMAND ${_t})
+        set_tests_properties(${_t} PROPERTIES LABELS unit)
+    endif ()
+endforeach ()
+add_test(NAME frame_pacer_test COMMAND frame_pacer_test)
+set_tests_properties(frame_pacer_test PROPERTIES LABELS timing)
+if (TARGET p2transport_test AND NOT WIN32)
+    add_test(NAME p2transport_test COMMAND bash ${CMAKE_SOURCE_DIR}/tests/net/transport/transport_test.sh
+             -b ${CMAKE_BINARY_DIR} -o ${CMAKE_BINARY_DIR}/test-out/transport)
+    set_tests_properties(p2transport_test PROPERTIES LABELS net)
+endif ()
+set(MPPM_TEST_SERVER_URL "" CACHE STRING "mppm-server URL for the p2lobby_test CTest (empty = not registered)")
+if (TARGET p2lobby_test AND MPPM_TEST_SERVER_URL)
+    add_test(NAME p2lobby_test COMMAND p2lobby_test ${MPPM_TEST_SERVER_URL})
+    set_tests_properties(p2lobby_test PROPERTIES LABELS server)
+endif ()

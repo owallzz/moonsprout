@@ -12,17 +12,17 @@ f32 TAtanTable<1024, f32>::atan_(f32 v) const
 	if (v >= 0.0f) {
 		f32 pi_2 = TAngleConstant_<f32>::RADIAN_DEG090();
 		if (v > 1.0f) {
-			return pi_2 - mTable[round_nearest(1024 / v)];
+			return pi_2 - mTable[JMATH_GC_INDEX(1024 / v, 1024)];
 		} else {
-			return mTable[round_nearest(v * 1024)];
+			return mTable[JMATH_GC_INDEX(v * 1024, 1024)];
 		}
 	} else {
 		v        = -v;
 		f32 pi_2 = -TAngleConstant_<f32>::RADIAN_DEG090();
 		if (v > 1.0f) {
-			return pi_2 + mTable[round_nearest(1024 / v)];
+			return pi_2 + mTable[JMATH_GC_INDEX(1024 / v, 1024)];
 		} else {
-			return -mTable[round_nearest(v * 1024)];
+			return -mTable[JMATH_GC_INDEX(v * 1024, 1024)];
 		}
 	}
 }

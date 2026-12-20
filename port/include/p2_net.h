@@ -61,6 +61,9 @@ void p2_net_shutdown(void);
 /* 1 when the harness is on (see Terms), from p2_net_init on, whether or not the session has
  * started; M5.1b: also 1 while an online session runs (p2_net_set_online). */
 int p2_net_active(void);
+/* 1 for a harness run only (record, replay, checksum log...: see Terms), never for a plain online
+ * session. Use it where the two differ (restart: a harness run must not relaunch over its logs). */
+int p2_net_harness(void);
 /* 1 from the session start until shutdown or p2_net_crash_stop. */
 int p2_net_session_active(void);
 /* Start barrier. Seeds the MSL LCG with the session seed (replay header, else --seed, else a

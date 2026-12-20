@@ -1,7 +1,9 @@
 //! Sessions, members and every state change (create, join, attach, signal, kick, leave, expiry).
 //!
-//! One mutex guards all sessions (`App::inner`); it is never held across an await. Lock order:
-//! `inner`, then `limits`, then the relay's own state (`relay::Relay`); never the other way round.
+//! One mutex guards all sessions (`App::inner`); it is never held across an await. Lock order: the
+//! relay's own state (`relay::Relay`, which looks tokens up in `inner` while holding it), then
+//! `inner`, then `limits`; never the other way round. So this file never calls into the relay
+//! while it holds `inner` or `limits`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
@@ -13,7 +15,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch, Notify};
 
 use crate::codes::{self, display_code, generate_code, normalize_code, random_hex, sanitize_name};
-use crate::config::{Args, RelayMode};
+use crate::config::{Args, RelayMode, TrustProxy};
 use crate::ice::IceConfig;
 use crate::ratelimit::{IpLimiter, Limits, What};
 use crate::relay::{CloseReason, Relay};
@@ -213,21 +215,12 @@ impl App {
         *self.shutdown.borrow()
     }
 
-    /// The client address for rate limits (with --trust-proxy: Fly-Client-IP or X-Forwarded-For).
+    /// The client address for rate limits and bans. With `--trust-proxy` (`fly`): Fly-Client-IP,
+    /// which Fly's edge sets and overwrites. With `--trust-proxy=xff`: the rightmost
+    /// X-Forwarded-For entry, the one our proxy appended; entries left of it are client-supplied.
+    /// A missing or unparsable header falls back to the TCP peer.
     pub fn client_ip(&self, headers: &axum::http::HeaderMap, peer: SocketAddr) -> IpAddr {
-        if self.args.trust_proxy {
-            let from = |name: &str| {
-                headers
-                    .get(name)
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(|s| s.split(',').next())
-                    .and_then(|s| s.trim().parse::<IpAddr>().ok())
-            };
-            if let Some(ip) = from("fly-client-ip").or_else(|| from("x-forwarded-for")) {
-                return ip;
-            }
-        }
-        peer.ip()
+        client_ip_from(self.args.trust_proxy, headers, peer)
     }
 
     fn relay_json(&self, m: &Member) -> Value {
@@ -697,5 +690,55 @@ impl App {
         let inner = self.inner();
         let members = inner.sessions.values().map(|s| s.members.values().filter(|m| m.conn.is_some()).count()).sum();
         (inner.sessions.len(), members)
+    }
+}
+
+fn client_ip_from(trust: Option<TrustProxy>, headers: &axum::http::HeaderMap, peer: SocketAddr) -> IpAddr {
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let ip = match trust {
+        None => None,
+        Some(TrustProxy::Fly) => header("fly-client-ip").and_then(|s| s.trim().parse::<IpAddr>().ok()),
+        // Several X-Forwarded-For headers count as one comma-joined list (RFC 7230 3.2.2): the
+        // last one holds the entry our proxy appended.
+        Some(TrustProxy::Xff) => headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.rsplit(',').next())
+            .and_then(|s| s.trim().parse::<IpAddr>().ok()),
+    };
+    ip.unwrap_or_else(|| peer.ip())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (k, v) in pairs {
+            h.append(*k, HeaderValue::from_static(v));
+        }
+        h
+    }
+
+    #[test]
+    fn client_ip_trusts_only_the_configured_header() {
+        let peer: SocketAddr = "10.0.0.9:1234".parse().unwrap();
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let spoof = headers(&[("fly-client-ip", "1.1.1.1"), ("x-forwarded-for", "2.2.2.2, 3.3.3.3")]);
+        assert_eq!(client_ip_from(None, &spoof, peer), ip("10.0.0.9"));
+        assert_eq!(client_ip_from(Some(TrustProxy::Fly), &spoof, peer), ip("1.1.1.1"));
+        // xff: the rightmost hop, never a client-supplied entry on its left; Fly-Client-IP ignored.
+        assert_eq!(client_ip_from(Some(TrustProxy::Xff), &spoof, peer), ip("3.3.3.3"));
+        let split = headers(&[("x-forwarded-for", "2.2.2.2"), ("x-forwarded-for", "4.4.4.4")]);
+        assert_eq!(client_ip_from(Some(TrustProxy::Xff), &split, peer), ip("4.4.4.4"));
+        // fly mode ignores X-Forwarded-For; junk falls back to the peer.
+        let xff_only = headers(&[("x-forwarded-for", "2.2.2.2")]);
+        assert_eq!(client_ip_from(Some(TrustProxy::Fly), &xff_only, peer), ip("10.0.0.9"));
+        let junk = headers(&[("x-forwarded-for", "2.2.2.2, nonsense")]);
+        assert_eq!(client_ip_from(Some(TrustProxy::Xff), &junk, peer), ip("10.0.0.9"));
     }
 }

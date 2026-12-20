@@ -122,7 +122,8 @@ Hash content_hash(const Scan& scan);
 std::string hex(const Hash& hash, size_t digits = 64);
 
 // Why the mod list cannot be changed now ("" when it can): "Locked while a replay or harness
-// session runs." while p2_net_active(); "Mods are off for this run." with --no-mods.
+// session runs." while p2_net_harness(); "Locked during an online session." while an online session
+// runs; "Mods are off for this run." with --no-mods.
 std::string locked_reason();
 
 } // namespace mppm::mods

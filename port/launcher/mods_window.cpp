@@ -100,6 +100,7 @@ using ResultPtr = std::shared_ptr<const ModsScanResult>;
 ResultPtr sLatest;            // the newest finished scan; null before the first
 std::future<ResultPtr> sJob;  // the scan in flight, if any
 bool sJobAfterWrite = false;  // that scan follows a load-order change made in the window
+bool sRescanQueued  = false;  // a load-order change came while a scan ran: read again once it ends
 
 bool scanning() {
     return sJob.valid();
@@ -121,27 +122,32 @@ ResultPtr scan_now(const mods::ScanArgs& args, bool running) {
     return result;
 }
 
+void launch_scan(bool afterWrite);
+
 // Takes the finished scan into sLatest (waiting for it when `wait`) and records what the restart
-// flow compares (mods_restart_pending).
+// flow compares (mods_restart_pending). A follow-up scan queued meanwhile starts then (and is
+// waited for too when `wait`).
 void collect(bool wait) {
-    if (!sJob.valid() || (!wait && sJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) {
-        return;
+    for (;;) {
+        if (!sJob.valid() || (!wait && sJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) {
+            return;
+        }
+        try {
+            sLatest       = sJob.get();
+            sHaveLastScan = true;
+            sLastScanHash = sLatest->scan.modsHash;
+        } catch (const std::exception&) { // the worker failed (out of memory): keep the last result
+            sJob = {};
+        }
+        if (!sRescanQueued) {
+            return;
+        }
+        sRescanQueued = false;
+        launch_scan(true);
     }
-    try {
-        sLatest = sJob.get();
-    } catch (const std::exception&) { // the worker failed (out of memory): keep the last result
-        sJob = {};
-        return;
-    }
-    sHaveLastScan = true;
-    sLastScanHash = sLatest->scan.modsHash;
 }
 
-void start_scan(bool afterWrite) {
-    collect(false);
-    if (sJob.valid()) {
-        return; // already reading; its result is as new as this one would be
-    }
+void launch_scan(bool afterWrite) {
     sJobAfterWrite = afterWrite;
     const mods::ScanArgs args = mods::scan_args();
     const bool running = mods::mounted().ran;
@@ -159,6 +165,17 @@ void start_scan(bool afterWrite) {
     } catch (const std::exception&) { // no thread: read it here
         work();
     }
+}
+
+void start_scan(bool afterWrite) {
+    collect(false);
+    if (sJob.valid()) {
+        // Already reading. Its result is as new as this one would be, unless this follows a write
+        // made after that scan began: then read again once it ends.
+        sRescanQueued = sRescanQueued || afterWrite;
+        return;
+    }
+    launch_scan(afterWrite);
 }
 
 bool same_issues(const std::vector<mods::Issue>& a, const std::vector<mods::Issue>& b) {
@@ -942,7 +959,7 @@ bool mods_restart_pending() {
         // Waits only for a scan that follows a load-order change made here (Play right after Turn
         // On must see it); a scan from opening the window changes nothing that Play needs, so the
         // last finished one answers.
-        collect(sJobAfterWrite);
+        collect(sJobAfterWrite || sRescanQueued);
     }
     return restart_pending_now();
 }

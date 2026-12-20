@@ -27,7 +27,7 @@
 #if defined(_WIN32)
 // Declared here instead of <windows.h>, whose macros clash with SDK names.
 extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
-extern "C" __declspec(dllimport) __declspec(noreturn) void __stdcall ExitThread(unsigned long code);
+#include <process.h> // _endthreadex
 #else
 #include <pthread.h>
 #include <unistd.h>
@@ -58,19 +58,20 @@ struct HostThread {
 	OSThread* os = nullptr;
 	std::condition_variable cv;
 	HState state      = HState::Created;
-	bool interrupts   = true; // per-thread MSR[EE]
+	std::atomic<bool> interrupts{true}; // per-thread MSR[EE]; written by its own thread, read by the debug dump
 	int tid           = 0;    // host thread id (debugging)
 	u64 readySeq      = 0;    // FIFO order among equal priorities
 	OSThreadQueue* waitQueue = nullptr;
 	void* (*entry)(void*) = nullptr;
 	void* arg             = nullptr;
+	bool exited           = false; // left the scheduler for good (finishThread); guarded by g_lock
 };
 
 std::mutex g_lock; // protects all scheduler state below
 std::unordered_map<OSThread*, HostThread*> g_threads;
 std::unordered_map<OSThreadQueue*, std::deque<HostThread*>> g_waiters;
 HostThread* g_current = nullptr; // thread running game code; null while idle
-HostThread* g_last    = nullptr; // last thread that ran (interrupt context while idle)
+std::atomic<HostThread*> g_last{nullptr}; // last thread that ran (interrupt context while idle); read unlocked
 u64 g_readyCounter    = 0;
 s32 g_schedulerDisabled = 0;
 bool g_inInterrupt      = false;
@@ -331,9 +332,9 @@ void timerMain()
 			lk.unlock();
 			SDL_DelayNS(static_cast<Uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(wake - beforeWait).count()));
 			lk.lock();
-		} else {
+		} else if (wake > beforeWait) { // an interrupt is pending: the wait wakes early for it
 			g_timerCv.wait_until(lk, wake);
-		}
+		} // else the deadline has passed: deliver at once
 		{
 			static auto s_last = clock::now();
 			if (g_schedDebug.load(std::memory_order_relaxed) && clock::now() - s_last > std::chrono::seconds(2)) {
@@ -427,6 +428,35 @@ void ensureInit()
 	});
 }
 
+// Takes the calling game thread out of the scheduler for good and hands the turn on. false = not a
+// game thread. The host thread must then end without touching its HostThread again.
+bool finishThread(void* val)
+{
+	std::unique_lock lk(g_lock);
+	HostThread* self = t_self;
+	if (!self) {
+		return false;
+	}
+	self->exited    = true;
+	self->state     = HState::Dead;
+	self->os->state = OS_THREAD_STATE_MORIBUND;
+	self->os->val   = val;
+	wakeQueueLocked(&self->os->queueJoin);
+	HostThread* next = pickNext();
+	g_current        = next;
+	if (next) {
+		next->state = HState::Running;
+		g_last      = next;
+		next->cv.notify_one();
+	} else if (g_irqPending.load(std::memory_order_relaxed)) {
+		g_timerCv.notify_one(); // idle with interrupts still pending: the timer delivers them now
+	}
+	lk.unlock();
+	// Its OSThread storage belongs to the game.
+	t_self = nullptr;
+	return true;
+}
+
 void threadMain(HostThread* self)
 {
 #if defined(_WIN32)
@@ -445,7 +475,7 @@ void threadMain(HostThread* self)
 		self->state = HState::Running;
 	}
 	void* ret = self->entry(self->arg);
-	OSExitThread(ret);
+	finishThread(ret); // then return: the host thread unwinds and ends normally
 }
 
 } // namespace
@@ -606,7 +636,8 @@ OSThread* OSGetCurrentThread(void)
 	if (self) {
 		return self->os;
 	}
-	return g_last ? g_last->os : nullptr; // interrupt handler on the timer thread
+	HostThread* last = g_last.load();
+	return last ? last->os : nullptr; // interrupt handler on the timer thread
 }
 
 BOOL OSCreateThread(OSThread* thread, void* (*func)(void*), void* param, void* stack, u32 stackSize, OSPriority priority,
@@ -625,7 +656,11 @@ BOOL OSCreateThread(OSThread* thread, void* (*func)(void*), void* param, void* s
 
 	if (HostThread* old = hostOf(thread)) {
 		g_threads.erase(thread); // reused OSThread storage; the old host thread is gone or parked
-		(void)old;
+		// A host thread that has left (exited) is freed; a parked (cancelled) one still waits on its
+		// cv, and g_last may still name the last thread that ran, so those two stay allocated.
+		if (old->exited && g_last.load() != old) {
+			delete old;
+		}
 	}
 	auto* t   = new HostThread();
 	t->os     = thread;
@@ -667,7 +702,11 @@ s32 OSSuspendThread(OSThread* thread)
 	return old;
 }
 
-BOOL OSIsThreadSuspended(OSThread* thread) { return thread->suspend > 0; }
+BOOL OSIsThreadSuspended(OSThread* thread)
+{
+	std::lock_guard lk(g_lock); // suspend changes under g_lock on other threads
+	return thread->suspend > 0;
+}
 
 void OSSleepThread(OSThreadQueue* queue)
 {
@@ -697,29 +736,13 @@ void OSYieldThread(void)
 
 void OSExitThread(void* val)
 {
-	std::unique_lock lk(g_lock);
-	HostThread* self = t_self;
-	if (!self) {
+	if (!finishThread(val)) {
 		return;
 	}
-	self->state     = HState::Dead;
-	self->os->state = OS_THREAD_STATE_MORIBUND;
-	self->os->val   = val;
-	wakeQueueLocked(&self->os->queueJoin);
-	HostThread* next = pickNext();
-	g_current        = next;
-	if (next) {
-		next->state = HState::Running;
-		g_last      = next;
-		next->cv.notify_one();
-	} else if (g_irqPending.load(std::memory_order_relaxed)) {
-		g_timerCv.notify_one(); // idle with interrupts still pending: the timer delivers them now
-	}
-	lk.unlock();
-	// The host thread ends here; its OSThread storage belongs to the game.
-	t_self = nullptr;
+	// Called from inside game code: there is no frame to return to, so the host thread ends here.
+	// (A thread whose entry returns goes through threadMain instead and unwinds normally.)
 #if defined(_WIN32)
-	ExitThread(0);
+	_endthreadex(0); // std::thread started it with _beginthreadex: frees the CRT's per-thread data
 #else
 	pthread_exit(nullptr);
 #endif
@@ -767,7 +790,11 @@ BOOL OSIsThreadTerminated(OSThread* thread)
 	HostThread* t = hostOf(thread);
 	return t && t->state == HState::Dead;
 }
-s32 OSGetThreadPriority(OSThread* thread) { return thread->priority; }
+s32 OSGetThreadPriority(OSThread* thread)
+{
+	std::lock_guard lk(g_lock); // priority changes under g_lock on other threads
+	return thread->priority;
+}
 BOOL OSSetThreadPriority(OSThread* thread, OSPriority priority)
 {
 	std::unique_lock lk(g_lock);
@@ -988,12 +1015,17 @@ long long p2_vi_retrace_time_ns(unsigned count)
 	long long step;
 	u32 gridCount;
 	u32 seq;
+	u32 seq2;
 	do {
 		seq       = g_gridSeq.load(std::memory_order_acquire);
 		ns        = g_gridNs.load(std::memory_order_relaxed);
 		gridCount = g_gridCount.load(std::memory_order_relaxed);
 		step      = g_gridStep.load(std::memory_order_relaxed);
-	} while ((seq & 1) != 0 || seq != g_gridSeq.load(std::memory_order_acquire));
+		// Seqlock reader: the fence keeps the payload loads above the second sequence load (an
+		// acquire load alone only orders what comes after it, so ARM64 could reorder them).
+		std::atomic_thread_fence(std::memory_order_acquire);
+		seq2 = g_gridSeq.load(std::memory_order_relaxed);
+	} while ((seq & 1) != 0 || seq != seq2);
 	if (seq == 0) {
 		ns        = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 		gridCount = g_retraceCount.load();

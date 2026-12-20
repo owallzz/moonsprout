@@ -112,7 +112,8 @@ class HiddenDesktop:
         si.hStdOutput = wh
         si.hStdError = wh
         pi = self.PROCESS_INFORMATION()
-        block = "".join(f"{k}={v}\0" for k, v in env.items()) + "\0"
+        # CreateProcessW wants the block sorted by name, case-insensitively.
+        block = "".join(f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda kv: kv[0].upper())) + "\0"
         env_buf = ct.create_unicode_buffer(block, len(block))
         CREATE_UNICODE_ENVIRONMENT, CREATE_NO_WINDOW = 0x400, 0x08000000
         ok = self.k32.CreateProcessW(None, ct.create_unicode_buffer(subprocess.list2cmdline(cmd)), None, None, True,

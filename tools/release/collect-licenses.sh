@@ -62,7 +62,7 @@ for src in "$build"/_deps/*-src; do
     fi
     add "$name" "$lic" "built from source"
     if [ "$name" = freetype ] && [ -f "$src/docs/FTL.TXT" ]; then
-        cp "$src/docs/FTL.TXT" "$dest/freetype-FTL.txt"
+        add freetype-FTL "$src/docs/FTL.TXT" "the FreeType License, which FreeType is used under"
     fi
 done
 echo "collected $(ls "$dest" | wc -l) files into $dest"

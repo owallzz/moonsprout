@@ -19,6 +19,15 @@ pub enum RelayMode {
     Cloudflare,
 }
 
+/// Which proxy header carries the client address (--trust-proxy).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+pub enum TrustProxy {
+    /// Fly-Client-IP only (Fly.io sets it and replaces any value a client sent).
+    Fly,
+    /// The rightmost X-Forwarded-For entry (one trusted proxy that appends to the header).
+    Xff,
+}
+
 impl RelayMode {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -97,9 +106,11 @@ pub struct Args {
     /// Multiplies every per-IP rate limit.
     #[arg(long, default_value_t = 1.0)]
     pub limits_scale: f64,
-    /// Take the client IP from Fly-Client-IP / X-Forwarded-For (behind a proxy only).
-    #[arg(long)]
-    pub trust_proxy: bool,
+    /// Take the client IP from a proxy header (behind a proxy you control only). Bare
+    /// `--trust-proxy` means `fly`: Fly-Client-IP, which Fly's edge always overwrites. `xff`: the
+    /// rightmost X-Forwarded-For entry, the one the single trusted proxy in front of us appended.
+    #[arg(long, value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "fly")]
+    pub trust_proxy: Option<TrustProxy>,
 }
 
 fn parse_port_range(s: &str) -> Result<(u16, u16), String> {
@@ -185,5 +196,13 @@ mod tests {
         let a = Args::parse_from(["mppm-server", "--relay"]);
         assert_eq!(a.mode(), RelayMode::Builtin);
         assert!(a.validate().is_ok());
+    }
+
+    #[test]
+    fn trust_proxy_values() {
+        assert_eq!(Args::parse_from(["mppm-server"]).trust_proxy, None);
+        let a = Args::parse_from(["mppm-server", "--trust-proxy", "--stun", "stun:127.0.0.1:3478"]);
+        assert_eq!(a.trust_proxy, Some(TrustProxy::Fly));
+        assert_eq!(Args::parse_from(["mppm-server", "--trust-proxy=xff"]).trust_proxy, Some(TrustProxy::Xff));
     }
 }

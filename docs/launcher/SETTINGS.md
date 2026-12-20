@@ -1383,7 +1383,7 @@ mod becomes "Off" once it has a place); a listed mod whose folder is gone is dro
 
 **Lock.** Read-only while `p2_net_active()` (replay, record, checksum and `--vs-stage` harness runs:
 "Locked while a replay or harness session runs.") and with `--no-mods`. An online match (M5.3b)
-locks it the same way; the room shows a member whose content hash differs (section 18). Mods marked `"affects": "cosmetic"` will become local, the others synced
+locks it too ("Locked during an online session."); the room shows a member whose content hash differs (section 18). Mods marked `"affects": "cosmetic"` will become local, the others synced
 (section 14).
 
 **Version label.** The start menu's version line gains " · N mod(s)" when `p2_mods_count() > 0`

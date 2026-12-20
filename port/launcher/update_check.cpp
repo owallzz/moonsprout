@@ -9,6 +9,7 @@
 #include <borealis/update.hpp>
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -46,6 +47,12 @@ std::string strip_v(std::string_view tag) {
     return std::string(tag);
 }
 
+bool is_https_url(std::string_view url) {
+    constexpr std::string_view kPrefix = "https://";
+    return url.size() > kPrefix.size() && url.starts_with(kPrefix) &&
+           std::ranges::none_of(url, [](char c) { return static_cast<unsigned char>(c) <= 0x20 || c == 0x7F; });
+}
+
 // GitHub answers 404 for a private (or not yet created) repository and for a repository without
 // releases. Neither is worth a message. borealis only reports the status in its message text.
 bool is_not_found(const borealis::update::Result& result) {
@@ -57,7 +64,9 @@ void apply(const borealis::update::Result& result) {
     switch (result.status) {
     case Status::UpdateAvailable:
         sLatestVersion = strip_v(result.latest.tagName);
-        sReleaseUrl    = result.latest.htmlUrl;
+        // The URL comes from the network and goes to SDL_OpenURL: only an https page, nothing that
+        // could launch a local file or another scheme handler (release_url() falls back otherwise).
+        sReleaseUrl    = is_https_url(result.latest.htmlUrl) ? result.latest.htmlUrl : std::string();
         set_state(State::Available);
         return;
     case Status::UpToDate:
@@ -176,6 +185,10 @@ std::string release_url() {
 
 bool open_release() {
     const std::string url = release_url();
+    if (!is_https_url(url)) {
+        std::fprintf(stderr, "mppm: refusing to open %s\n", url.c_str());
+        return false;
+    }
     if (!SDL_OpenURL(url.c_str())) {
         std::fprintf(stderr, "mppm: could not open %s: %s\n", url.c_str(), SDL_GetError());
         return false;
