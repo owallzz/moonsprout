@@ -66,8 +66,15 @@ static inline uint32_t __lwbrx(const void* p, int off) { return __builtin_bswap3
 static inline void __sthbrx(uint16_t v, void* p, int off) { *(uint16_t*)((char*)p + off) = __builtin_bswap16(v); }
 static inline void __stwbrx(uint32_t v, void* p, int off) { *(uint32_t*)((char*)p + off) = __builtin_bswap32(v); }
 
-// Cache / sync instructions are no-ops on the host.
-#define __dcbz(p, off)  ((void)0)
+// dcbz zeroes the 32-byte cache line holding p + off; code relies on that (THPDec.c clears its DCT
+// blocks with it), so it stays a real store. No built file uses it today: src/Dolphin/thp/THPDec.c
+// is not compiled on the host (aurora::thp decodes THP), nor are OSCache.c / PPCArch.h users.
+static inline void __dcbz(void* p, int off)
+{
+	__builtin_memset((void*)(((uintptr_t)p + off) & ~(uintptr_t)31), 0, 32);
+}
+
+// The other cache / sync instructions are no-ops on the host.
 #define __dcbf(p, off)  ((void)0)
 #define __dcbst(p, off) ((void)0)
 #define __dcbi(p, off)  ((void)0)
