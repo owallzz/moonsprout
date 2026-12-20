@@ -813,19 +813,23 @@ Rules for the whole tab:
   areas can run slower."
 - Hook: `MAX_PIKI_COUNT` (`M:include/Game/Piki.h`) reads `gP2PikiCap` in the PC build. The value
   is latched by `p2_game_latch_piki_cap()` (`M:port/game/piki_cap.cpp`, clamps
-  `gP2Config.pikminLimit` to 100-200) once per game section (story, VS, Challenge, Piklopedia),
-  before the section sizes its Pikmin managers:
-  `baseGameSection.cpp:2107` (`BaseGameSection::setupFixMemory_dvdload`, before `NaviMgr`,
-  `PikiMgr`, its `ModelMgr`, `ItemPikihead` and each captain's `CPlate`) and
-  `singleGS_Zukan.cpp:1423` (Piklopedia). `PikiMgr`'s `ModelMgr` is made there once per section,
-  so the cap cannot change until the section ends; the per-area pools (`pikiMgr->alloc`, the
-  sprouts, each `CPlate`) read the same latched value, so the pools and the spawn checks
-  (`PikiMgr::birth`, `ItemPikihead::Mgr::birth`) always agree.
+  `gP2Config.pikminLimit` to 100-200) once per game section (story, VS, Challenge), at
+  `baseGameSection.cpp:2107` (`BaseGameSection::setupFixMemory_dvdload`), before `PikiMgr`'s
+  `ModelMgr` is made. That pool lives as long as the section, so the cap cannot change until the
+  section ends; every per-area pool (`pikiMgr->alloc`, the sprouts, each captain's `CPlate`, also
+  in the Piklopedia, which runs inside the story section and does not latch again) reads the same
+  value, so the pools and the spawn checks (`PikiMgr::birth`, `ItemPikihead::Mgr::birth`) agree.
   `CPlate::getSlot` (`gameCPlate.cpp:175`) tests `mSlotLimit` instead of 100. Stack buffers that
   hold every Pikmin are sized `MAX_PIKI_ARRAY` (200). The onion menu (`ogObjContena.cpp:213`)
   keeps its 100 squad icons (the layout has `Piki_00`-`Piki_99`); the counters show the real
-  numbers. Pikmin that do not fit when the cap is lowered between cave floors go back to the
-  onions (`SingleGameSection::createFallPikmins`).
+  numbers.
+- Save data: the card format does not change. Buried sprouts an area keeps between visits (the
+  generator cache, saved on the card) stay at the stock 100 per area: `GeneratorCache::savePikiheads`
+  (`gameGeneratorCache.cpp:440`) sends sprouts past 100 to the Onion with their leaf, bud or
+  flower, so the cache stays within `GENERATOR_CACHE_HEAP_SIZE` and the stock game can load it.
+  `GeneratorCache::loadPikiheads` (`:269`) sends a cached sprout that the sprout pool or the cap
+  cannot take back to the Onion as well. A cave saved with more Pikmin than the cap at load lets
+  the rest fall back into the Onions (`SingleGameSection::createFallPikmins`, stock behaviour).
 - Online: the cap joins the net checksum (`port/game/net/checksum.cpp`) only when it is not 100,
   so the golden logs are unchanged at the default.
 - GameCube build: unchanged (`MAX_PIKI_COUNT` stays the constant 100).
