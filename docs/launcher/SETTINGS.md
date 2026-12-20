@@ -750,6 +750,15 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   message box (`mSuspend`), as the original does not.
 - Skipping is the game's own `MoviePlayer::skip`, whose finish step runs the rest of the stb
   timeline (movie commands included) before `onMovieDone`, so state set by a cutscene still lands.
+- Exceptions (`pcSkipAllowed` in `moviePlayer.cpp`): `s02_dayend_result` keeps the original rules
+  (it is the backdrop of the day-end results and save, and A is that screen's own button). A
+  treasure or upgrade collection cutscene can't be skipped until the pellet has left
+  `PELSTATE_Goal`/`GoalWait`: `PelletGoalState::exec` credits it a moment in, and
+  `BaseGameSection::movieDone` kills it at the end. The appraisal screen that follows is a message
+  wait, so it still shows.
+- A skip that lands before `g30_appear_fountain`'s first command takes the Challenge Mode geyser
+  from Close straight to Wait, which never sets it alive (a GameCube bug too, but hard to hit
+  there). With the setting on, `ItemBigFountain::Item::movieUserCommand` sets it alive.
 - Hook: `PC_ONLY` branch before the original skip check in `MoviePlayer::update`
   (`moviePlayer.cpp`). Synced: it changes when the simulation moves on.
 
