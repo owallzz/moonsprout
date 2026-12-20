@@ -339,6 +339,8 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
 | Quality | Internal Resolution | `video.internalResolution` | int | `0` | 0 = Auto, 1-8 = multiples of 448 lines; width follows the aspect | RT | L | v1 |
 | Quality | Output Scaling | `video.resampler` | enum | `bilinear` | `bilinear`, `area` | RT | L | v1 |
 | Quality | Texture Filtering | `video.anisotropy` | int | `1` | 1, 2, 4, 8, 16 | RT | L | v1 |
+| Quality | HD Texture Packs | `video.texturePacks` (env `MPPM_TEXTURE_PACKS`) | bool | `true` | loads `<user data>/textures/<GameID>/` (Dolphin layout and names) when the folder has files; no pack, no cost | RT | L | v1 |
+| Quality | Get HD Texture Pack | (button) | | | chooser: Henriko Magnifico's Pikmin 2 4K pack, 1080p or 4K, or a local .zip; URLs in `kChoices` (`port/launcher/texture_pack_install.cpp`); test hook `MPPM_TEXTURE_PACK_ZIP` installs a local zip instead of downloading | RT | | v1 |
 | Overlay | FPS Counter | `video.fpsCounter` | enum | `off` | `off`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | RT | L | v1 |
 | Advanced | Allow Software Rendering | `video.allowCpuAdapter` | bool | `false` | | RS | L | v1, Adv |
 | Experimental | Anti-Aliasing (MSAA) | `video.msaa` | int | `1` | 1, 4 | RS (live on the start menu) | L | v1, Exp |
@@ -960,6 +962,7 @@ key and ignored. Reduce Motion no longer changes `effective_launch_animation()`.
 | Developer (Adv) | Scheduler Log | `tools.schedDebug` | bool | `false` | RT | L | v1 |
 | Developer (Adv) | Audio Log | `tools.audioDebug` | bool | `false` | RT | L | v1 |
 | Developer (Adv) | Audio Voice Log | `tools.audioVoiceLog` | bool | `false` | RT | L | v1 |
+| Developer (Adv) | Dump Textures | `tools.dumpTextures` (env `MPPM_DUMP_TEXTURES`) | bool | `false` | RS (`AuroraConfig.allowTextureDumps`; files in `<user data>/texture_dumps/`) | L | v1 |
 | (no UI) | | `tools.audioDumpPath` | string, `persist = false` | `""` | RS | L | v1 |
 
 - **Save Manager.** In game the button is disabled with: "Return to the start menu to manage

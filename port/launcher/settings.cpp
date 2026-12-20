@@ -151,6 +151,7 @@ std::vector<Meta> build_meta() {
         meta(s.video.msaa, {.apply = RS}),
         // Off online until the purity check of fps_design 7.5 passes; then L.
         meta(s.video.smoothMotion, {.net = X, .env = "MPPM_SMOOTH_MOTION", .netValue = "false"}),
+        meta(s.video.texturePacks, {.env = "MPPM_TEXTURE_PACKS"}),
         // INPUT
         meta(s.input.rumble),
         meta(s.input.playerLed),
@@ -206,6 +207,7 @@ std::vector<Meta> build_meta() {
         meta(s.tools.schedDebug, {.env = "MPPM_SCHED_DEBUG"}),
         meta(s.tools.audioDebug, {.env = "MPPM_AUDIO_DEBUG"}),
         meta(s.tools.audioVoiceLog, {.env = "MPPM_AUDIO_VLOG"}),
+        meta(s.tools.dumpTextures, {.apply = RS, .env = "MPPM_DUMP_TEXTURES"}),
         meta(s.tools.audioDumpPath, {.apply = RS, .env = "MPPM_AUDIO_DUMP"}),
         // ONLINE: local to each player (the host's Synced values travel in the session, not these).
         meta(s.online.serverUrl, {.env = "MPPM_SERVER_URL"}),
@@ -283,6 +285,7 @@ Settings::Settings()
           .allowCpuAdapter{"video.allowCpuAdapter", false},
           .msaa{"video.msaa", 1, {.min = 1, .max = 8, .sanitize = sanitize_msaa}}, // 1 or 4
           .smoothMotion{"video.smoothMotion", false, {.aliases = {"video.gameplay60"}}},
+          .texturePacks{"video.texturePacks", true},
       }
     , input{
           .rumble{"input.rumble", true},
@@ -346,6 +349,7 @@ Settings::Settings()
           .schedDebug{"tools.schedDebug", false},
           .audioDebug{"tools.audioDebug", false},
           .audioVoiceLog{"tools.audioVoiceLog", false},
+          .dumpTextures{"tools.dumpTextures", false},
           .audioDumpPath{"tools.audioDumpPath", "", {.persist = false}},
       }
     , online{

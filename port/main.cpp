@@ -1166,6 +1166,7 @@ int main(int argc, char** argv)
 	// Data-mod overlay (M5.2): loose files and archive overrides of the enabled mods, before anything
 	// reads the disc. Nothing happens without an enabled mod.
 	p2_mods_mount();
+	mppm::launcher::on_disc_opened(discPath); // HD texture pack, if one is installed
 	if (haveLauncher && mode == mppm::launcher::BootMode::LiveMenu) {
 		mppm::launcher::show_prelaunch();
 	}
