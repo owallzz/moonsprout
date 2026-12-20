@@ -12,10 +12,12 @@ enum class RestartTarget {
     StartMenu, // come back to the start menu (re-exec with --launcher)
     Play,      // come back straight into the game (re-exec with --play)
     SameAsNow, // the start menu if it is open now, else the game
+    Multiplayer, // the start menu with the Multiplayer window open (re-exec with --launcher --multiplayer)
 };
 
 // Flushes the config, runs the AURORA_EXIT teardown and re-executes the binary with the original
-// arguments, `--launcher` or `--play` replacing any earlier one. A disc given on the command line
+// arguments, `--launcher` or `--play` replacing any earlier one (and `--multiplayer` only for
+// RestartTarget::Multiplayer). A disc given on the command line
 // stays there, unless a different, usable disc was chosen since (it is dropped, and MPPM_DISC with
 // it); a --cvar whose var a choice in Settings released is dropped too. Does not return on success.
 void request_restart(RestartTarget target);

@@ -66,6 +66,10 @@ struct StandaloneResult {
 };
 StandaloneResult run_standalone_menu(bool (*frame)());
 
+// True once, the first time it is asked, when this process was restarted from the in-game
+// Multiplayer item (--multiplayer): the start menu then opens the Multiplayer window by itself.
+bool take_open_multiplayer();
+
 // Whether the start menu is up (it forces the window-filling aspect and sets gP2Config.launcherOpen).
 bool prelaunch_open();
 

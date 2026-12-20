@@ -3,6 +3,7 @@
 #include "branding.hpp"
 #include "live_apply.hpp"
 #include "menu_registry.hpp"
+#include "online_window.hpp"
 #include "restart.hpp"
 #include "scene_bridge.hpp"
 #include "settings.hpp"
@@ -1017,6 +1018,13 @@ void Prelaunch::update() {
         // the two entrances never play over each other.
         mPresetChecked = true;
         show_first_run_preset_if_needed();
+    }
+    // Restarted from the in-game Multiplayer item: open the Multiplayer window once the menu is
+    // idle and nothing (the first-run card) is over it.
+    if (mPresetChecked && mPhase == Phase::Idle && settings().interface.presetChosen.get() &&
+        top_document() == this && launcher::take_open_multiplayer())
+    {
+        open_online_window();
     }
     remember_focus();
     // Consent first: nothing contacts GitHub before the first-run question is answered.

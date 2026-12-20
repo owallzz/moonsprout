@@ -39,6 +39,7 @@
 #include <exception>
 #include <filesystem>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace mppm::launcher {
@@ -47,6 +48,7 @@ namespace {
 std::string sCommandLineDisc;
 bool sPlayFlag     = false; // --play: restarted from "Play" with pending changes; boot directly
 bool sLauncherFlag = false; // --launcher: restarted from "Start Menu"; show it whatever the settings
+bool sMultiplayerFlag = false; // --multiplayer: restarted from the in-game "Multiplayer"; open that window
 bool sInitialized  = false;
 bool sAnyFrame     = false; // launcher::update ran at least once (a frame was built)
 bool sWindowShown  = false; // Aurora leaves the window hidden (startHidden) until reveal_window
@@ -87,6 +89,8 @@ std::vector<std::string> parse_args(int argc, char** argv) {
             sPlayFlag = true;
         } else if (arg == "--launcher") {
             sLauncherFlag = true;
+        } else if (arg == "--multiplayer") {
+            sMultiplayerFlag = true;
         }
     }
     if (sCommandLineDisc.empty()) {
@@ -560,6 +564,10 @@ void update() {
         sPrelaunch = nullptr;
     }
     sync_prelaunch_state();
+}
+
+bool take_open_multiplayer() {
+    return std::exchange(sMultiplayerFlag, false);
 }
 
 std::string startup_disc() {

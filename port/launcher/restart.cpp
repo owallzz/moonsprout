@@ -61,6 +61,7 @@ namespace {
 
 constexpr std::string_view kPlayFlag = "--play";
 constexpr std::string_view kLauncherFlag = "--launcher";
+constexpr std::string_view kMultiplayerFlag = "--multiplayer";
 
 // The arguments after the program name, as the process was started.
 std::vector<std::string> original_arguments() {
@@ -116,7 +117,9 @@ bool cvar_still_held(std::string_view assignment) {
 // The original arguments with the restart target as the only --play / --launcher.
 std::vector<std::string> restart_arguments(RestartTarget target) {
     std::vector<std::string> args = original_arguments();
-    std::erase_if(args, [](const std::string& arg) { return arg == kPlayFlag || arg == kLauncherFlag; });
+    std::erase_if(args, [](const std::string& arg) {
+        return arg == kPlayFlag || arg == kLauncherFlag || arg == kMultiplayerFlag;
+    });
     // A disc chosen since start (and usable) replaces the one on the command line or in MPPM_DISC
     // (live_options_design 3.8): the positional disc is only ever the first argument.
     const auto pending = settings_restart_pending(true);
@@ -153,6 +156,9 @@ std::vector<std::string> restart_arguments(RestartTarget target) {
         target = prelaunch_open() ? RestartTarget::StartMenu : RestartTarget::Play;
     }
     args.emplace_back(target == RestartTarget::Play ? kPlayFlag : kLauncherFlag);
+    if (target == RestartTarget::Multiplayer) {
+        args.emplace_back(kMultiplayerFlag);
+    }
     return args;
 }
 

@@ -203,9 +203,9 @@ void register_menu_entries() {
             .visible = [] { return launcher::game_booted() && !launcher::prelaunch_open(); },
             .open = [] { ui::open_mods_window(true); },
         });
-    // Multiplayer (SETTINGS 18, M5.3b): host or join an online lobby from the start menu. The bar
-    // entry takes the id of the hidden "online" slot menu_bar.cpp reserves, and shows while a lobby
-    // or a match exists.
+    // Multiplayer (SETTINGS 18, M5.3b): host or join an online lobby from the start menu. The bar's
+    // "online" entry takes the id of the hidden slot menu_bar.cpp reserves, and shows while a lobby
+    // or a match exists; its "multiplayer" entry shows the rest of the time.
     register_menu_entry(Menu::StartMenu,
         {
             .id = "multiplayer",
@@ -220,6 +220,23 @@ void register_menu_entries() {
             .order = bar_order::kOnline,
             .visible = [] { return mppm::online::active() && !launcher::prelaunch_open(); },
             .open = [] { ui::open_online_status_window(); },
+        });
+    // Without a lobby, the bar offers Multiplayer itself, for a game started straight into play
+    // (RecompLauncher's Play, --play, Skip Start Menu): an online match boots from the start menu,
+    // so this restarts there with the Multiplayer window open (restart.hpp).
+    register_menu_entry(Menu::InGameBar,
+        {
+            .id = "multiplayer",
+            .label = "Multiplayer",
+            .order = bar_order::kOnline,
+            .visible = [] {
+                return launcher::game_booted() && !launcher::prelaunch_open() && !mppm::online::active();
+            },
+            .open = [] {
+                ui::confirm_progress_loss("Go to Multiplayer?", "Go",
+                    [] { launcher::request_restart(launcher::RestartTarget::Multiplayer); },
+                    ui::MenuBar::current());
+            },
         });
     register_menu_entry(Menu::InGameBar,
         {
