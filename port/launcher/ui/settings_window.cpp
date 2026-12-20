@@ -2086,8 +2086,9 @@ void SettingsWindow::build_cheats(Rml::Element* content) {
         {
             .label = "More Than 100 Pikmin",
             .help = "How many Pikmin can be out on the field and in caves at once. The game allows 100. "
-                    "A change applies from the next area you enter. With more Pikmin out, busy areas "
-                    "can run slower.",
+                    "A change applies the next time you start a game from the title screen. With more "
+                    "Pikmin out, busy areas can run slower.",
+            .tier = Tier::Experimental,
         });
 }
 
