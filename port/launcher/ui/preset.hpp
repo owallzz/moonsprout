@@ -39,6 +39,8 @@ private:
     Rml::Element* mHints = nullptr;
     bool mHintsBuilt = false;
     bool mHintsPad   = false;
+    Rml::String mHintsConfirm; // the pad labels the hints were built with
+    Rml::String mHintsBack;
     std::vector<std::unique_ptr<Component>> mCards;
     std::unique_ptr<Component> mUpdateToggle;
     int mPendingChoice = -1; // applied from update(), outside the button's event handler

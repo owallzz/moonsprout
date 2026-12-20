@@ -12,6 +12,8 @@
 // Game code never includes this header: bind_game_config() mirrors the values it needs into
 // gP2Config (port/include/p2_config.h).
 
+#include "mppm/menu_buttons.hpp"
+
 #include <borealis/config.hpp>
 
 #include <cstdint>
@@ -130,6 +132,11 @@ constexpr auto config_enum_values(HudMaxAspect) {
     return borealis::config::enum_table<HudMaxAspect>(
         {{Ratio16x9, "16:9"}, {Ratio21x9, "21:9"}, {Unlimited, "unlimited"}});
 }
+constexpr auto config_enum_values(MenuButtons) {
+    using enum MenuButtons;
+    return borealis::config::enum_table<MenuButtons>(
+        {{Match, "match"}, {BottomConfirm, "bottom-confirm"}, {RightConfirm, "right-confirm"}});
+}
 constexpr auto config_enum_values(LogLevel) {
     using enum LogLevel;
     return borealis::config::enum_table<LogLevel>(
@@ -179,6 +186,16 @@ struct Settings {
         Var<bool> rumble;
         Var<bool> playerLed;
         Var<bool> backgroundInput;
+        // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
+        Var<MenuButtons> p1MenuButtons;
+        Var<MenuButtons> p2MenuButtons;
+        Var<MenuButtons> p3MenuButtons;
+        Var<MenuButtons> p4MenuButtons;
+
+        Var<MenuButtons>& menuButtons(unsigned port) {
+            Var<MenuButtons>* vars[] = {&p1MenuButtons, &p2MenuButtons, &p3MenuButtons, &p4MenuButtons};
+            return *vars[port < 4 ? port : 0];
+        }
     } input;
 
     // AUDIO (SETTINGS 5). Percentages are 0-100.

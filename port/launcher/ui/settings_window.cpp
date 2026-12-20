@@ -1,4 +1,5 @@
 #include "settings_window.hpp"
+#include "mppm/controller_layout.hpp"
 #include "texture_pack_window.hpp"
 #include "p2_data_dir.hpp"
 
@@ -533,7 +534,7 @@ public:
           mVar(var), mModified(std::move(modified)) {
         mRoot->SetClass("compact", true);
         mRoot->SetClass("reset-button", true);
-        // The shortcut that also resets the focused row (DESIGN 5.17): Y on a controller, and the
+        // The shortcut that also resets the focused row (DESIGN 5.17): GameCube Y on a controller, and the
         // keyboard key bound to Y (Q by default). On sliders and steppers Left / Right stay the
         // adjust keys, so this is the keyboard and controller way to reset them.
         // Only the glyph of the device last used shows (DESIGN 5.17), as the footer prompts do: a
@@ -563,6 +564,14 @@ public:
             }
             set_display(mPadGlyph, pad ? Rml::Style::Display::InlineBlock : Rml::Style::Display::None);
         }
+        // The printed name of the button that resets on Player 1's controller (GameCube Y).
+        if (pad == 1) {
+            const Rml::String label = controls::prompt_label_or(controls::PromptAction::Reset, "Y");
+            if (label != mPadLabel) {
+                mPadLabel = label;
+                set_text_content(mPadGlyph, label);
+            }
+        }
     }
 
     // Hidden (the value is the default): nothing to land on.
@@ -573,6 +582,7 @@ private:
     std::function<bool(const VarBase&)> mModified;
     Rml::Element* mKeyGlyph = nullptr;
     Rml::Element* mPadGlyph = nullptr;
+    Rml::String mPadLabel = "Y";
     int mShown = -1;
     int mPadShown = -1;
 };
@@ -840,10 +850,14 @@ public:
 
     // A read-only row (focusable so its help can be read).
     ControlledSelectButton& info(RowSpec spec, Rml::String value) {
+        return info(std::move(spec), std::function<Rml::String()>([value = std::move(value)] { return value; }));
+    }
+    // A read-only row whose value is read every frame (Menu Button: the connected controller's name).
+    ControlledSelectButton& info(RowSpec spec, std::function<Rml::String()> value) {
         flush_section();
         auto& c = mLeft.add_select_button({
             .key = spec.label,
-            .getValue = [value = std::move(value)] { return value; },
+            .getValue = std::move(value),
             .submit = false,
         });
         c.root()->SetClass("info-row", true);
@@ -1897,7 +1911,8 @@ void SettingsWindow::build_input(Rml::Element* content) {
     rows.external_action(
         {
             .label = "Configure Controllers",
-            .help = "Choose which controller or keyboard each player uses, and change every button.",
+            .help = "Choose which controller or keyboard each player uses, pick a button layout, and "
+                    "change any button. Shows Player 1's controller and layout.",
         },
         SettingsAction::ConfigureControllers);
     rows.toggle(s.input.rumble,
@@ -1924,11 +1939,15 @@ void SettingsWindow::build_input(Rml::Element* content) {
     rows.info(
         {
             .label = "Menu Button",
-            .help = fmt::format("Open the {} menu with F1 on a keyboard, or Back (or R + Start) on a "
-                                "controller.",
+            .help = fmt::format("Open the {} menu with F1 on a keyboard, or with the controller's menu "
+                                "button (Back, View, Share, Create or Minus; R + Start on a GameCube "
+                                "controller).",
                 product()),
         },
-        "F1 / Back / R + Start");
+        std::function<Rml::String()>([] {
+            const std::string pad = controls::prompt_label(controls::PromptAction::Menu, 0);
+            return pad.empty() ? Rml::String("F1") : Rml::String(fmt::format("F1 / {}", pad));
+        }));
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {

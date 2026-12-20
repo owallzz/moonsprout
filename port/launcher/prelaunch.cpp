@@ -1,4 +1,5 @@
 #include "prelaunch.hpp"
+#include "mppm/controller_layout.hpp"
 
 #include "branding.hpp"
 #include "live_apply.hpp"
@@ -981,9 +982,11 @@ void Prelaunch::refresh_prompts() {
         return;
     }
     const bool pad = input::last_input_gamepad();
-    if (glyph->IsClassSet("pad") != pad) {
+    const Rml::String text = pad ? controls::prompt_label_or(controls::PromptAction::Confirm, "A") : "Enter";
+    if (glyph->IsClassSet("pad") != pad || mPromptConfirm != text) {
         glyph->SetClass("pad", pad);
-        set_text_content(glyph, pad ? "A" : "Enter");
+        mPromptConfirm = text;
+        set_text_content(glyph, text);
     }
 }
 

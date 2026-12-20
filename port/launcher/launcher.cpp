@@ -1,5 +1,6 @@
 #include "mppm/launcher.hpp"
 #include "p2_data_dir.hpp"
+#include "mppm/controller_layout.hpp"
 #include "mppm/frame_policy.hpp"
 
 #include "branding.hpp"
@@ -280,6 +281,9 @@ void sync_prelaunch_state() {
 void show_window() { reveal_window(); }
 
 void preinit(AuroraConfig& config, int argc, char** argv) {
+    // Moonsprout's controller defaults (mppm/controller_layout.hpp) must reach Aurora before the
+    // first PADInit, which the launcher UI, the start menu and the direct boot path all call later.
+    controls::register_defaults();
     const auto cvars = parse_args(argc, argv);
     settings(); // register the vars before loading
     borealis::config::LoadOptions options;

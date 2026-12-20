@@ -156,6 +156,10 @@ std::vector<Meta> build_meta() {
         meta(s.input.rumble),
         meta(s.input.playerLed),
         meta(s.input.backgroundInput),
+        meta(s.input.p1MenuButtons),
+        meta(s.input.p2MenuButtons),
+        meta(s.input.p3MenuButtons),
+        meta(s.input.p4MenuButtons),
         // AUDIO
         meta(s.audio.masterVolume),
         meta(s.audio.musicVolume),
@@ -293,6 +297,10 @@ Settings::Settings()
           .rumble{"input.rumble", true},
           .playerLed{"input.playerLed", true},
           .backgroundInput{"input.backgroundInput", true},
+          .p1MenuButtons{"input.p1MenuButtons", MenuButtons::Match},
+          .p2MenuButtons{"input.p2MenuButtons", MenuButtons::Match},
+          .p3MenuButtons{"input.p3MenuButtons", MenuButtons::Match},
+          .p4MenuButtons{"input.p4MenuButtons", MenuButtons::Match},
       }
     , audio{
           .masterVolume{"audio.masterVolume", 80, {.min = 0, .max = 100}},
