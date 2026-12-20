@@ -448,15 +448,20 @@ since phase 3)
   30 pictures a second. The game's speed, rules and cutscene timing do not change. Cutscenes,
   pauses and two-player games keep their original 30 pictures a second, and the HUD still changes
   30 times a second." The Experimental badge for rates above 60 sits on the Frame Rate row.
-- Supported rate: 60 FPS. When the cap is within 5 Hz of twice the section's tick rate (60 FPS,
-  or Match Display on a 59.94 / 60 Hz screen) every tick's own picture is shown and the tick gets one
-  in-between picture, scheduled at the tick's midpoint on the retrace grid (`present_due` restarts
-  the present schedule there, not one interval after the tick's present, which dropped the
-  in-between whenever the tick drew slowly). That
-  picture is drawn at exactly `alpha = 0.5` whenever its wall-time alpha falls in 0.25-0.75. Every
-  picture then moves the game by the same half step, so wake-up and present jitter cannot make the
-  motion uneven; a picture outside that window (a hitch) uses its wall-time alpha. Faster rates
-  keep the wall-time alpha and are experimental.
+- Supported rate: 60 FPS. When the cap is from 1 Hz below to 5 Hz above twice the section's tick
+  rate (60 FPS, or Match Display on a 59.94 / 60 Hz screen; `smooth_half_step`), every tick's own
+  picture is shown and the tick gets exactly one in-between picture. `present_due` sets its slot
+  to the tick's midpoint on the retrace grid, but never less than half a frame after the tick's
+  own picture; `host_frame_step` draws it at that slot without the pacer's early tolerance.
+  (Counted from the tick's present, as before phase 3, a tick that drew slowly pushed the
+  in-between too close to the next tick and it was dropped: about 40% of ticks in a cave run.)
+  The in-between is drawn at exactly `alpha = 0.5` whenever its wall-time alpha falls in
+  0.25-0.75, so every picture moves the game by the same half step; a picture outside that window
+  (a hitch) uses its wall-time alpha. Faster rates keep the wall-time alpha and the present
+  schedule, and are experimental; a cap a little under 60 (55 FPS) keeps the wall-time path too.
+- Settings file version 1 (`launcher.cpp`, `preinit`): a version 0 file that chose a Frame Rate
+  above Original without a `video.smoothMotion` key gets `video.smoothMotion = false` written, so
+  the new default does not switch Smooth Motion on for a player who left it off.
 - Cutscenes and timing: the game's ticks never change rate (they stay on the 59.94 Hz retrace
   timer), so unlike a speed-up hack nothing in the game, cutscenes included, runs fast or slow.
   In-game movies (`MoviePlayer` demo active) are not interpolated: the history is dropped when one
@@ -474,14 +479,15 @@ since phase 3)
   one-player challenge (`VsGameSection` game state) play: not in two-player games, movies,
   pauses, freezes, fades, resets, DVD errors, save screens, or on frames that capture the pause
   backdrop or the cave radar. The history is dropped there and on every section change.
-- Still steps at 30 Hz (stage 2a): particles' world positions and animation, cylinder and joint
-  shadows (drawn at the newest tick, so up to half a tick ahead of a moving model), the HUD and
-  2D screens, life gauges, carry numbers, grass and other direct-draw shapes (at their tick
-  positions, under the smooth camera), material and texture animation, and models skinned on the
-  CPU. Pikmin leaves follow their Pikmin (they are drawn from the Pikmin's joint matrices).
+- Interpolated since stages 3b and 3c (`Present.cpp` header): J3D models, cameras, cylinder
+  shadows, life gauges, carry numbers, and each particle's position, scale and rotation. Still
+  steps at 30 Hz: material and texture animation, visibility, the HUD and 2D screens, particles
+  born this tick (they appear where they were born), flock items (bugs, weeds), buried sprouts,
+  and models skinned on the CPU (none seen in field or cave). Pikmin leaves follow their Pikmin
+  (they are drawn from the Pikmin's joint matrices).
 - Log (`tools.logFps`): `interp` counts in-between pictures, `shown` includes them, `mode smooth`
   marks a window whose ticks were reached through the Smooth Motion loop.
-- Test hooks: `MPPM_SMOOTH_ALPHA=<0..1>` fixes alpha; `MPPM_PRESENT_CHECK=1` (or `2` for every
+- Test hooks: `MPPM_SMOOTH_ALPHA=<-8..1>` fixes alpha (negative values extrapolate backwards, magnifying anything drawn at the tick's state); `MPPM_PRESENT_CHECK=1` (or `2` for every
   range) runs the purity check of fps_design 7.5 once a second and logs `mppm: present check`
   lines (stage 2 counts state that moves on with every draw; render-only and asynchronous writes
   are filtered).

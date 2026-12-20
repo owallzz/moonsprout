@@ -271,7 +271,9 @@ static bool frame_rate_experimental(std::string_view rate, float displayHz) {
         return true;
     }
     if (rate == "display") {
-        return displayHz > 65.0f; // 59.94 / 60 Hz screens are the supported case
+        // 59.94 / 60 Hz screens are the supported case: the same bound as the host's half-step
+        // cadence (smooth_half_step in port/main.cpp: up to 5 Hz above 59.94).
+        return displayHz > 60000.0f / 1001.0f + 5.0f;
     }
     return frame_rate_number(rate) > 60;
 }
@@ -295,7 +297,8 @@ std::vector<Choice<std::string>> frame_rate_choices() {
     if (frame_rate_number(current) > 0 &&
         std::none_of(choices.begin(), choices.end(), [&](const auto& c) { return c.value == current; }))
     {
-        choices.push_back({current, fmt::format("{} FPS (custom)", current)});
+        choices.push_back({current, frame_rate_experimental(current, hz) ? fmt::format("{} FPS (custom, Experimental)", current)
+                                                                          : fmt::format("{} FPS (custom)", current)});
     }
     return choices;
 }
