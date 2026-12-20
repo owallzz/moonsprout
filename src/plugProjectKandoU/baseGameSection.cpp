@@ -2104,7 +2104,7 @@ void BaseGameSection::setupFixMemory_dvdload()
 	collisionUpdateMgr = new UpdateMgr;
 	collisionUpdateMgr->create(3);
 
-	sys->heapStatusStart("navi-piki", nullptr);
+	sys->heapStatusStart("navi-piki", nullptr); PC_ONLY(p2_game_latch_piki_cap();) // host: cheat.pikminLimit, before the managers it sizes
 	naviMgr = new NaviMgr;
 	gameSystem->addObjectMgr(naviMgr);
 	naviMgr->loadResources();

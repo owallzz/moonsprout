@@ -47,6 +47,7 @@ extern "C" P2Config gP2Config = {
 	/* unlockChallenge */ 0,
 	/* invincibleCaptains */ 0,
 	/* infiniteSprays */ 0,
+	/* pikminLimit */ 100,
 	/* idleDemo */ 1,
 	/* skipBootLogos */ 0,
 	/* titleSeason */ -1,

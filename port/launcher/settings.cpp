@@ -631,6 +631,7 @@ void bind_game_config() {
     mirror(s.cheat.unlockChallenge, [](bool v) { gP2Config.unlockChallenge = v; });
     mirror(s.cheat.invincibleCaptains, [](bool v) { gP2Config.invincibleCaptains = v; });
     mirror(s.cheat.infiniteSprays, [](bool v) { gP2Config.infiniteSprays = v; });
+    mirror(s.cheat.pikminLimit, [](int v) { gP2Config.pikminLimit = v; });
     mirror(s.game.idleDemo, [](bool v) { gP2Config.idleDemo = v; });
     mirror(s.game.skipBootLogos, [](bool v) { gP2Config.skipBootLogos = v; });
     mirror(s.game.titleSeason, [](TitleSeason v) {

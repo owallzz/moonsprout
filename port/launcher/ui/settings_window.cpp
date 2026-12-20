@@ -194,6 +194,10 @@ Rml::String ui_scale_label(int v) {
     return v > max ? fmt::format("{}% (using {}%)", v, max) : fmt::format("{}%", v);
 }
 
+Rml::String pikmin_limit_label(int v) {
+    return v == 100 ? Rml::String("100 (Normal)") : fmt::format("{}", v);
+}
+
 std::vector<int> range_values(int first, int last, int step, std::vector<int> head = {}) {
     for (int v = first; v <= last; v += step) {
         head.push_back(v);
@@ -2075,6 +2079,15 @@ void SettingsWindow::build_cheats(Rml::Element* content) {
             .label = "Unlimited Sprays",
             .help = "Using a spray does not use it up. You still need to have found at least one of that "
                     "spray.",
+        });
+
+    rows.section("Experimental");
+    rows.stepper(s.cheat.pikminLimit, range_values(100, 200, 10), pikmin_limit_label,
+        {
+            .label = "More Than 100 Pikmin",
+            .help = "How many Pikmin can be out on the field and in caves at once. The game allows 100. "
+                    "A change applies from the next area you enter. With more Pikmin out, busy areas "
+                    "can run slower.",
         });
 }
 

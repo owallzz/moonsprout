@@ -259,7 +259,7 @@ bool InteractFue::actNavi(Game::Navi* navi)
 
 		Iterator<Creature> cellIt((Container<Creature>*)navi->mCPlateMgr);
 
-		Creature* entities[MAX_PIKI_COUNT + 10];
+		Creature* entities[MAX_PIKI_ARRAY + 10];
 
 		int index = 0;
 		CI_LOOP(cellIt)

@@ -1420,7 +1420,7 @@ void ZukanState::dvdloadA()
 	cellMgr->create(bound, 64.0f);
 	gameSystem->addObjectMgr(mapMgr);
 
-	naviMgr->alloc(2);
+	PC_ONLY(p2_game_latch_piki_cap();) naviMgr->alloc(2); // host: cheat.pikminLimit, before the managers it sizes
 	ResultTexMgr::Arg arg;
 	arg.mHeap              = JKRGetCurrentHeap();
 	arg.mOtakaraConfigList = PelletOtakara::mgr->mConfigList;

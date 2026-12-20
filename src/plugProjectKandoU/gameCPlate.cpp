@@ -172,7 +172,7 @@ int CPlate::getSlot(Creature* piki, SlotChangeListener* listener, bool doCheckVa
 {
 	if (!doCheckValid) {
 		static_cast<Piki*>(piki)->mNavi->getOlimarData();
-		if (mSlotCount >= 100) {
+		if (mSlotCount >= PC_SWITCH(mSlotLimit, 100)) { // host: the slots made for the Pikmin cap (cheat.pikminLimit)
 			return -1;
 		}
 	}

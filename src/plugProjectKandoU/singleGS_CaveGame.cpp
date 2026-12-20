@@ -644,7 +644,7 @@ void CaveState::onMovieDone(Game::SingleGameSection* game, Game::MovieConfig* co
 				return;
 			}
 #endif
-			Piki* pikilist[MAX_PIKI_COUNT];
+			Piki* pikilist[MAX_PIKI_ARRAY];
 			int pikis = 0;
 			Iterator<Piki> it(pikiMgr);
 			CI_LOOP(it)
