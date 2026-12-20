@@ -13,6 +13,7 @@
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_power.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 #include <unordered_set>
 #include <deque>
@@ -36,6 +37,30 @@ void load_font(const char* filename, bool fallback = false) {
 }
 
 SoundHandler sSoundHandler = nullptr;
+
+// When each cue last played (SDL ms), for play_sound's spacing.
+Uint64 sSoundPlayedAt[kSoundWarning + 1] = {};
+
+// The shortest gap before a cue may play again. A mouse sweeping down the start menu moves the
+// focus through every item in a fraction of a second, and a held stick or key repeats faster
+// than the cursor tick is long: stacked ticks blur into a buzz. One tick per 90 ms keeps every
+// slow move audible and thins out a sweep. The cursor tick also stays quiet just after a press,
+// which moves the focus as a side effect, so the press is heard on its own. Any other cue fired
+// twice in one moment (two handlers for one event) plays once.
+constexpr Uint64 kFocusGapMs  = 90;
+constexpr Uint64 kRepeatGapMs = 40;
+
+bool sound_due(UiSound sound, Uint64 now) {
+    const auto recent = [now](UiSound cue, Uint64 gap) {
+        const Uint64 at = sSoundPlayedAt[cue];
+        return at != 0 && now - at < gap;
+    };
+    if (sound == kSoundItemFocus) {
+        return !recent(kSoundItemFocus, kFocusGapMs) && !recent(kSoundClick, kFocusGapMs) &&
+               !recent(kSoundPlay, kFocusGapMs) && !recent(kSoundBindingChanged, kFocusGapMs);
+    }
+    return !recent(sound, kRepeatGapMs);
+}
 
 bool sInitialized = false;
 std::vector<std::unique_ptr<Document>> sDocumentStack;
@@ -702,9 +727,15 @@ void set_sound_handler(SoundHandler handler) noexcept {
 
 void play_sound(UiSound sound) noexcept {
     // Menu Sounds (SETTINGS 5): the one switch for every launcher cue.
-    if (sSoundHandler != nullptr && sound != kSoundNone && settings().audio.menuSounds.get()) {
-        sSoundHandler(sound);
+    if (sSoundHandler == nullptr || sound == kSoundNone || sound > kSoundWarning || !settings().audio.menuSounds.get()) {
+        return;
     }
+    const Uint64 now = SDL_GetTicks();
+    if (!sound_due(sound, now)) {
+        return;
+    }
+    sSoundPlayedAt[sound] = now;
+    sSoundHandler(sound);
 }
 
 }  // namespace mppm::ui
