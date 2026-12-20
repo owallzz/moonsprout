@@ -754,8 +754,8 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   (it is the backdrop of the day-end results and save, and A is that screen's own button). A
   treasure or upgrade collection cutscene can't be skipped until the pellet has left
   `PELSTATE_Goal`/`GoalWait`: `PelletGoalState::exec` credits it a moment in, and
-  `BaseGameSection::movieDone` kills it at the end. The appraisal screen that follows is a message
-  wait, so it still shows.
+  `BaseGameSection::movieDone` kills it at the end. A skip right after the credit can leave out the appraisal screen (display
+  only: the Pokos and the Treasure Hoard entry are already in).
 - A skip that lands before `g30_appear_fountain`'s first command takes the Challenge Mode geyser
   from Close straight to Wait, which never sets it alive (a GameCube bug too, but hard to hit
   there). With the setting on, `ItemBigFountain::Item::movieUserCommand` sets it alive.
