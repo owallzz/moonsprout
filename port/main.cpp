@@ -267,9 +267,22 @@ bool smooth_wanted(const Policy& p, uint32_t time)
 	return p.capHz <= 0.0f || p.capHz > tickHz + 5.0;
 }
 
+// Whether the cap holds the supported 60 FPS cadence: one in-between picture per 30 Hz tick
+// (a cap within 5 Hz of twice the section's tick rate: 60 FPS, or Match Display on a 60 Hz screen).
+bool smooth_half_step(const Policy& p, uint32_t time)
+{
+	const double tickHz = 60000.0 / 1001.0 / static_cast<double>(time);
+	return time >= 2 && p.capHz > 0.0f && std::fabs(static_cast<double>(p.capHz) - 2.0 * tickHz) <= 5.0;
+}
+
 // Where the newest tick's picture sits between the two newest captures: 0 when that tick became
 // due, 1 one tick period later, linear in wall time (fps_design 7.2).
-float smooth_alpha(int64_t now, uint32_t time)
+// At the supported 60 FPS cadence the one in-between picture of a tick is drawn at exactly 0.5
+// whenever it lands in the middle half of the tick: every picture then moves the game by the same
+// half step, so the motion stays even when the pass is woken a little early or late (wall-time
+// alpha jitters with the sleep and present timing). Outside that window (a hitch) the wall time
+// wins, so a picture far from the middle still shows about the right moment.
+float smooth_alpha(const Policy& p, int64_t now, uint32_t time)
 {
 	// Test hook: MPPM_SMOOTH_ALPHA=<-8..1> draws every in-between picture at that fixed alpha
 	// (1 must look exactly like the next tick's own picture, 0 like the current one).
@@ -282,6 +295,9 @@ float smooth_alpha(int64_t now, uint32_t time)
 	}
 	const int64_t due = p2_vi_retrace_time_ns(s_dueCount);
 	const double a    = static_cast<double>(now - due) / (static_cast<double>(time) * kRetraceNs);
+	if (smooth_half_step(p, time) && a >= 0.25 && a <= 0.75) {
+		return 0.5f;
+	}
 	return static_cast<float>(std::clamp(a, 0.0, 1.0));
 }
 
@@ -289,7 +305,16 @@ float smooth_alpha(int64_t now, uint32_t time)
 // wait for the previous present. `limit` is 2 ms before the next retrace.
 bool present_due(const Policy& p, int64_t now, int64_t limit)
 {
-	if (s_uiTick) {
+	// The supported 60 FPS cadence (Smooth Motion ready, one in-between per tick): every tick's
+	// picture is shown, and the in-between slot is the tick's midpoint on the retrace grid, half a
+	// tick after the tick became due. Counted from this present instead (one interval after it), a
+	// tick whose draw took more than about a quarter of the tick pushed its in-between too close to
+	// the next tick, where it was dropped; at a 60.00 cap the 59.94 Hz ticks also drifted through
+	// the absolute present schedule, so the motion beat between 30 and 60 every few seconds.
+	if (smooth_wanted(p, s_tickTime) && smooth_half_step(p, s_tickTime) && p2_game_present_ready()) {
+		const int64_t mid = p2_vi_retrace_time_ns(s_dueCount) + static_cast<int64_t>(s_tickTime) * kRetraceNs / 2;
+		s_presentPacer.restart(at_ns(std::max(mid, now)));
+	} else if (s_uiTick) {
 		// HostFrames: the tick's new picture always takes a slot (UI frames leave room for it),
 		// and the UI frames continue one interval after it.
 		s_presentPacer.restart(at_ns(now + s_uiInterval));
@@ -501,7 +526,7 @@ Step host_frame_step(uint32_t time, int64_t tickDueNs, bool& smoothLoop, int64_t
 	}
 	if (tickDueNs - now > margin && s_presentPacer.due(at_ns(now), std::chrono::nanoseconds(interval))) {
 		if (smooth) {
-			if (!s_frameOpen || !p2_game_present(smooth_alpha(now_ns(), time))) {
+			if (!s_frameOpen || !p2_game_present(smooth_alpha(p, now_ns(), time))) {
 				return Step::Break; // let the tick draw
 			}
 			if (mppm::probe::g_on) {

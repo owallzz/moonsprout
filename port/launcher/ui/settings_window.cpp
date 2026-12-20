@@ -264,15 +264,32 @@ bool backend_id_is_running(std::string_view id) {
 // refresh rate of the display the window is on when the window opened.
 constexpr int kFrameRateSteps[] = {60, 90, 120, 144, 165, 240};
 
+// The supported Smooth Motion cadence is 60 FPS (one in-between picture per 30 Hz tick); anything
+// faster is experimental: Unlimited, a number above 60, or Match Display on a screen above 60 Hz.
+static bool frame_rate_experimental(std::string_view rate, float displayHz) {
+    if (rate == "unlimited") {
+        return true;
+    }
+    if (rate == "display") {
+        return displayHz > 65.0f; // 59.94 / 60 Hz screens are the supported case
+    }
+    return frame_rate_number(rate) > 60;
+}
+
 std::vector<Choice<std::string>> frame_rate_choices() {
     std::vector<Choice<std::string>> choices;
     choices.push_back({"original", "Original (30 / 60)"});
     const float hz = video::display_refresh_hz();
-    choices.push_back({"display", hz > 0.0f ? fmt::format("Match Display ({:.0f} Hz)", hz) : Rml::String{"Match Display"}});
-    for (const int n : kFrameRateSteps) {
-        choices.push_back({std::to_string(n), fmt::format("{} FPS", n)});
+    Rml::String display = "Match Display";
+    if (hz > 0.0f) {
+        display = frame_rate_experimental("display", hz) ? fmt::format("Match Display ({:.0f} Hz, Experimental)", hz)
+                                                         : fmt::format("Match Display ({:.0f} Hz)", hz);
     }
-    choices.push_back({"unlimited", "Unlimited"});
+    choices.push_back({"display", display});
+    for (const int n : kFrameRateSteps) {
+        choices.push_back({std::to_string(n), n > 60 ? fmt::format("{} FPS (Experimental)", n) : fmt::format("{} FPS", n)});
+    }
+    choices.push_back({"unlimited", "Unlimited (Experimental)"});
     // A number from the file or --cvar that the list does not offer stays visible as itself.
     const std::string& current = settings().video.frameRate.get();
     if (frame_rate_number(current) > 0 &&
@@ -652,7 +669,15 @@ struct RowSpec {
     std::function<bool()> isDisabled;      // beyond the var's lock
     Rml::String disabledNote;              // shown in the help pane while isDisabled() holds
     std::function<void(Pane&)> extraHelp;  // controls under the help text
+    // A Normal row whose current value is experimental (Frame Rate above 60): the Experimental
+    // badge and note follow it live. `experimentalNote` replaces the generic note text.
+    std::function<bool()> isExperimental;
+    Rml::String experimentalNote;
 };
+
+static bool row_experimental(const RowSpec& spec) {
+    return spec.tier == Tier::Experimental || (spec.isExperimental && spec.isExperimental());
+}
 
 struct SettingsWindow::Row {
     RowSpec spec;
@@ -973,8 +998,10 @@ public:
                         fmt::format("Takes effect the next time {} starts.", product()));
                 }
             }
-            if (row.spec.tier == Tier::Experimental) {
-                rml += note_rml(kGlyphScience, "experimental", "Experimental: this may not work properly yet.");
+            if (row_experimental(row.spec)) {
+                rml += note_rml(kGlyphScience, "experimental",
+                    row.spec.experimentalNote.empty() ? Rml::String{"Experimental: this may not work properly yet."}
+                                                      : row.spec.experimentalNote);
             }
             return rml;
         });
@@ -1371,7 +1398,7 @@ void SettingsWindow::update_rows() {
                 }
             }
         }
-        if (row->spec.tier == Tier::Experimental) {
+        if (row_experimental(row->spec)) {
             mask |= kBadgeExperimental;
         }
         if (mask == row->badgeMask) {
@@ -1804,12 +1831,16 @@ void SettingsWindow::build_video(Rml::Element* content) {
             .label = "Frame Rate",
             .help = fmt::format("How many pictures {0} shows each second. Original keeps the game as on a "
                                 "GameCube: 30 in the field, 60 in menus. Higher settings make the start "
-                                "menu and {0}'s own menus smoother. In the field the game still shows 30 "
-                                "pictures a second unless Smooth Motion is on. The game's speed never "
-                                "changes.",
+                                "menu and {0}'s own menus smoother. With Smooth Motion on, the game itself "
+                                "is drawn at up to this rate: 60 FPS is fully supported, faster rates are "
+                                "experimental. The game's speed never changes.",
                 product()),
             .extraHelp =
                 [](Pane& pane) { pane.add_child<LiveRml>("help-notes", [] { return frame_rate_vsync_note(); }); },
+            .isExperimental =
+                [] { return frame_rate_experimental(settings().video.frameRate.get(), video::display_refresh_hz()); },
+            .experimentalNote = "Experimental above 60 FPS: the game may show small visual glitches or uneven "
+                                "motion. Choose 60 FPS for the supported experience.",
         },
         [choices = frame_rate_choices()] {
             // An unknown value shows as Original without rewriting the file.
@@ -1821,16 +1852,16 @@ void SettingsWindow::build_video(Rml::Element* content) {
             }
             return 0;
         });
-    // fps_design 3.3 / 7: in-between pictures in the field and caves. Experimental until the
-    // remaining parts move smoothly too (particles, shadows, HUD; fps_design 7.6, 3b-3e).
+    // fps_design 3.3 / 7: in-between pictures in the field and caves. A normal row since FPS phase 3:
+    // supported at 60 FPS (one in-between picture per tick, drawn at the half step); the Frame Rate
+    // row carries the Experimental badge for anything faster.
     rows.toggle(s.video.smoothMotion,
         {
             .label = "Smooth Motion",
-            .help = "Draws in-between pictures so the game moves at up to the Frame Rate. The game's "
-                    "speed and rules do not change. Characters and the camera move smoothly; "
-                    "particles, shadows and the HUD still change 30 times a second. Off during "
-                    "cutscenes, pauses and two-player games. May cause small visual glitches.",
-            .tier = Tier::Experimental,
+            .help = "Draws in-between pictures so the game moves at the Frame Rate instead of 30 "
+                    "pictures a second. The game's speed, rules and cutscene timing do not change. "
+                    "Cutscenes, pauses and two-player games keep their original 30 pictures a second, "
+                    "and the HUD still changes 30 times a second.",
             .isDisabled = [] { return settings().video.frameRate.get() == "original"; },
             .disabledNote = "Choose a Frame Rate above Original first.",
         });

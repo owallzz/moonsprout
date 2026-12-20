@@ -291,7 +291,8 @@ Settings::Settings()
           .fpsCounter{"video.fpsCounter", FpsCounter::Off},
           .allowCpuAdapter{"video.allowCpuAdapter", false},
           .msaa{"video.msaa", 1, {.min = 1, .max = 8, .sanitize = sanitize_msaa}}, // 1 or 4
-          .smoothMotion{"video.smoothMotion", false, {.aliases = {"video.gameplay60"}}},
+          // On since graduation (FPS phase 3): it only acts with a Frame Rate above Original.
+          .smoothMotion{"video.smoothMotion", true, {.aliases = {"video.gameplay60"}}},
           .texturePacks{"video.texturePacks", true},
       }
     , input{

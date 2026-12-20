@@ -186,7 +186,7 @@ Complete mapping of today's switches:
 | `MPPM_SCENE_AREA`, `MPPM_SCENE_TIME` | new (SCENE.md 8.3) | `interface.sceneArea`, `interface.sceneTime` | |
 | `MPPM_FRAME_RATE` | new (fps_design 3.1) | `video.frameRate` | Same syntax as the file; sanitized |
 | `MPPM_VSYNC` | new (fps_design 3.1) | `video.vsync` | Flag; lets headless tests set VSync |
-| `MPPM_SMOOTH_MOTION` | new (fps_design 3.1) | `video.smoothMotion` | Flag; row is Experimental (FPS phase 2) |
+| `MPPM_SMOOTH_MOTION` | new (fps_design 3.1) | `video.smoothMotion` | Flag; normal row since FPS phase 3 (supported at 60 FPS) |
 | `MPPM_SCENE_TUNE`, `MPPM_SCENE_AUTOPLAY`, `MPPM_HUD_ANCHORS`, `MPPM_WIDE_TEST` | new (SCENE.md 8.3, ASPECT.md 7, 10) | (no key) | Test-only; stay raw env checks |
 
 Headless test scripts keep working unchanged: every variable they use still exists and still wins.
@@ -344,7 +344,7 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
 | Overlay | FPS Counter | `video.fpsCounter` | enum | `off` | `off`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | RT | L | v1 |
 | Advanced | Allow Software Rendering | `video.allowCpuAdapter` | bool | `false` | | RS | L | v1, Adv |
 | Experimental | Anti-Aliasing (MSAA) | `video.msaa` | int | `1` | 1, 4 | RS (live on the start menu) | L | v1, Exp |
-| Display (Experimental) | Smooth Motion | `video.smoothMotion` (alias `video.gameplay60`) | bool | `false` (`true` at graduation) | | RT | X (off) until the purity check passes, then L | key in FPS phase 1, row in phase 2 (stage 2a) |
+| Display | Smooth Motion | `video.smoothMotion` (alias `video.gameplay60`) | bool | `true` (was `false` before phase 3) | | RT | X (off) until the purity check passes, then L | key in FPS phase 1, row in phase 2 (stage 2a), normal row in phase 3 |
 
 **Fullscreen**
 - Help: "Fill the whole screen. You can also press F11 or Alt+Enter at any time."
@@ -380,17 +380,21 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
 - Choices, built when the window opens: "Original (30 / 60)", "Match Display (144 Hz)" (plain
   "Match Display" when the refresh rate is unknown), "60 FPS", "90 FPS", "120 FPS", "144 FPS",
   "165 FPS", "240 FPS", "Unlimited". A number in the file that the list does not offer is
-  appended as "N FPS (custom)".
+  appended as "N FPS (custom)". Since FPS phase 3 every choice above 60 carries "(Experimental)"
+  ("90 FPS (Experimental)", "Unlimited (Experimental)", "Match Display (144 Hz, Experimental)"
+  on a screen above 65 Hz), and while such a value is chosen the row shows the Experimental badge
+  and the note "Experimental above 60 FPS: the game may show small visual glitches or uneven
+  motion. Choose 60 FPS for the supported experience." 60 FPS, and Match Display on a 59.94 or
+  60 Hz screen, are the supported Smooth Motion rates.
   An unknown value is sanitized to Original when the file loads, and the file holds the clean
   value from the next save on.
 - Sanitizer (`sanitize_frame_rate`): trim and lower-case; `0` (or `00`…), `off`, `uncapped` become
   `unlimited`; `match`, `auto` become `display`; a whole-string integer (leading zeros ignored)
   clamps to 30-1000; anything else becomes `original`. Environment: `MPPM_FRAME_RATE` (same syntax).
-- Help (phases 1-2): "How many pictures mppm shows each second. Original keeps the game as on a
+- Help (phase 3): "How many pictures mppm shows each second. Original keeps the game as on a
   GameCube: 30 in the field, 60 in menus. Higher settings make the start menu and mppm's own
-  menus smoother. In the field the game still shows 30 pictures a second unless Smooth Motion is
-  on. The game's speed never changes." From graduation the fourth sentence becomes "With Smooth
-  Motion on, the game itself is drawn at up to this rate."
+  menus smoother. With Smooth Motion on, the game itself is drawn at up to this rate: 60 FPS is
+  fully supported, faster rates are experimental. The game's speed never changes."
 - Live note while VSync is on, the refresh rate is known and the limit is above it: "VSync is on,
   so no more than your display's N Hz is shown."
 - Meaning: the game's logic never changes rate; ticks stay on the 59.94 Hz retrace timer.
@@ -433,14 +437,27 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
   the take-off has the same timing at any rate. Every other section keeps the 59.94 Hz ticks.
 - The FPS counter counts new pictures once a game runs (`p2_host_picture_fps`), not presents.
 
-**Smooth Motion** (`video.smoothMotion`, Experimental row after Frame Rate; FPS phase 2, stage 2a)
+**Smooth Motion** (`video.smoothMotion`, row after Frame Rate; FPS phase 2 stage 2a, a normal row
+since phase 3)
 - The key replaces `video.gameplay60`, which it reads as an alias. Environment:
-  `MPPM_SMOOTH_MOTION`. Forced off online (net class X) until graduation.
-- Row (`Tier::Experimental`, so shown with Advanced Settings on), disabled with "Choose a Frame
-  Rate above Original first." while the rate is `original`. Help: "Draws in-between pictures so
-  the game moves at up to the Frame Rate. The game's speed and rules do not change. Characters
-  and the camera move smoothly; particles, shadows and the HUD still change 30 times a second.
-  Off during cutscenes, pauses and two-player games. May cause small visual glitches."
+  `MPPM_SMOOTH_MOTION`. Default `true` since phase 3: it does nothing until a Frame Rate above
+  Original is chosen. Still forced off online (net class X) until the purity check of fps_design
+  7.5 passes for lockstep play.
+- Row (`Tier::Normal`), disabled with "Choose a Frame Rate above Original first." while the rate
+  is `original`. Help: "Draws in-between pictures so the game moves at the Frame Rate instead of
+  30 pictures a second. The game's speed, rules and cutscene timing do not change. Cutscenes,
+  pauses and two-player games keep their original 30 pictures a second, and the HUD still changes
+  30 times a second." The Experimental badge for rates above 60 sits on the Frame Rate row.
+- Supported rate: 60 FPS. When the cap is within 5 Hz of twice the section's tick rate (60 FPS,
+  or Match Display on a 59.94 / 60 Hz screen) a 30 Hz tick gets one in-between picture, and that
+  picture is drawn at exactly `alpha = 0.5` whenever its wall-time alpha falls in 0.25-0.75. Every
+  picture then moves the game by the same half step, so wake-up and present jitter cannot make the
+  motion uneven; a picture outside that window (a hitch) uses its wall-time alpha. Faster rates
+  keep the wall-time alpha and are experimental.
+- Cutscenes and timing: the game's ticks never change rate (they stay on the 59.94 Hz retrace
+  timer), so unlike a speed-up hack nothing in the game, cutscenes included, runs fast or slow.
+  In-game movies (`MoviePlayer` demo active) are not interpolated: the history is dropped when one
+  starts and rebuilt from two new ticks after it ends, so camera cuts never blend.
 - What it does (fps_design 7, `port/game/present/Present.cpp`, loop in `port/main.cpp`): at the
   end of every field or cave tick the host captures the inputs of the draw matrices of every J3D
   model that entered the draw buffers (edit G4) and every camera's view. While it waits for the

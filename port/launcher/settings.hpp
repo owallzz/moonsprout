@@ -177,7 +177,7 @@ struct Settings {
         Var<FpsCounter> fpsCounter;
         Var<bool> allowCpuAdapter;                // Adv
         Var<int> msaa;                            // Exp: 1, 2, 4, 8
-        Var<bool> smoothMotion;                   // phase 2 row; was video.gameplay60 (alias)
+        Var<bool> smoothMotion;                   // normal row since phase 3; was video.gameplay60 (alias)
         Var<bool> texturePacks;                   // load <user data>/textures/<GameID>/ (texture_packs.hpp)
     } video;
 
