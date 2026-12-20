@@ -189,6 +189,7 @@ struct Settings {
         Var<SoundOutput> outputMode;
         Var<bool> muteInBackground;
         Var<bool> menuSounds;
+        Var<bool> reverb;                         // FX lines and voice filters (port/audio/dsp_fx.h)
         Var<bool> enabled;                        // Adv
         Var<std::string> outputDevice;            // later; "" = system default
     } audio;

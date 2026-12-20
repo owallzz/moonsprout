@@ -26,7 +26,7 @@ The original matching build (`configure.py` + ninja + MWCC) is unaffected by any
 | M0 Repo + plan | ✅ done |
 | M1 Host compile | ✅ done. All 963 game translation units compile with Clang (macOS arm64, Linux x86_64/arm64) and link against Aurora. The binary initializes Aurora/Metal and enters the game's `main`. |
 | M2 Boots | ✅ done. Boots through the health-and-safety screen, title screen and menu, the memory card check (creates a save file in Aurora's card image), the file select and the opening cutscene, into controllable gameplay in the Valley of Repose (about 25 fps headless under Xvfb). |
-| M3 Complete game | ⏳ in progress. Verified headless: story mode (title, file select, opening THP movie, landing cutscene, Valley of Repose gameplay at 30 fps, day end with results, mail and saving, world map, loading the save on day 2), Challenge Mode caves (Explorer's Cave, give up and retry), 2-Player Battle, Options, High Scores, Bonuses, title attract movies. Audio runs through a software stand-in for the DSP (streams, BGM, sound effects); oscillator voices, reverb and filters are not synthesised yet. Untested: later story areas, cave floor transitions, Piklopedia contents, the ending. |
+| M3 Complete game | ⏳ in progress. Verified headless: story mode (title, file select, opening THP movie, landing cutscene, Valley of Repose gameplay at 30 fps, day end with results, mail and saving, world map, loading the save on day 2), Challenge Mode caves (Explorer's Cave, give up and retry), 2-Player Battle, Options, High Scores, Bonuses, title attract movies. Audio runs through a software stand-in for the DSP (streams, BGM, sound effects, oscillator voices, voice filters and the FX-line reverb of caves; port/audio/dsp_fx.h). Untested: later story areas, cave floor transitions, Piklopedia contents, the ending. |
 
 ## Moonsprout launcher
 
@@ -137,5 +137,5 @@ Worth checking first when something misbehaves:
 | `port/sdk/os_stubs.cpp` | threads, mutex, cond, alarms, reset, ROM font | M2 |
 | `port/sdk/vi.cpp` | retrace and frame pacing | M2 |
 | `port/sdk/hw_stubs.cpp` | GBA, a few GX calls, `C_MTX44Copy` | as needed |
-| `port/audio/audio.cpp` | AI DMA (SDL3 stream) and a software DSP; no oscillator voices, reverb or filters yet | M3 |
+| `port/audio/audio.cpp`, `dsp_fx.h` | AI DMA (SDL3 stream) and a software DSP: ADPCM/PCM voices, oscillators, FIR/IIR voice filters, FX-line reverb (`audio.reverb`) | M3 |
 | `port/sdk/gx_extras.cpp` | draw sync, fog adjust table (real), indirect mask | as needed |

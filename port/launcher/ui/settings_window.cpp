@@ -1952,6 +1952,12 @@ void SettingsWindow::build_audio(Rml::Element* content) {
         });
     rows.toggle(s.audio.muteInBackground,
         {.label = "Mute in Background", .help = "Silence the game while you are using another window."});
+    rows.toggle(s.audio.reverb,
+        {
+            .label = "Reverb and Filters",
+            .help  = "The echo of caves and indoor areas, and the filters some sounds use, as on the GameCube. "
+                     "Turn off for the dry sound of older builds.",
+        });
     rows.toggle(s.audio.menuSounds,
         {.label = "Menu Sounds", .help = fmt::format("Play sounds when you move through {}'s menus.", product())});
     rows.toggle(s.audio.enabled,

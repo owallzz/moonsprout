@@ -467,6 +467,11 @@ target_compile_features(zip_extract_test PRIVATE cxx_std_20)
 target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
+# Software DSP effects self-test (port/audio/dsp_fx.h): `ninja -C build-pc audio_dsp_test`, then run it.
+add_executable(audio_dsp_test EXCLUDE_FROM_ALL tests/audio_dsp_test.cpp)
+target_compile_features(audio_dsp_test PRIVATE cxx_std_20)
+target_include_directories(audio_dsp_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
+
 # Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
 # cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.
 set(MPPM_DEFAULT_SERVER_URL "https://moonsprout-lobby.fly.dev" CACHE STRING "Default lobby server URL for online play (empty = none)")
@@ -494,6 +499,8 @@ foreach (_t p2net_selftest p2bitflag_test)
         set_tests_properties(${_t} PROPERTIES LABELS unit)
     endif ()
 endforeach ()
+add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
+set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)
 set_tests_properties(frame_pacer_test PROPERTIES LABELS timing)
 if (TARGET p2transport_test AND NOT WIN32)

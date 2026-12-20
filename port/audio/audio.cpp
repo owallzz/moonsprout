@@ -16,7 +16,13 @@
 //   mCurrentSampleOffset  samples left before the loop point / end (the stream code edits it)
 //   mLoopOffset != 0 looping, from mLoopStartOffset (ADPCM history mLast/mPenult at that point)
 //   mNextSampleOffset loop end / sample count       mForcedStop      stop request
+//
+// Effects (dsp_fx.h): oscillator voices (mDataOffset 0, shape in mBytesPerBlock), the per-voice
+// FIR/IIR filters (mFilterMode) and the four FX lines (delay + FIR + two sends) that give caves
+// their echo. Voices mix into all eleven buses of the game's bus table; the FX lines read the
+// reverb-send buses and send back into the main left/right pair.
 #include "JSystem/JAudio/JAS/JASDsp.h"
+#include "dsp_fx.h"
 
 #include <dolphin/ai.h>
 #include <dolphin/ar.h>
@@ -56,6 +62,8 @@ std::atomic<bool> g_menuHold{false};
 std::atomic<float> g_uiGainTarget{1.0f};
 std::atomic<bool> g_audioDebug{false};
 std::atomic<bool> g_voiceLog{false};
+// audio.reverb: reverb (the FX lines) and the voice filters. Off gives the dry mix of earlier builds.
+std::atomic<bool> g_effects{true};
 std::mutex g_dumpPathLock;
 std::string g_dumpPath;
 } // namespace
@@ -82,6 +90,11 @@ extern "C" void p2_audio_set_debug(int debug, int voiceLog)
 {
 	g_audioDebug.store(debug != 0, std::memory_order_relaxed);
 	g_voiceLog.store(voiceLog != 0, std::memory_order_relaxed);
+}
+
+extern "C" void p2_audio_set_effects(int enabled)
+{
+	g_effects.store(enabled != 0, std::memory_order_relaxed);
 }
 
 extern "C" int p2_audio_debug(void)
@@ -344,9 +357,38 @@ struct VoiceState {
 	s16 cur        = 0; // interpolation pair
 	s16 next       = 0;
 	u32 frac       = 0; // 16.16 position between cur and next
+	u16 oscPhase   = 0;
+	p2dsp::VoiceFilter filter;
+};
+
+// The game's bus table (JASDSPInterface.cpp connect_table / SEND_TABLE, without the null entry).
+constexpr int kBusCount           = 11;
+constexpr u16 kBusAddr[kBusCount] = { 0xD00, 0xD60, 0xDC0, 0xE20, 0xE80, 0xEE0, 0xCA0, 0xF40, 0xFA0, 0xB00, 0x9A0 };
+constexpr int kBusMainL = 0, kBusMainR = 1;
+constexpr int kFxLines              = 4;
+constexpr int kFxInputBus[kFxLines] = { 2, 3, 4, 5 }; // 0xDC0, 0xE20, 0xE80, 0xEE0 (see dsp_fx.h)
+
+int busIndex(u16 addr)
+{
+	for (int i = 0; i < kBusCount; i++) {
+		if (kBusAddr[i] == addr) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// One subframe of every bus.
+struct Buses {
+	f32 b[kBusCount][kSubframeSamples];
+	void clear() { std::memset(b, 0, sizeof(b)); }
 };
 
 JASDsp::TChannel* g_voices = nullptr;
+JASDsp::Fxline* g_fxLines  = nullptr;
+p2dsp::FxLine g_fxState[kFxLines];
+p2dsp::HarmonicTable g_harmonic;
+double g_busEnergy[kBusCount] = {}; // debug: energy per bus since the last log (before the FX lines)
 int g_voiceCount           = 0;
 DSPCallback g_dspCallback  = nullptr;
 VoiceState g_state[kMaxVoices];
@@ -478,6 +520,12 @@ bool fetchSample(JASDsp::TChannel* ch, VoiceState& st, s16& out)
 	return true;
 }
 
+// setOscInfo: no wave data (mDataOffset 0), 16 "samples per block", the shape in mBytesPerBlock.
+bool isOscVoice(const JASDsp::TChannel* ch)
+{
+	return ch->mDataOffset == 0 && ch->mSamplesPerBlock == 16 && p2dsp::oscShapeKnown(ch->mBytesPerBlock);
+}
+
 std::atomic<int> g_voiceStarts{0};
 bool vlog() { return g_voiceLog.load(std::memory_order_relaxed); }
 void startVoice(JASDsp::TChannel* ch, VoiceState& st)
@@ -491,6 +539,10 @@ void startVoice(JASDsp::TChannel* ch, VoiceState& st)
 	}
 	st              = VoiceState{};
 	st.initialised  = true;
+	if (isOscVoice(ch)) {
+		ch->mIsPlaying = 0;
+		return;
+	}
 	const u32 start = (ch->mSamplesPerBlock == 1) ? ch->mBlockCount : 0; // PCM may start mid-wave
 	ch->mCurrentSampleOffset = ch->mNextSampleOffset > start ? ch->mNextSampleOffset - start : 0;
 	if (ch->mBytesPerBlock >= 4) {
@@ -504,24 +556,10 @@ void startVoice(JASDsp::TChannel* ch, VoiceState& st)
 	ch->mIsPlaying = 0;
 }
 
-f32* busFor(u16 bus, f32* frontL, f32* frontR, f32* backL, f32* backR)
+// Mix one subframe of voice `index` into `bus` (every bus of the game's table; see Buses).
+void renderVoice(int index, Buses& bus)
 {
-	switch (bus) {
-	case 0xD00:
-		return frontL;
-	case 0xD60:
-		return frontR;
-	case 0xDC0:
-		return backL;
-	case 0xE20:
-		return backR;
-	default:
-		return nullptr; // reverb sends and unused buses
-	}
-}
-
-void renderVoice(int index, f32* frontL, f32* frontR, f32* backL, f32* backR, int count)
-{
+	constexpr int count  = kSubframeSamples;
 	JASDsp::TChannel* ch = &g_voices[index];
 	VoiceState& st       = g_state[index];
 	if (!ch->mIsActive || ch->mIsFinished) {
@@ -535,39 +573,49 @@ void renderVoice(int index, f32* frontL, f32* frontR, f32* backL, f32* backR, in
 		st.initialised  = false;
 		return;
 	}
+	const bool osc = isOscVoice(ch);
 	if (ch->mIsPlaying || !st.initialised) {
-		if (ch->mBytesPerBlock < 4) {
-			ch->mIsPlaying = 0; // oscillator voices are not synthesised yet
+		if (!osc && ch->mBytesPerBlock < 4) {
+			ch->mIsPlaying = 0; // a wave format this DSP does not decode (JASWaveInfo formats 4-7)
 			st.initialised = true;
 			return;
 		}
 		startVoice(ch, st);
 	}
-	if (ch->mPauseFlag || ch->mBytesPerBlock < 4) {
+	if (ch->mPauseFlag || (!osc && ch->mBytesPerBlock < 4)) {
 		return;
 	}
 
-	// Resample this subframe into a scratch buffer.
-	f32 voice[kSubframeSamples * 8];
-	const u32 step = (u32)(u16)ch->mPitch << 4; // 0x1000 → 0x10000
-	bool ended     = false;
-	for (int n = 0; n < count; n++) {
-		voice[n] = (st.cur + (st.next - st.cur) * (f32)(st.frac & 0xFFFF) / 65536.0f) / 32768.0f;
-		st.frac += step;
-		while (st.frac >= 0x10000) {
-			st.frac -= 0x10000;
-			st.cur = st.next;
-			s16 s  = 0;
-			if (!ended && !fetchSample(ch, st, s)) {
-				ended = true;
+	f32 voice[kSubframeSamples];
+	bool ended = false;
+	if (osc) {
+		p2dsp::renderOsc(ch->mBytesPerBlock, (u16)ch->mPitch, st.oscPhase, g_harmonic, voice, count);
+	} else {
+		// Resample this subframe into a scratch buffer.
+		const u32 step = (u32)(u16)ch->mPitch << 4; // 0x1000 → 0x10000
+		for (int n = 0; n < count; n++) {
+			voice[n] = (st.cur + (st.next - st.cur) * (f32)(st.frac & 0xFFFF) / 65536.0f) / 32768.0f;
+			st.frac += step;
+			while (st.frac >= 0x10000) {
+				st.frac -= 0x10000;
+				st.cur = st.next;
+				s16 s  = 0;
+				if (!ended && !fetchSample(ch, st, s)) {
+					ended = true;
+				}
+				st.next = ended ? 0 : s;
 			}
-			st.next = ended ? 0 : s;
 		}
 	}
 
+	if (g_effects.load(std::memory_order_relaxed)) {
+		st.filter.process(ch->mFilterMode, ch->mFir8FilterParam, ch->mIirFilterParam, voice, count);
+	}
+
 	// Auto mixer (mix config 0xFFFF, set up through initAutoMixer/setAutoMixer): level in
-	// mMixerLevel, pan in the high byte of mVolumeAndPan (0..127). The six bus mixers are left
-	// uninitialised by the game in this mode.
+	// mMixerLevel, pan in the high byte of mVolumeAndPan (0..127), FX mix in the high byte of
+	// mFxMixAndDolby (0..127). The six bus mixers are left uninitialised by the game in this mode.
+	// The FX mix feeds the reverb sends the way the default mix configs do (dry level × FX mix).
 	if (ch->mIsMixerInitialized) {
 		const f32 from = ch->mCurrentMixerValue / 32768.0f;
 		const f32 to   = ch->mMixerLevel / 32768.0f;
@@ -575,24 +623,27 @@ void renderVoice(int index, f32* frontL, f32* frontR, f32* backL, f32* backR, in
 		const f32 pan  = std::clamp((ch->mVolumeAndPan >> 8) / 127.0f, 0.0f, 1.0f);
 		const f32 gl   = std::cos(pan * 1.5707963f);
 		const f32 gr   = std::sin(pan * 1.5707963f);
+		const f32 fx   = std::clamp((ch->mFxMixAndDolby >> 8) / 127.0f, 0.0f, 1.0f);
 		for (int n = 0; n < count; n++) {
 			const f32 v = voice[n] * (from + (to - from) * n / count);
-			frontL[n] += v * gl;
-			frontR[n] += v * gr;
+			bus.b[kBusMainL][n] += v * gl;
+			bus.b[kBusMainR][n] += v * gr;
+			bus.b[kFxInputBus[0]][n] += v * gl * fx;
+			bus.b[kFxInputBus[1]][n] += v * gr * fx;
 		}
 	} else {
 		// Bus mixers, Q15 volumes ramping from the current to the target value over the subframe.
 		for (int m = 0; m < kMixers; m++) {
 			JASDsp::TChannel::TMixer* mixer = mixerAt(ch, m);
-			f32* bus       = busFor(mixer->mBusConnect, frontL, frontR, backL, backR);
+			const int b    = busIndex(mixer->mBusConnect);
 			const f32 from = (s16)mixer->mBaseVolume / 32768.0f;
 			const f32 to   = mixer->mMixVolume / 32768.0f;
 			mixer->mBaseVolume = mixer->mMixVolume;
-			if (bus == nullptr || (from == 0.0f && to == 0.0f)) {
+			if (b < 0 || (from == 0.0f && to == 0.0f)) {
 				continue;
 			}
 			for (int n = 0; n < count; n++) {
-				bus[n] += voice[n] * (from + (to - from) * n / count);
+				bus.b[b][n] += voice[n] * (from + (to - from) * n / count);
 			}
 		}
 	}
@@ -601,6 +652,72 @@ void renderVoice(int index, f32* frontL, f32* frontR, f32* backL, f32* backR, in
 		if (vlog()) std::fprintf(stderr, "VSTOP %p ended\n", (void*)ch);
 		ch->mIsFinished = 1;
 		st.initialised  = false;
+	}
+}
+
+// Read the game's FX line table (DsetupTable's last argument, filled by JASDsp::setFXLine).
+p2dsp::FxParams fxParams(int line)
+{
+	p2dsp::FxParams p;
+	if (g_fxLines == nullptr) {
+		return p;
+	}
+	const JASDsp::Fxline& fx = g_fxLines[line];
+	p.enabled                = fx.mBufferStatus != 0 && fx.mAudioBuffer != nullptr;
+	p.delayBlocks            = std::min<int>(fx._02, 64); // the game's largest scene buffer is far below this
+	for (int k = 0; k < 8; k++) {
+		p.taps[k] = (s16)fx._10[k];
+	}
+	p.sendBus[0] = fx._08;
+	p.sendVol[0] = (s16)fx._0A;
+	p.sendBus[1] = fx._0C;
+	p.sendVol[1] = (s16)fx._0E;
+	return p;
+}
+
+// Run the FX lines on one subframe: each reads its input bus and adds its two sends. A send into
+// another FX input (feedback, or one line feeding the next) lands in `carry`, which seeds the
+// buses of the next subframe.
+void runFxLines(Buses& bus, Buses& carry)
+{
+	carry.clear();
+	for (int i = 0; i < kFxLines; i++) {
+		const p2dsp::FxParams p = fxParams(i);
+		if (!p.enabled) {
+			if (g_fxState[i].delayBlocks >= 0) {
+				g_fxState[i] = p2dsp::FxLine{}; // off: drop the tail so a re-enable starts clean
+			}
+			continue;
+		}
+		f32 out[kSubframeSamples];
+		g_fxState[i].process(p, bus.b[kFxInputBus[i]], out);
+		for (int s = 0; s < 2; s++) {
+			const int b = busIndex(p.sendBus[s]);
+			if (b < 0 || p.sendVol[s] == 0) {
+				continue;
+			}
+			const f32 vol = p.sendVol[s] / 32768.0f;
+			const bool fb = std::find(std::begin(kFxInputBus), std::end(kFxInputBus), b) != std::end(kFxInputBus);
+			f32* dst      = fb ? carry.b[b] : bus.b[b];
+			for (int n = 0; n < kSubframeSamples; n++) {
+				dst[n] += out[n] * vol;
+			}
+		}
+	}
+}
+
+void logFxLines()
+{
+	std::fprintf(stderr, "mppm audio: bus energy");
+	for (int b = 0; b < kBusCount; b++) {
+		std::fprintf(stderr, " %x=%.3g", kBusAddr[b], g_busEnergy[b]);
+		g_busEnergy[b] = 0.0;
+	}
+	std::fprintf(stderr, "\n");
+	for (int i = 0; i < kFxLines; i++) {
+		const p2dsp::FxParams p = fxParams(i);
+		std::fprintf(stderr, "mppm audio: fx%d on=%d delay=%d taps=%d,%d,%d,%d,%d,%d,%d,%d send=%x/%d %x/%d\n", i, p.enabled, p.delayBlocks, p.taps[0], p.taps[1], p.taps[2],
+		             p.taps[3], p.taps[4], p.taps[5], p.taps[6], p.taps[7], p.sendBus[0], p.sendVol[0], p.sendBus[1], p.sendVol[1]);
 	}
 }
 
@@ -658,8 +775,9 @@ void DspFinishWork(u16) { }
 void DSPReleaseHalt2(u32) { }
 void DsetMixerLevel(f32 level) { g_mixerLevel = level; }
 
-void DsetupTable(u32 count, uptr voices, uptr, uptr, uptr)
+void DsetupTable(u32 count, uptr voices, uptr, uptr, uptr fxLines)
 {
+	g_fxLines    = reinterpret_cast<JASDsp::Fxline*>(fxLines);
 	g_voices     = reinterpret_cast<JASDsp::TChannel*>(voices);
 	g_voiceCount = std::min<int>(count, kMaxVoices);
 }
@@ -670,9 +788,7 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 	s16* outL       = reinterpret_cast<s16*>(left);
 	s16* outR       = reinterpret_cast<s16*>(right);
 	const int total = (int)subframes * kSubframeSamples;
-	// Mix buffers reused across frames (only the JAudio thread calls this). The back-bus sends
-	// (0xDC0/0xE20, reverb sends in the default mix configs) aren't mixed at all until reverb
-	// exists: renderVoice skips a bus it gets no buffer for.
+	// Mix buffers reused across frames (only the JAudio thread calls this).
 	static std::vector<f32> fl, fr, ul, ur;
 	const auto zeroed = [total](std::vector<f32>& b) {
 		if ((int)b.size() < total) {
@@ -683,7 +799,7 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 	zeroed(fl);
 	zeroed(fr);
 	// Menu cue voices (see g_menuHold) mix into their own pair, which the duck does not touch. A
-	// voice stays a cue voice until it ends, release tail included.
+	// voice stays a cue voice until it ends, release tail included. Their reverb sends are dropped.
 	static bool s_uiVoice[kMaxVoices] = {};
 	const bool held = g_menuHold.load(std::memory_order_relaxed);
 	bool anyUi      = false;
@@ -704,15 +820,38 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 		zeroed(ul);
 		zeroed(ur);
 	}
+	const bool effects = g_effects.load(std::memory_order_relaxed);
+	g_harmonic.evolve();
 	if (g_voices != nullptr) {
+		static Buses s_bus, s_ui, s_carry; // s_carry: FX feedback into the next subframe
 		for (int sf = 0; sf < (int)subframes; sf++) {
 			const int at = sf * kSubframeSamples;
+			s_bus        = s_carry;
+			if (anyUi) {
+				s_ui.clear();
+			}
 			for (int v = 0; v < g_voiceCount; v++) {
-				if (anyUi && s_uiVoice[v]) {
-					renderVoice(v, &ul[at], &ur[at], nullptr, nullptr, kSubframeSamples);
-				} else {
-					renderVoice(v, &fl[at], &fr[at], nullptr, nullptr, kSubframeSamples);
+				renderVoice(v, anyUi && s_uiVoice[v] ? s_ui : s_bus);
+			}
+			if (p2_audio_debug()) {
+				for (int b = 0; b < kBusCount; b++) {
+					for (int n = 0; n < kSubframeSamples; n++) {
+						g_busEnergy[b] += (double)s_bus.b[b][n] * s_bus.b[b][n];
+					}
 				}
+			}
+			if (effects) {
+				runFxLines(s_bus, s_carry);
+			} else {
+				s_carry.clear();
+			}
+			// Only the main pair reaches the output. The rest of the table (reverb sends, the
+			// Dolby surround buses) is either consumed by the FX lines above or dropped.
+			std::copy_n(s_bus.b[kBusMainL], kSubframeSamples, &fl[at]);
+			std::copy_n(s_bus.b[kBusMainR], kSubframeSamples, &fr[at]);
+			if (anyUi) {
+				std::copy_n(s_ui.b[kBusMainL], kSubframeSamples, &ul[at]);
+				std::copy_n(s_ui.b[kBusMainR], kSubframeSamples, &ur[at]);
 			}
 		}
 	}
@@ -733,6 +872,7 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 			}
 		}
 		std::fprintf(stderr, "mppm audio: %d active voices, %d started so far, mixer level %f\n", active, g_voiceStarts.load(), g_mixerLevel);
+		logFxLines();
 	}
 	const f32 gain = 32767.0f * (g_mixerLevel > 0.0f ? g_mixerLevel : 1.0f) * g_masterGain.load(std::memory_order_relaxed);
 	// The duck gain glides to its target (about 0.1 s for a full swing) so muting never clicks.
@@ -755,8 +895,6 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 			fl[n] += ul[n] * s_uiGain;
 			fr[n] += ur[n] * s_uiGain;
 		}
-		// The 0xDC0/0xE20 sends, which the default mix configs scale by the FX mix (reverb sends),
-		// are not mixed (see above): there is no reverb yet, so they are not part of the dry output.
 		outL[n] = softClip(fl[n] * gain);
 		outR[n] = softClip(fr[n] * gain);
 	}
