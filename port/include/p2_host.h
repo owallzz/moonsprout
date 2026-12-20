@@ -45,6 +45,7 @@ extern "C" void p2_audio_set_menu_hold(int held, float uiGain);
 extern "C" void p2_audio_set_debug(int debug, int voiceLog);    // tools.audioDebug, tools.audioVoiceLog
 extern "C" int p2_audio_debug(void);
 extern "C" void p2_audio_set_dump_path(const char* path);       // tools.audioDumpPath; before the first AI DMA
+extern "C" void p2_audio_set_effects(int enabled);              // audio.reverb: FX lines (cave reverb) and voice filters
 // port/sdk/os_thread.cpp (timer thread):
 extern "C" void p2_sched_set_debug(int debug);                  // tools.schedDebug
 

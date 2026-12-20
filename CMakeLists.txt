@@ -472,6 +472,11 @@ add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launc
 target_compile_features(speedrun_test PRIVATE cxx_std_20)
 target_include_directories(speedrun_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 
+# Software DSP effects self-test (port/audio/dsp_fx.h): `ninja -C build-pc audio_dsp_test`, then run it.
+add_executable(audio_dsp_test EXCLUDE_FROM_ALL tests/audio_dsp_test.cpp)
+target_compile_features(audio_dsp_test PRIVATE cxx_std_20)
+target_include_directories(audio_dsp_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
+
 # Controller layout self-test (defaults, presets, Menu Buttons remap; docs/launcher/SETTINGS.md 8):
 # `ninja -C build-pc controller_layout_test`, then run it. Only the pure half of controller_layout.
 add_executable(controller_layout_test EXCLUDE_FROM_ALL tests/controller_layout_test.cpp port/launcher/controller_layout.cpp)
@@ -509,6 +514,8 @@ foreach (_t p2net_selftest p2bitflag_test controller_layout_test)
 endforeach ()
 add_test(NAME speedrun_test COMMAND speedrun_test)
 set_tests_properties(speedrun_test PROPERTIES LABELS unit)
+add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
+set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)
 set_tests_properties(frame_pacer_test PROPERTIES LABELS timing)
 if (TARGET p2transport_test AND NOT WIN32)

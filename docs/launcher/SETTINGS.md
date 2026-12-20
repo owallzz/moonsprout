@@ -536,6 +536,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Input While in Background | `input.backgroundInput` | bool | `true` | RT | L (X off while a menu is typing) | v1 |
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
+| Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | later |
+| Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
 
 **Configure Controllers**
 - Help: "Choose which controller or keyboard each player uses, pick a button layout, and change
@@ -584,9 +586,22 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 - Source: `M:port/launcher/ui/input.cpp` (not configurable yet). Reserved key for later:
   `input.menuKey` (scancode name).
 
-Not offered: camera invert or sensitivity. Pikmin 2's camera is driven by buttons (L, R, Z), and the
-C-stick steers the Pikmin group, so there is nothing to invert. Gyro, mouse aim and touch controls
-have no target in this game.
+**Mouse in Game Menus** (planned, PORT_PLAN.md "Input and camera additions")
+- Help: "Point and click in the game's own menus. Hover picks an item, left click confirms, right
+  click goes back."
+- Hook: per-screen hit boxes in `port/input/` from J2D pane bounds; hover moves the selection and a
+  click sends A, so menu logic is unchanged and the input is an ordinary pad press for replays and
+  netplay.
+
+**Gyro Aiming** (planned, same section)
+- Help: "Aim the throw cursor by tilting a controller that has a gyro."
+- Hook: SDL3 sensor events into the same cursor path as mouse pointer aim. Recentre button,
+  sensitivity and ratchet-while-held go in the controller window (section 8) when it lands.
+
+Not offered: camera invert or sensitivity for the original camera. It is driven by buttons (L, R,
+Z), and the C-stick steers the Pikmin group, so there is nothing to invert. The opt-in Free Camera
+(section 6) brings its own options. Mouse pointer aim is part of the keyboard/mouse layout
+(PORT_PLAN.md M4) and touch controls are M7, so neither is a row here.
 
 ---
 
@@ -600,6 +615,7 @@ have no target in this game.
 | Sound Output | `audio.outputMode` | enum | `stereo` | `stereo`, `mono` | RT | L | v1.1 |
 | Mute in Background | `audio.muteInBackground` | bool | `false` | | RT | L | v1 |
 | Menu Sounds | `audio.menuSounds` | bool | `true` | | RT | L | v1 |
+| Reverb and Filters | `audio.reverb` | bool | `true` | | RT | L | v1.1 |
 | Enable Audio | `audio.enabled` | bool | `true` | | RS | L | v1, Adv |
 | Output Device | `audio.outputDevice` | string | `""` (system default) | | RS | L | later |
 
@@ -628,6 +644,10 @@ have no target in this game.
 - Hook: on `SDL_EVENT_WINDOW_FOCUS_LOST / _GAINED` in `launcher::handle_event`, call
   `p2_audio_set_master_gain(0)` / restore. Always muted while Aurora is paused
   (`AURORA_PAUSED`, `event.h:25`), whatever this setting says.
+
+**Reverb and Filters**
+- Help: "The echo of caves and indoor areas, and the filters some sounds use, as on the GameCube. Turn off for the dry sound of older builds."
+- Hook: `p2_audio_set_effects` (`port/audio/audio.cpp`): the four FX lines the game configures per scene and the per-voice FIR/IIR filters (`port/audio/dsp_fx.h`). Off leaves oscillator voices playing.
 
 **Menu Sounds**
 - Help: "Play sounds when you move through mppm's menus."
@@ -663,7 +683,9 @@ Four values exist both in mppm's config and in the game's save options (`Data.h:
 
 ## 6. GAMEPLAY
 
-Deliberately short: these change how the game behaves without making it easier.
+Deliberately short. The General, Startup and Title Screen rows change how the game behaves without
+making it easier. The **Modern Controls** group (PORT_PLAN.md P1) does change play: every row is off
+by default, never part of a first-run preset (section 12), and Synced online (section 14).
 
 | Group | Label | Key | Type | Default | Choices | Applies | Net | Phase |
 |---|---|---|---|---|---|---|---|---|
@@ -673,6 +695,12 @@ Deliberately short: these change how the game behaves without making it easier.
 | Title Screen | Demo Movies When Idle | `game.idleDemo` | bool | `true` | | RT | L | v1.1 |
 | Title Screen | Season | `game.titleSeason` | enum | `original` | `original`, `spring`, `summer`, `autumn`, `winter` | RT (next visit) | L | v1.1 |
 | Experimental | Fast Forward (hold key) | `game.fastForward` | bool | `false` | | RT | X (off) | later |
+| Modern Controls | Swarm to Cursor | `game.swarmToCursor` | bool | `false` | | RT | S | later |
+| Modern Controls | Lock-On and Charge | `game.lockOn` | bool | `false` | | RT | S | later |
+| Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | later |
+| Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | later |
+| Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | later |
+| Modern Controls | Free Camera | `game.freeCamera` | bool | `false` | | RT | S | later |
 
 **Pause While Menu Is Open**
 - Help: "Freeze the game while the mppm menu is open, so nothing happens to your Pikmin while you
@@ -714,8 +742,15 @@ Deliberately short: these change how the game behaves without making it easier.
 - Hook: `PC_ONLY(if (gP2Config.titleSeason >= 0) sSeasonIndex = gP2Config.titleSeason;)` before
   `mMainTitleMgr.setMode(sSeasonIndex)` at `titleSection.cpp:773` (original logic at `:718-768`).
 
-Backlog, not specified here: fast pluck (`M:src/plugProjectKandoU/naviState.cpp:1655`), autosave
-control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD scale.
+**Modern Controls** (keys reserved, specified in PORT_PLAN.md P1 and "Input and camera additions")
+- Each is a `PC_ONLY` branch on a `gP2Config` flag. Fast Pluck starts from
+  `M:src/plugProjectKandoU/naviState.cpp:1655`. Free Camera is Synced because the camera is stepped
+  in the tick and the stick is camera-relative (ONLINE_MULTIPLAYER.md 2.10 item 4).
+- Help pane for the group: "Optional changes from later Pikmin games. They change how the game
+  plays. In an online game the host's choice applies to everyone."
+
+Backlog, not specified here: autosave control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD
+scale.
 
 ---
 
@@ -1142,8 +1177,9 @@ Mechanics:
   never restarts by itself any more: anything else restart-only it left different is relaunched by
   the start-menu applier (section 11).
 - TOOLS > "Choose Preset" reopens the same screen later; then the normal restart banner applies.
-- The presets differ only in video. If section 6 or 5 later gains options with an "original vs
-  modern" flavour, add them here.
+- The presets differ only in video. The Modern Controls rows of section 6 stay out of both presets
+  on purpose: vanilla gameplay is the default (PORT_PLAN.md ground rules), and turning them on is
+  always the player's own choice.
 
 ---
 
@@ -1202,7 +1238,10 @@ Online PvP will run Pikmin 2's two-player modes with both machines simulating. C
   session-constant widescreen factor while `p2_net_active()` (`p2_net_sim_k`, default 3.6, stored in
   the replay header), whatever the window's shape. Offline they still follow the window.
 - **S, synced.** Part of the simulation. The host's values are sent in the lobby handshake and
-  forced on every peer: all of `cheat.*` (six keys, `cheat.pikminLimit` included).
+  forced on every peer: all of `cheat.*` (six keys, `cheat.pikminLimit` included), and the Modern
+  Controls keys of section 6 when they land (`game.swarmToCursor`, `game.lockOn`,
+  `game.bluesOnlyInWater`, `game.fastPluck`, `game.taskChaining`, `game.freeCamera`). Later
+  gameplay modifiers (PORT_PLAN.md P2) travel in `SessionConfig` instead.
 - **X, forced.** Fixed while online: `game.pauseInMenu = false`, `game.pauseInBackground = false`,
   `game.fastForward = false`, `video.smoothMotion = false`. Also not settings but forced: Aurora
   time scale 1.0 (`aurora.h:140`) and the retrace period (`os_thread.cpp:264`).
