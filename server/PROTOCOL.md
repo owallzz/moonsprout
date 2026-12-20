@@ -200,8 +200,8 @@ with the 4 bytes `MPRL` and the version byte 1, and has an exact length.
 
 ## Rate limits
 
-Per source address (the TCP peer; with `--trust-proxy` the first address in `Fly-Client-IP`, else
-in `X-Forwarded-For`), as token buckets. Every number is multiplied by `--limits-scale`.
+Per source address (the TCP peer; with `--trust-proxy` or `--trust-proxy=fly` the address in
+`Fly-Client-IP`, with `--trust-proxy=xff` the rightmost `X-Forwarded-For` entry), as token buckets. Every number is multiplied by `--limits-scale`.
 
 | What | Rate | Burst |
 |---|---|---|

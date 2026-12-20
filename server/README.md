@@ -68,7 +68,7 @@ any other server must be `https://` (the game connects to `wss://<host>/v1/ws`).
 | `--max-sessions N` | `2000` | Live sessions on this server. |
 | `--max-members N` | `8` | Members per session, the host included (2..8). |
 | `--limits-scale F` | `1.0` | Multiplies every per-address rate limit (tests and LAN parties). |
-| `--trust-proxy` | - | Take the client address from `Fly-Client-IP` / `X-Forwarded-For`. Only behind a proxy you control. |
+| `--trust-proxy[=fly\|xff]` | - | Take the client address from a proxy header. Only behind a proxy you control. `fly` (the bare flag): `Fly-Client-IP`. `xff`: the rightmost `X-Forwarded-For` entry, appended by the one proxy in front of the server. |
 
 Logging: `RUST_LOG` (for example `RUST_LOG=mppm_server=debug`) changes the detail; the default logs
 sessions starting and ending, never join codes or secrets.
@@ -126,7 +126,7 @@ the game's server URL. Join codes live on the server that created them.
 | `src/main.rs` | Start-up: flags, logging, the listener and `--port-file`, the builtin relay's control task, a 250 ms timer that reaps expired sessions (and sweeps the rate limits every 60 s), SIGINT/SIGTERM shutdown. |
 | `src/config.rs` | The command line (`clap`, with `MPPM_TURN_SECRET` and `MPPM_RELAY_MODE` from the environment) and its checks (bad flags exit 2). |
 | `src/codes.rs` | Join codes (8 Crockford base32 symbols from the OS RNG, read in any case), member secrets and tokens, `sanitize_name`. |
-| `src/session.rs` | Sessions and members, every state change (create, join, attach, signal, kick, leave, expiry) under one mutex (lock order `inner`, `limits`, relay); the client address for the limits (`--trust-proxy`). |
+| `src/session.rs` | Sessions and members, every state change (create, join, attach, signal, kick, leave, expiry) under one mutex (lock order relay, `inner`, `limits`); the client address for the limits (`--trust-proxy`). |
 | `src/rest.rs` | HTTP routes: the REST endpoints, `/v1/health` and the WebSocket upgrade. |
 | `src/ws.rs` | `GET /v1/ws`: one task per WebSocket, the client messages and the server events (PROTOCOL.md, "WebSocket protocol"). |
 | `src/proto.rs` | Wire formats: the WebSocket JSON messages and the MPRL v1 relay datagrams. |

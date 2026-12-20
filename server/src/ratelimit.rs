@@ -93,11 +93,19 @@ struct IpState {
     live_hosted: u32,
 }
 
+/// At most this many addresses are tracked (a few hundred bytes each, so a few tens of MB at most,
+/// well inside the 256 MB Fly VM). Past it, idle entries are swept; if none can go, events from
+/// addresses not yet tracked are refused until some can (fail closed, never forget a lockout).
+pub const MAX_TRACKED_IPS: usize = 100_000;
+
 /// Per-IP state. Not thread-safe; the caller holds it under a mutex.
 #[derive(Debug)]
 pub struct IpLimiter {
     limits: Limits,
     ips: HashMap<IpAddr, IpState>,
+    max_ips: usize,
+    /// When a full table was last swept from `state()` (so a flood sweeps at most once a second).
+    last_full_sweep: Option<Instant>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -110,12 +118,26 @@ pub enum What {
 
 impl IpLimiter {
     pub fn new(limits: Limits) -> IpLimiter {
-        IpLimiter { limits, ips: HashMap::new() }
+        IpLimiter::with_capacity(limits, MAX_TRACKED_IPS)
     }
 
-    fn state(&mut self, ip: IpAddr, now: Instant) -> &mut IpState {
+    pub fn with_capacity(limits: Limits, max_ips: usize) -> IpLimiter {
+        IpLimiter { limits, ips: HashMap::new(), max_ips, last_full_sweep: None }
+    }
+
+    /// The state of `ip`, made on first use. None = the table is full and `ip` is not in it.
+    fn state(&mut self, ip: IpAddr, now: Instant) -> Option<&mut IpState> {
+        if !self.ips.contains_key(&ip) && self.ips.len() >= self.max_ips {
+            if self.last_full_sweep.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(1)) {
+                self.last_full_sweep = Some(now);
+                self.sweep(now);
+            }
+            if self.ips.len() >= self.max_ips {
+                return None;
+            }
+        }
         let l = &self.limits;
-        self.ips.entry(ip).or_insert_with(|| IpState {
+        Some(self.ips.entry(ip).or_insert_with(|| IpState {
             create: Bucket::new(l.create_rate, l.create_burst, now),
             join: Bucket::new(l.join_rate, l.join_burst, now),
             fail: Bucket::new(l.fail_rate, l.fail_burst, now),
@@ -124,12 +146,12 @@ impl IpLimiter {
             locked_until: None,
             live_ws: 0,
             live_hosted: 0,
-        })
+        }))
     }
 
     /// One event of kind `what` from `ip`; false = over the limit (429 / rate_limited).
     pub fn allow(&mut self, ip: IpAddr, what: What, now: Instant) -> bool {
-        let s = self.state(ip, now);
+        let Some(s) = self.state(ip, now) else { return false };
         match what {
             What::Create => s.create.take(1.0, now),
             What::Join => {
@@ -146,7 +168,7 @@ impl IpLimiter {
     /// A join failed (not_found, bad_password). false = the IP is now locked out for 5 minutes.
     pub fn join_failed(&mut self, ip: IpAddr, now: Instant) -> bool {
         let lockout = self.limits.lockout;
-        let s = self.state(ip, now);
+        let Some(s) = self.state(ip, now) else { return false };
         if s.fail.take(1.0, now) {
             true
         } else {
@@ -158,7 +180,7 @@ impl IpLimiter {
     /// Takes a live WebSocket slot; false = 16 (scaled) are already open from this IP.
     pub fn ws_open(&mut self, ip: IpAddr, now: Instant) -> bool {
         let cap = self.limits.live_ws;
-        let s = self.state(ip, now);
+        let Some(s) = self.state(ip, now) else { return false };
         if s.live_ws >= cap {
             return false;
         }
@@ -175,7 +197,7 @@ impl IpLimiter {
     /// Takes a hosted-session slot; false = 4 (scaled) sessions are already hosted from this IP.
     pub fn host_open(&mut self, ip: IpAddr, now: Instant) -> bool {
         let cap = self.limits.live_hosted;
-        let s = self.state(ip, now);
+        let Some(s) = self.state(ip, now) else { return false };
         if s.live_hosted >= cap {
             return false;
         }
@@ -257,6 +279,25 @@ mod tests {
         assert!((l.join_rate - 10.0).abs() < 1e-9); // 30/min x 20 = 10/s
         let l = Limits::scaled(0.01);
         assert_eq!(l.live_hosted, 1);
+    }
+
+    #[test]
+    fn table_is_bounded() {
+        let t0 = Instant::now();
+        let mut l = IpLimiter::with_capacity(Limits::scaled(1.0), 3);
+        let ip = |n: u8| IpAddr::from([10, 0, 0, n]);
+        for n in 1..=3 {
+            assert!(l.allow(ip(n), What::Reg, t0));
+        }
+        // Full of busy entries: a new address is refused, a known one still counts.
+        assert!(!l.allow(ip(4), What::Reg, t0));
+        assert!(!l.ws_open(ip(4), t0));
+        assert!(l.allow(ip(1), What::Reg, t0));
+        assert_eq!(l.tracked(), 3);
+        // Once the buckets refill the entries are swept and new addresses fit again.
+        let later = t0 + Duration::from_secs(120);
+        assert!(l.allow(ip(4), What::Reg, later));
+        assert_eq!(l.tracked(), 1);
     }
 
     #[test]
