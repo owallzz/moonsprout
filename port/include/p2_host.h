@@ -87,6 +87,17 @@ extern "C" unsigned short p2_host_menu_pad(unsigned port, unsigned short buttons
 struct PADStatus;
 extern "C" void p2_game_pad_menu_layout(struct PADStatus* status);
 
+// ---- Mouse pointer aim (input.pointerAim; design in port/include/p2_pointer_aim.h) ----
+// Game side, port/game/pointer_aim.cpp. JUTGamePad::read, right after p2_game_pad_menu_layout: packs
+// the mouse player's cursor into that port's analogA / analogB.
+extern "C" void p2_game_pointer_aim(struct PADStatus* status);
+// Navi::makeVelocity, on every peer: true when this captain's pad carries pointer aim this tick,
+// with the cursor offset from the captain (world X and Z).
+namespace Game {
+struct Navi;
+}
+bool p2_pointer_aim_offset(Game::Navi* navi, float* offsetX, float* offsetZ);
+
 // ---- Launcher UI sounds (README 6: silent before a disc) ----
 // Game side, port/game/ui_sound.cpp: plays the game's system sound effect for a launcher cue
 // (mppm::ui::UiSound value). Returns 0, playing nothing, until the game's sound system exists.

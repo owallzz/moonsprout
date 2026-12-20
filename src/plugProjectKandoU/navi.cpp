@@ -1531,13 +1531,13 @@ void Navi::makeVelocity()
 		mSceneAnimationTimer = 0.0f;
 	}
 
-	f32 mod         = 1.0f;
+	f32 mod         = 1.0f; PC_ONLY(f32 pointerX = 0.0f; f32 pointerZ = 0.0f; const bool pointer = p2_pointer_aim_offset(this, &pointerX, &pointerZ);)
 	mTargetVelocity = result * speed * mod;
 
 	if (mController1) {
 		NaviParms* parms  = naviMgr->mNaviParms;
 		bool turnToCursor = false;
-		if (mSceneAnimationTimer >= parms->mNaviParms.mCursorLookTime()) {
+		if (mSceneAnimationTimer >= parms->mNaviParms.mCursorLookTime() PC_ONLY(|| pointer)) { // PC: with pointer aim a standing captain faces the cursor at once
 			turnToCursor = true;
 		}
 		if ((turnToCursor || (!turnToCursor && dist > parms->mNaviParms.mNeutralStickThreshold()))
@@ -1553,7 +1553,7 @@ void Navi::makeVelocity()
 			setMoveRotation(true);
 		}
 	}
-	mWhistle->update(result, false);
+	PC_ONLY(if (pointer) { mWhistle->mNaviOffsetVec = Vector3f(pointerX, 0.0f, pointerZ); result = Vector3f(0.0f); }) mWhistle->update(result, false); // PC: pointer aim places the cursor; the stick only walks
 }
 
 /**

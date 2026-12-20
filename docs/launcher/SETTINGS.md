@@ -536,6 +536,7 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Input While in Background | `input.backgroundInput` | bool | `true` | RT | L (X off while a menu is typing) | v1 |
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
+| Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | later |
 | Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
 
@@ -586,6 +587,25 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 - Source: `M:port/launcher/ui/input.cpp` (not configurable yet). Reserved key for later:
   `input.menuKey` (scancode name).
 
+**Pointer Aim**
+- Help: "The throw cursor follows the mouse, like pointer controls on the Wii: point where you want
+  to throw or whistle and the captain turns to face it. The stick or keys still walk. Off keeps
+  Classic stick aiming. Takes effect once the mouse moves over the game."
+- Off by default: Classic aim is unchanged, and so is every replay recorded without it.
+- Hook (design in `M:port/include/p2_pointer_aim.h`): host `M:port/launcher/pointer_aim_host.cpp`
+  maps the mouse into the game's picture; game `M:port/game/pointer_aim.cpp` (called from
+  `JUTGamePad::read` after the Menu Buttons remap, before `p2_net_exchange`) casts a ray from the
+  captain's camera to the ground and packs the cursor's offset from the captain into the mouse
+  player's `PADStatus.analogA` (direction, 256 steps) and `analogB` (distance, 0 = no pointer).
+  `Navi::makeVelocity` (`M:src/plugProjectKandoU/navi.cpp`) reads them back on every peer, so the
+  setting is Local: online and in replays the aim is ordinary pad state.
+- The mouse player is the first port a keyboard drives, else Player 1. It aims only while the
+  captains are in play (no menu or cutscene), the window has focus, no launcher window is open,
+  and the mouse has moved over the picture since the window got focus. In 2-Player Battle it aims
+  inside that player's half of the screen.
+- Test hook: `MPPM_POINTER_AIM=1` turns it on, `MPPM_POINTER_AIM_TEST=fx,fy` stands in for the
+  mouse (fractions of the picture) on a headless run.
+
 **Mouse in Game Menus** (planned, PORT_PLAN.md "Input and camera additions")
 - Help: "Point and click in the game's own menus. Hover picks an item, left click confirms, right
   click goes back."
@@ -600,8 +620,7 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 
 Not offered: camera invert or sensitivity for the original camera. It is driven by buttons (L, R,
 Z), and the C-stick steers the Pikmin group, so there is nothing to invert. The opt-in Free Camera
-(section 6) brings its own options. Mouse pointer aim is part of the keyboard/mouse layout
-(PORT_PLAN.md M4) and touch controls are M7, so neither is a row here.
+(section 6) brings its own options. Touch controls are M7, so they are not a row here.
 
 ---
 
