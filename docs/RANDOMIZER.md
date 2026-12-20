@@ -64,9 +64,14 @@ layout only moves to a floor it fits:
   point the floor's enemies and treasures need (read from the units' `layout.txt`),
 - alcoves, if the floor puts enemies in them (`CapInfo`); like the game, only units named `item…`
   count as alcoves (they also hold treasures),
-- no more treasure places asked of it than on its own floor: per spawn type, the guaranteed
-  treasures on the ground and those enemies carry, and treasure carriers in alcoves (a plain enemy
-  that finds no spot is only left out, but a lost treasure would make the game unfinishable),
+- room for every treasure: a plain enemy that finds no spot is only left out, but a lost treasure
+  would make the game unfinishable. The game places guaranteed enemies in list order, so a
+  treasure an enemy carries needs a spot for each guaranteed enemy of its spawn type listed up to
+  it; the layout must have filled at least that many on its own floor. Ground treasures must be no
+  more than on its own floor, and ground treasures plus the alcoves up to the last treasure carrier
+  in `CapInfo` no more than its own floor's (enemies that fall from the sky can share an alcove, so
+  they don't count for the layout's own floor). Carriers are told apart the way the game reads
+  them: `Enemy_treasure`, where `Enemy` is one of the game's enemy names,
 - water only goes to caves that already have water, so you have Blue Pikmin there.
 
 Boss and other special floors (`f012` set), entries that cover several sublevels, and floors whose

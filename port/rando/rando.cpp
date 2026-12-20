@@ -199,6 +199,7 @@ extern "C" int p2_rando_apply(void)
 		return 0;
 	}
 	in.courses = std::move(*courses);
+	for (int i = 0; const char* name = p2_enemy_info_name(i); i++) in.enemyNames.insert(name);
 	std::set<std::string> unitLists;
 	for (const rp::StageCave& cave : rp::story_caves(in.courses)) {
 		if (in.caveinfo.count(cave.file)) continue;

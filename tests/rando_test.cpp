@@ -457,6 +457,14 @@ static void test_gamedata()
 	squeezed[0x20 + 0x30 + 4] |= 0x04; // the first file is compressed inside the archive: not read
 	CHECK(!archive_file(squeezed, "layout.txt"));
 	CHECK(archive_file(squeezed, "waterbox.txt").has_value());
+	bool readable = false;
+	CHECK(!archive_file(arc, "route.txt", &readable) && readable);         // just not there
+	CHECK(!archive_file(squeezed, "layout.txt", &readable) && !readable);  // there, but compressed
+	CHECK(!archive_file(broken, "layout.txt", &readable) && !readable);    // damaged archive
+	const auto squeezedInfo = unit_set_info("1 { 1 room_c 1 1 1 0 0 0 }", [&](const std::string&) -> std::optional<std::vector<uint8_t>> {
+		return squeezed;
+	});
+	CHECK(!squeezedInfo.known);
 
 	const auto capArc = fake_rarc({{"waterbox.txt", "0 { 0 }"}}); // caps have no layout.txt
 	const auto info = unit_set_info(units, [&](const std::string& folder) -> std::optional<std::vector<uint8_t>> {
@@ -512,6 +520,17 @@ static int item_demand(const Input& in, const FloorRef& at)
 	int n     = 0;
 	for (size_t i = 0; cave && i < cave->floors[at.floor].items.size(); i++) n += cave->item_weight(at.floor, i) / 10;
 	return n;
+}
+
+static void test_carriers()
+{
+	const std::set<std::string> enemies{"Kogane", "Wakame_s", "Chappy"};
+	CHECK(carries_treasure("Kogane_t_ring", enemies));
+	CHECK(carries_treasure("$Kogane_t_ring", enemies) && carries_treasure("$2Chappy_t_cup", enemies));
+	CHECK(!carries_treasure("Wakame_s", enemies));       // an enemy whose own name has "_"
+	CHECK(carries_treasure("Wakame_s_t_pearl", enemies));
+	CHECK(!carries_treasure("Kogane", enemies) && !carries_treasure("Kogane_", enemies));
+	CHECK(carries_treasure("Wakame_s", {}));             // no names known: conservative
 }
 
 static void test_shuffles()
@@ -643,6 +662,7 @@ int main()
 	test_tokenizer_and_caveinfo();
 	test_stages();
 	test_gamedata();
+	test_carriers();
 	test_shuffles();
 	if (sFailures != 0) {
 		std::fprintf(stderr, "rando_test: %d failure(s)\n", sFailures);

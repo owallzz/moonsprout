@@ -9,6 +9,8 @@
 
 #include <map>
 #include <optional>
+#include <set>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -22,6 +24,9 @@ struct Input {
 	std::vector<Course> courses;                       // stages.txt
 	std::map<std::string, std::string> caveinfo;       // story cave file name -> text
 	std::map<std::string, UnitSetInfo> unitSets;       // unit list file (f008) -> what it offers
+	// The game's enemy names (gEnemyInfo), to tell "Enemy_treasure" carriers from enemies whose own
+	// name has an underscore. Empty: every name with an underscore counts as a carrier.
+	std::set<std::string> enemyNames;
 };
 
 // Where a floor is.
@@ -42,6 +47,9 @@ struct Result {
 // Runs the options of `config` on `in`. nullopt (with `error`) when a file does not parse or the
 // result fails check(); the game then runs unchanged.
 std::optional<Result> randomize(const Input& in, const Config& config, std::string* error = nullptr);
+
+// Whether a TekiInfo/CapInfo enemy name ("$Enemy_treasure") carries a treasure (TekiInfo::read).
+bool carries_treasure(std::string name, const std::set<std::string>& enemies);
 
 // The completability check: every rule the randomizer promises, checked again on the written files.
 // Returns the broken rules (empty when the result is sound):

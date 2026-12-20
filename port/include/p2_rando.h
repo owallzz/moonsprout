@@ -36,6 +36,9 @@ const char* p2_rando_spoiler_path(void);
  * 2 yellow). Only the wild Onions (afterBoot == 0) move. */
 int p2_rando_onyon_index(int index, int afterBoot);
 
+// The game's enemy name at index (gEnemyInfo), or NULL past the end (src/plugProjectYamashitaU/enemyInfo.cpp).
+const char* p2_enemy_info_name(int index);
+
 /* The colour wild Pikmin of `color` get (they swap with their Onion). */
 int p2_rando_wild_piki_color(int color);
 

@@ -194,3 +194,11 @@ int getEnemyID(char* name, int enemyFlags)
 }
 } // namespace EnemyInfoFunc
 } // namespace Game
+
+#if TARGET_PC
+// PC: the randomizer reads the enemy names to tell treasure carriers ("Enemy_treasure") apart.
+extern "C" const char* p2_enemy_info_name(int index)
+{
+	return index >= 0 && index < Game::gEnemyInfoNum ? Game::gEnemyInfo[index].mName : nullptr;
+}
+#endif

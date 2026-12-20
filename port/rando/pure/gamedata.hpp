@@ -54,7 +54,10 @@ std::optional<int> parse_waterbox_count(const std::string& text);
 
 // One file out of a RARC archive (Yaz0-compressed or not), by name anywhere in the archive
 // (case-insensitive). nullopt when it is not there or the archive is damaged.
-std::optional<std::string> archive_file(const std::vector<uint8_t>& archive, const std::string& name);
+// readable (if given) is false when the archive or that entry cannot be read, true when it can or the
+// file simply is not there.
+std::optional<std::string> archive_file(const std::vector<uint8_t>& archive, const std::string& name,
+                                        bool* readable = nullptr);
 
 // What the randomizer needs to know about a unit list (a floor's f008).
 struct UnitSetInfo {

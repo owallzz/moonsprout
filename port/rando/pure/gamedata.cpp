@@ -179,7 +179,8 @@ UnitSetInfo unit_set_info(const std::string& unitList,
 		auto bytes = readTexts(u.folder);
 		if (!bytes) return UnitSetInfo{};
 		// Rooms have a layout.txt; caps and corridors have none (nothing spawns from a list there).
-		if (auto layout = archive_file(*bytes, "layout.txt")) {
+		bool readable = false;
+		if (auto layout = archive_file(*bytes, "layout.txt", &readable)) {
 			auto spawns = parse_layout_spawns(*layout);
 			if (!spawns) return UnitSetInfo{};
 			info.spawns |= *spawns;
@@ -191,18 +192,22 @@ UnitSetInfo unit_set_info(const std::string& unitList,
 			info.spawns |= 1u << 2;
 			if (u.roomType == 0) info.caps = true;
 		}
-		if (auto water = archive_file(*bytes, "waterbox.txt")) {
+		if (!readable) return UnitSetInfo{}; // unreadable: unknown, so the floor keeps its layout
+		if (auto water = archive_file(*bytes, "waterbox.txt", &readable)) {
 			const auto boxes = parse_waterbox_count(*water);
-			if (!boxes) return UnitSetInfo{}; // unreadable: unknown, so the floor keeps its layout
+			if (!boxes) return UnitSetInfo{};
 			if (*boxes > 0) info.water = true;
+		} else if (!readable) {
+			return UnitSetInfo{};
 		}
 	}
 	info.known = true;
 	return info;
 }
 
-std::optional<std::string> archive_file(const std::vector<uint8_t>& archive, const std::string& name)
+std::optional<std::string> archive_file(const std::vector<uint8_t>& archive, const std::string& name, bool* readable)
 {
+	if (readable) *readable = false;
 	namespace ai = mppm::mods::archive_index;
 	std::vector<uint8_t> decoded;
 	const std::vector<uint8_t>* arc = &archive;
@@ -224,6 +229,7 @@ std::optional<std::string> archive_file(const std::vector<uint8_t>& archive, con
 	if (entries > ai::kMaxFileEntries || entryOff + entries * 0x14 > n || strOff + strLen > n || dataOff > n) {
 		return std::nullopt;
 	}
+	if (readable) *readable = true; // from here on, nullopt means the file is not in the archive
 	const std::string want = lower(name);
 	for (uint64_t i = 0; i < entries; i++) {
 		const uint8_t* e = b + entryOff + i * 0x14;
@@ -234,10 +240,12 @@ std::optional<std::string> archive_file(const std::vector<uint8_t>& archive, con
 		uint64_t k = nameOff;
 		while (k < strOff + strLen && b[k] != 0) k++;
 		if (lower(std::string(reinterpret_cast<const char*>(b + nameOff), k - nameOff)) != want) continue;
+		if (readable) *readable = false;
 		if (flags & 0x04) return std::nullopt; // compressed inside the archive: not read here
 		const uint64_t off = dataOff + be32(e + 8);
 		const uint64_t sz  = be32(e + 12);
 		if (off + sz > n) return std::nullopt;
+		if (readable) *readable = true;
 		return std::string(reinterpret_cast<const char*>(b + off), sz);
 	}
 	return std::nullopt;

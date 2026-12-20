@@ -28,10 +28,30 @@ const char* const kFixedItems[] = {"map01"};
 
 int guaranteed(int weight) { return weight / 10; }
 
-// A guaranteed hard or special enemy with a suffixed name ("Enemy_treasure") carries a treasure.
-bool carries_treasure(const TekiEntry& t)
+// Whether a TekiInfo/CapInfo name carries a treasure, read as TekiInfo::read does: an optional "$"
+// or "$<digit>" (falls from the sky), then the enemy name, and after the first "_" whose prefix is
+// an enemy name, the treasure.
+bool falls(const std::string& name) { return !name.empty() && name[0] == '$'; }
+
+} // namespace
+
+bool carries_treasure(std::string name, const std::set<std::string>& enemies)
 {
-	return (t.type == 1 || t.type == 8) && t.weight >= 10 && t.name.find('_') != std::string::npos;
+	if (falls(name)) name.erase(0, name.size() > 1 && name[1] >= '1' && name[1] <= '9' ? 2 : 1);
+	for (size_t i = 0; i < name.size(); i++) {
+		if (name[i] != '_') continue;
+		if (enemies.empty() || enemies.count(name.substr(0, i)) != 0) return i + 1 < name.size();
+	}
+	return false;
+}
+
+namespace {
+
+// Alcoves a CapInfo entry fills: two type-0 enemies share one (RandCapEnemyUnit).
+int alcoves(const TekiEntry& t)
+{
+	const int n = guaranteed(t.weight);
+	return t.type == 0 ? (n + 1) / 2 : n;
 }
 
 // Whether an ItemInfo entry takes part in the treasure shuffle: a plain treasure (one guaranteed,
@@ -64,8 +84,14 @@ struct FloorData {
 	bool eligible = false;      // a normal floor whose layout may move
 	uint32_t need  = 0;         // spawn types its content needs (that its own layout offers)
 	bool needCaps  = false;
-	std::array<int, 32> demand{}; // guaranteed treasures per spawn type (items on 2, carried ones by type)
-	int capDemand  = 0;          // guaranteed treasure carriers in alcoves
+	// The game places guaranteed enemies in list order, so a carried treasure needs a spot for every
+	// guaranteed enemy of its spawn type listed up to it (carryNeed); a layout offers at least the spots
+	// its own floor filled (carryHave). The same for alcoves, which ground treasures also use.
+	std::array<int, 32> carryNeed{};
+	std::array<int, 32> carryHave{};
+	int items      = 0; // guaranteed ground treasures
+	int capNeed    = 0; // alcoves up to the last carrier in CapInfo
+	int capHave    = 0; // alcoves the floor's own CapInfo fills (falling ones may share: not counted)
 	bool waterOk   = false;     // its cave has water in the original game
 	Bundle bundle;              // kLayoutParams values
 	const UnitSetInfo* units = nullptr;
@@ -138,12 +164,21 @@ std::optional<Model> build_model(const Input& in, std::string* error)
 			for (const char* id : kLayoutParams) allParams = allParams && has_param(cave, f, id);
 			d.eligible = allParams && d.units != nullptr && cave.get_int(f, "f012") == 0 &&
 			             cave.get_int(f, "f000") == cave.get_int(f, "f001");
+			std::array<int, 32> upTo{};
 			for (const TekiEntry& t : cave.floors[f].teki) {
-				if (carries_treasure(t) && t.type >= 0 && t.type < 32) d.demand[static_cast<size_t>(t.type)] += guaranteed(t.weight);
+				if (t.type < 0 || t.type >= 32) continue;
+				const size_t ty = static_cast<size_t>(t.type);
+				upTo[ty] += guaranteed(t.weight);
+				d.carryHave[ty] += guaranteed(t.weight);
+				if (t.weight >= 10 && carries_treasure(t.name, in.enemyNames)) d.carryNeed[ty] = upTo[ty];
 			}
-			for (size_t i = 0; i < cave.floors[f].items.size(); i++) d.demand[2] += guaranteed(cave.item_weight(f, i));
+			for (size_t i = 0; i < cave.floors[f].items.size(); i++) d.items += guaranteed(cave.item_weight(f, i));
+			int capUpTo = 0;
 			for (const CapEntry& c : cave.floors[f].caps) {
-				if (!c.empty && c.teki.weight >= 10 && c.teki.name.find('_') != std::string::npos) d.capDemand += guaranteed(c.teki.weight);
+				if (c.empty) continue;
+				capUpTo += alcoves(c.teki);
+				if (!falls(c.teki.name)) d.capHave += alcoves(c.teki);
+				if (c.teki.weight >= 10 && carries_treasure(c.teki.name, in.enemyNames)) d.capNeed = capUpTo;
 			}
 			if (d.units != nullptr) {
 				uint32_t need = kSpawnHole | kSpawnStart;
@@ -173,10 +208,12 @@ bool compatible(const FloorData& from, const FloorData& to)
 	if ((u.spawns & to.need) != to.need) return false;
 	if (to.needCaps && !u.caps) return false;
 	if (u.water && !to.waterOk) return false;
-	for (size_t t = 0; t < to.demand.size(); t++) {
-		if (to.demand[t] > from.demand[t]) return false;
+	for (size_t t = 0; t < to.carryNeed.size(); t++) {
+		if (to.carryNeed[t] > from.carryHave[t]) return false;
 	}
-	if (to.capDemand > from.capDemand) return false;
+	if (to.items > from.items) return false;
+	// Ground treasures go to treasure spots or "item" alcoves, so the two share one budget.
+	if (to.items + to.capNeed > from.items + from.capHave) return false;
 	return true;
 }
 
@@ -212,7 +249,11 @@ void shuffle_treasures(Model& m, std::map<std::string, CaveInfo>& out, uint64_t 
 		for (size_t f = 0; f < cave.floors.size(); f++) {
 			int sum = 0;
 			for (size_t i = 0; i < cave.floors[f].items.size(); i++) sum += guaranteed(cave.item_weight(f, i));
-			if (cave.get_int(f, "f003") < sum) cave.set(f, "f003", std::to_string(sum));
+			// (Only where the shuffle asks for more than the floor had: the original files stay as they are.)
+			int sumBefore = 0;
+			const CaveInfo& orig = m.vanilla.at(file);
+			for (size_t i = 0; f < orig.floors.size() && i < orig.floors[f].items.size(); i++) sumBefore += guaranteed(orig.item_weight(f, i));
+			if (cave.get_int(f, "f003") < sum && sum > sumBefore) cave.set(f, "f003", std::to_string(sum));
 		}
 	}
 }
