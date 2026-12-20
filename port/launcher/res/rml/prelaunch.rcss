@@ -654,6 +654,11 @@ play-halo {
     box-shadow: 0 0 28dp 6dp rgba(240, 73, 110, 55%);
     opacity: 0;
     z-index: -1;
+    /* Never the hit target: a press scales Play (:active), which makes it a stacking context, so
+       this full-size layer would then sit in front of Play's own box and take the hover. The press
+       and the release would land on different elements and RmlUi would send no click, leaving
+       only the label clickable. */
+    pointer-events: none;
 }
 
 #menu-list button.play.anim-done.halo play-halo {
