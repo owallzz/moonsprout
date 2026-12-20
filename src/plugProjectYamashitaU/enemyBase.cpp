@@ -2069,7 +2069,14 @@ void EnemyBase::collisionMapAndPlat(f32 frameRate)
 		collSphere.mPosition = pos;
 		collSphere.mRadius   = yOffsetFromMap;
 
-		f32 bounceAmount = isEarthQuakeOrDropping() ? 0.0f : static_cast<CreatureProperty*>(mParms)->mProps.mWallReflection.mValue;
+		// PC: mParms holds an EnemyParmsBase*. MWCC puts CreatureParms' vtable pointer after mCreatureProps, so the original
+		// cast to CreatureProperty* lands on mCreatureProps; on PC the vtable pointer comes first and the cast reads 8 bytes
+		// early, half a heap pointer. When those bits made a NaN, every enemy touching a floor got a NaN velocity, and the
+		// atan2 table lookup in getNearestNavi then read far out of bounds (issue #3, a crash in the opening cutscene).
+		f32 bounceAmount = isEarthQuakeOrDropping()
+		                     ? 0.0f
+		                     : PC_SWITCH(static_cast<EnemyParmsBase*>(mParms)->mCreatureProps.mProps.mWallReflection.mValue,
+		                                 static_cast<CreatureProperty*>(mParms)->mProps.mWallReflection.mValue);
 
 		mAcceleration.y = 0.0f;
 
