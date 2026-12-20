@@ -58,6 +58,10 @@ BootMode boot_mode();
 // Pikmin 2 disc. Empty when the user has to pick one in the start menu.
 std::string startup_disc();
 
+// The disc is open (port/main.cpp, after aurora_dvd_open): loads its HD texture pack, if any
+// (texture_packs.hpp).
+void on_disc_opened(const std::string& discPath);
+
 // LiveMenu: shows the start menu over the booting game and arms the scene bridge (the scene runs
 // parked while Live Start Menu is off). After run_standalone_menu returned keepMenu it reuses that
 // menu. Call after the disc is open and before p2_game_main.

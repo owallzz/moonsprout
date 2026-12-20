@@ -11,6 +11,7 @@
 #include "restart.hpp"
 #include "scene_bridge.hpp"
 #include "settings.hpp"
+#include "texture_packs.hpp"
 #include "video.hpp"
 
 #include <aurora/aurora.h>
@@ -168,6 +169,7 @@ void fill_aurora_config(AuroraConfig& config) {
     config.allowJoystickBackgroundEvents = s.input.backgroundInput.get();
     config.pauseOnFocusLost              = s.game.pauseInBackground.get() && !p2_net_active(); // plan 2.6: lock and code
     config.allowCpuAdapter               = s.video.allowCpuAdapter.get();
+    config.allowTextureDumps             = s.tools.dumpTextures.get(); // texture_packs.hpp
     config.windowWidth                   = static_cast<uint32_t>(s.video.windowWidth.get());
     config.windowHeight                  = static_cast<uint32_t>(s.video.windowHeight.get());
     // No saved position: let SDL centre the window (Aurora maps a negative position to
@@ -597,6 +599,10 @@ void set_multiplayer_handoff(const std::string& json) {
 #else
     setenv(kHandoffEnv, json.c_str(), 1);
 #endif
+}
+
+void on_disc_opened(const std::string& discPath) {
+    texture_packs::on_disc_opened(discPath);
 }
 
 std::string startup_disc() {

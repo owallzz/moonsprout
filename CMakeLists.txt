@@ -394,7 +394,8 @@ target_include_directories(mppm_launcher
         PRIVATE ${CMAKE_SOURCE_DIR}/port/launcher ${CMAKE_SOURCE_DIR}/extern ${CMAKE_SOURCE_DIR}/port/include
         ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(mppm_launcher PRIVATE borealis::config borealis::io borealis::file_select
-        borealis::disc borealis::update borealis::log aurora::core aurora::card aurora::gx aurora::pad aurora::vi fmt::fmt)
+        borealis::disc borealis::update borealis::log borealis::http aurora::core aurora::card aurora::gx aurora::pad aurora::vi
+        fmt::fmt ZLIB::ZLIB) # http + zlib: texture pack download and unzip (texture_pack_install.cpp)
 target_link_libraries(mppm PRIVATE mppm_launcher)
 # Data-mod overlay (M5.2, port/mods/): mod.json is parsed with nlohmann_json (fetched by borealis),
 # and the mods' "mppm" minimum version is compared with MPPM_VERSION_STRING.
@@ -459,6 +460,12 @@ add_executable(frame_pacer_test EXCLUDE_FROM_ALL tests/frame_pacer_test.cpp)
 target_compile_features(frame_pacer_test PRIVATE cxx_std_20)
 target_include_directories(frame_pacer_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(frame_pacer_test PRIVATE ${AURORA_SDL3_TARGET})
+
+# Zip reader self-test (texture pack installs): `ninja -C build-pc zip_extract_test`, then run it.
+add_executable(zip_extract_test EXCLUDE_FROM_ALL tests/zip_extract_test.cpp port/launcher/zip_extract.cpp)
+target_compile_features(zip_extract_test PRIVATE cxx_std_20)
+target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
+target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
 # Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
 # cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.

@@ -171,6 +171,7 @@ struct Settings {
         Var<bool> allowCpuAdapter;                // Adv
         Var<int> msaa;                            // Exp: 1, 2, 4, 8
         Var<bool> smoothMotion;                   // phase 2 row; was video.gameplay60 (alias)
+        Var<bool> texturePacks;                   // load <user data>/textures/<GameID>/ (texture_packs.hpp)
     } video;
 
     // INPUT (SETTINGS 4). Bindings live in Aurora's own files, not here.
@@ -244,6 +245,7 @@ struct Settings {
         Var<bool> schedDebug;
         Var<bool> audioDebug;
         Var<bool> audioVoiceLog;
+        Var<bool> dumpTextures;                   // Adv: AuroraConfig.allowTextureDumps
         Var<std::string> audioDumpPath;           // not saved, no UI (MPPM_AUDIO_DUMP)
     } tools;
 

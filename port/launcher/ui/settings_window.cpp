@@ -1,4 +1,5 @@
 #include "settings_window.hpp"
+#include "texture_pack_window.hpp"
 #include "p2_data_dir.hpp"
 
 #include "config_bind.hpp"
@@ -1847,6 +1848,19 @@ void SettingsWindow::build_video(Rml::Element* content) {
             .help = "Keeps ground and wall textures sharp at shallow angles. Costs almost nothing on "
                     "modern graphics cards.",
         });
+    rows.toggle(s.video.texturePacks,
+        {
+            .label = "HD Texture Packs",
+            .help = "Use a Dolphin texture pack placed in the textures/GPVE01 folder inside the data "
+                    "folder. Has no effect when no pack is installed.",
+        });
+    rows.add_action(
+        {
+            .label = "Get HD Texture Pack",
+            .help = "Download and install Henriko Magnifico's Pikmin 2 4K texture pack (1080p or 4K), or "
+                    "install a pack .zip you already have.",
+        },
+        [] { open_texture_pack_window(); });
 
     rows.section("Overlay");
     rows.choices(s.video.fpsCounter,
@@ -2357,6 +2371,13 @@ void SettingsWindow::build_tools(Rml::Element* content) {
         {
             .label = "Audio Voice Log",
             .help = "Print every sound voice as it starts and stops to the terminal. Very noisy.",
+            .tier = adv,
+        });
+    rows.toggle(s.tools.dumpTextures,
+        {
+            .label = "Dump Textures",
+            .help = "Save every texture the game draws to the texture_dumps folder inside the data "
+                    "folder, named the way Dolphin names them. For making texture packs.",
             .tier = adv,
         });
 }
