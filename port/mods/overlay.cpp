@@ -82,12 +82,23 @@ static void* aligned_alloc_32(size_t bytes)
 uint8_t* alloc_blob(uint64_t size, Blob* out)
 {
 	const uint64_t bytes = (size + 32 + 31) & ~(uint64_t)31;
-	uint8_t* p = static_cast<uint8_t*>(aligned_alloc_32((size_t)bytes)); // never freed
+	uint8_t* p = static_cast<uint8_t*>(aligned_alloc_32((size_t)bytes)); // freed by free_blob only
 	if (p == nullptr) return nullptr;
 	std::memset(p + size, 0, (size_t)(bytes - size));
 	out->data = p;
 	out->size = size;
 	return p;
+}
+
+void free_blob(Blob* blob)
+{
+	if (blob == nullptr) return;
+#if defined(_WIN32)
+	_aligned_free(const_cast<uint8_t*>(blob->data));
+#else
+	std::free(const_cast<uint8_t*>(blob->data));
+#endif
+	delete blob;
 }
 
 void install_callbacks()

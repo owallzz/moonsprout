@@ -24,12 +24,19 @@ static void mppm_mutex_destroy(mppm_mutex* m) { (void)m; }
 static void mppm_mutex_lock(mppm_mutex* m) { AcquireSRWLockExclusive(m); }
 static void mppm_mutex_unlock(mppm_mutex* m) { ReleaseSRWLockExclusive(m); }
 
+static INIT_ONCE s_freqOnce = INIT_ONCE_STATIC_INIT;
+static LARGE_INTEGER s_freq;
+static BOOL CALLBACK mppm_init_freq(PINIT_ONCE once, PVOID param, PVOID* ctx) {
+    (void)once, (void)param, (void)ctx;
+    QueryPerformanceFrequency(&s_freq);
+    return TRUE;
+}
+
 uint64_t mppm_steady_ns(void) {
-    static LARGE_INTEGER freq;
     LARGE_INTEGER now;
-    if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
+    InitOnceExecuteOnce(&s_freqOnce, mppm_init_freq, NULL, NULL); // called from several threads
     QueryPerformanceCounter(&now);
-    const uint64_t f = (uint64_t)freq.QuadPart, c = (uint64_t)now.QuadPart;
+    const uint64_t f = (uint64_t)s_freq.QuadPart, c = (uint64_t)now.QuadPart;
     return (c / f) * 1000000000ull + (c % f) * 1000000000ull / f;
 }
 #else

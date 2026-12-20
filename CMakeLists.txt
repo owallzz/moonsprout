@@ -445,6 +445,14 @@ target_compile_features(p2mods_selftest PRIVATE cxx_std_20)
 target_include_directories(p2mods_selftest PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${CMAKE_SOURCE_DIR}/port/mods)
 target_link_libraries(p2mods_selftest PRIVATE nlohmann_json::nlohmann_json)
 
+# BitFlag save-serialization self-test: `ninja -C build-pc p2bitflag_test`, then run it. Built with
+# the game's defines and include order (header-only; it brings its own Stream byte functions).
+add_executable(p2bitflag_test EXCLUDE_FROM_ALL tests/bitflag/bitflag_test.cpp)
+target_compile_features(p2bitflag_test PRIVATE cxx_std_20)
+target_compile_definitions(p2bitflag_test PRIVATE ${P2_DEFINES})
+target_include_directories(p2bitflag_test PRIVATE ${P2_INCLUDES})
+mppm_target_gnu_options(p2bitflag_test PRIVATE -iquote ${CMAKE_SOURCE_DIR}/include/stl -include ${CMAKE_SOURCE_DIR}/include/types.h)
+
 # Frame pacer self-test (fps_design 10, T1): `ninja -C build-pc frame_pacer_test`, then run it.
 # Not part of the default build.
 add_executable(frame_pacer_test EXCLUDE_FROM_ALL tests/frame_pacer_test.cpp)

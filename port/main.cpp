@@ -158,7 +158,7 @@ void maybe_log(int64_t now)
 		const double speed = span > 0.0 ? s_win.gameSec / span : 0.0;
 		const double work  = s_win.workN > 0 ? s_win.workNs / 1e6 / s_win.workN : 0.0;
 		std::fprintf(stderr, "mppm: %d fps (ticks %d, shown %d, skipped %d, ui %d, interp %d, speed %.3f, work %.1f ms, mode %s)\n",
-		             s_win.ticks, s_win.ticks, s_win.shown, s_win.skipped, s_win.ui, s_win.interp, speed, work, s_mode);
+		             static_cast<int>(std::lround(s_win.shown / secs)), s_win.ticks, s_win.shown, s_win.skipped, s_win.ui, s_win.interp, speed, work, s_mode);
 	}
 	s_win      = {};
 	s_winStart = now;
@@ -923,7 +923,7 @@ extern "C" int p2_host_tick_wait(void* queue, uint32_t* nextCount, uint32_t time
 		if (!receive_tick_msg(q, &msg, OS_MESSAGE_BLOCK)) {
 			msg = 0;
 		}
-	} while (((intptr_t)msg - (int)*nextCount) < 0 || below_align(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(msg))));
+	} while ((int32_t)((uint32_t)(uintptr_t)msg - *nextCount) < 0 || below_align(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(msg))));
 	*nextCount = next_tick_count((uint32_t)(intptr_t)msg, *nextCount, time);
 	s_nextCount      = *nextCount;
 	s_nextCountValid = true;
@@ -1184,7 +1184,12 @@ int main(int argc, char** argv)
 	beginHostFrame();
 	p2_wide_update();
 	const int ret = p2_game_main();
+	// Same teardown as the other exits: park the game threads and close the audio device before
+	// static destructors and aurora_shutdown run.
+	p2_os_shutdown();
+	p2_audio_shutdown();
 	aurora_dvd_close();
+	mppm::launcher::shutdown();
 	aurora_shutdown();
 	return ret;
 }

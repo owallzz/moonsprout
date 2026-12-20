@@ -43,13 +43,14 @@ struct BitFlag {
 	 * @brief Reads the bit flag from a stream.
 	 *
 	 * Reads each byte of the byte view from the given stream.
+	 * PC: the stream holds big-endian bytes (the GC layout); byteView is little-endian memory order.
 	 *
 	 * @param stream The stream to read from.
 	 */
 	inline void readBytes(Stream& stream)
 	{
 		for (int i = 0; i < sizeof(T); i++) {
-			byteView[i] = stream.readByte();
+			byteView[PC_SWITCH(sizeof(T) - 1 - i, i)] = stream.readByte();
 		}
 	}
 
@@ -63,7 +64,7 @@ struct BitFlag {
 	inline void writeBytes(Stream& stream)
 	{
 		for (int i = 0; i < sizeof(T); i++) {
-			stream.writeByte(byteView[i]);
+			stream.writeByte(byteView[PC_SWITCH(sizeof(T) - 1 - i, i)]);
 		}
 	}
 
@@ -98,7 +99,7 @@ struct BitFlag {
 	{
 		if (id < (int)(sizeof(T) * 8)) {
 			int byte = id >> 3;
-			byteView[sizeof(T) - 1 - byte] |= 1 << (id - byte * 8);
+			byteView[PC_SWITCH(byte, sizeof(T) - 1 - byte)] |= 1 << (id - byte * 8); // bit id of typeView
 		}
 	}
 
@@ -110,7 +111,7 @@ struct BitFlag {
 	inline bool isBitSet(int id) const
 	{
 		int byte = id >> 3;
-		return ((1 << (id - byte * 8)) & byteView[sizeof(T) - 1 - byte]) != 0;
+		return ((1 << (id - byte * 8)) & byteView[PC_SWITCH(byte, sizeof(T) - 1 - byte)]) != 0;
 	}
 
 	union {

@@ -30,6 +30,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -199,7 +200,8 @@ extern "C" int p2_mods_mount(void)
 	// Mods that are not on: only a folder that can never load and a listed folder that is gone.
 	for (const auto& [id, issue] : pure::off_notices(scan)) log_issue(id, issue);
 
-	// Blobs per (mod, file), read once; never freed (Aurora and the archive registry keep them).
+	// Blobs per (mod, file), read once. The final winners' blobs are never freed (Aurora and the
+	// archive registry keep them); the rest (overridden or failed mods) are freed once the set settles.
 	std::map<std::pair<size_t, size_t>, mppm::mods::overlay::Blob*> blobs;
 	bool registered = false;
 	bool done       = false;
@@ -339,6 +341,15 @@ extern "C" int p2_mods_mount(void)
 		if (registered) aurora_dvd_overlay_files(nullptr, 0, nullptr);
 		loose.clear();
 		inner.clear();
+	}
+	{
+		std::set<std::pair<size_t, size_t>> kept;
+		for (const Winner& w : loose) kept.insert({w.mod, w.file});
+		for (const Winner& w : inner) kept.insert({w.mod, w.file});
+		for (auto& [key, blob] : blobs) {
+			if (!kept.count(key)) mppm::mods::overlay::free_blob(blob);
+		}
+		blobs.clear();
 	}
 
 	pure::finish_set(full);
@@ -484,7 +495,8 @@ std::string hex(const Hash& hash, size_t digits) { return pure::hex_of(hash, dig
 
 std::string locked_reason()
 {
-	if (p2_net_active()) return "Locked while a replay or harness session runs.";
+	if (p2_net_harness()) return "Locked while a replay or harness session runs.";
+	if (p2_net_active()) return "Locked during an online session.";
 	if (sFlags.off) return "Mods are off for this run.";
 	return "";
 }

@@ -307,7 +307,7 @@ void request_restart(RestartTarget target) {
     if (const auto status = borealis::config::Registry::global().flush(); !status) {
         std::fprintf(stderr, "mppm: settings: %s\n", status.message.c_str());
     }
-    if (p2_net_active()) {
+    if (p2_net_harness()) {
         // Harness run (M5.1a): the new process would get the same --record / --checksum-log and
         // truncate this run's logs. End the session (E line, tick count) and quit instead.
         std::fprintf(stderr, "mppm: net: restart requested in a harness run: ending the run and quitting instead\n");

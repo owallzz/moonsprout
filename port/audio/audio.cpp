@@ -110,10 +110,10 @@ u32 g_dmaGeneration      = 0;
 bool g_dmaRunning        = false;
 AIDCallback g_dmaCallback = nullptr;
 u32 g_aiDspRate          = 0;
-SDL_AudioStream* g_stream = nullptr;
 bool g_aiThreadStarted   = false;
-std::mutex g_streamLock;   // held while the AI thread uses g_stream (p2_audio_shutdown destroys it)
-bool g_aiQuit            = false;
+std::atomic<bool> g_aiQuit{false}; // p2_audio_shutdown ran (stored under g_aiLock, read under either lock)
+std::mutex g_streamLock;   // guards g_stream: opened by AIStartDMA, used by the AI thread, destroyed by p2_audio_shutdown
+SDL_AudioStream* g_stream = nullptr;
 
 std::atomic<int> g_dmaIrqs{0}, g_dspFrames{0}, g_mailIrqs{0};
 int g_mailsQueuedDbg();
@@ -152,11 +152,21 @@ FILE* openDump()
 void aiThreadMain()
 {
 	std::vector<s16> swapped;
-	FILE* dump = openDump();
+	FILE* dump        = openDump();
+	const auto finish = [&dump] {
+		if (dump != nullptr) {
+			std::fclose(dump);
+			dump = nullptr;
+		}
+	};
 	for (;;) {
 		std::unique_lock lk(g_aiLock);
-		g_aiCv.wait_for(lk, std::chrono::milliseconds(2), [] { return g_dmaRunning && g_dmaAddr != 0; });
-		if (!g_dmaRunning || g_dmaAddr == 0 || g_stream == nullptr) {
+		g_aiCv.wait_for(lk, std::chrono::milliseconds(2), [] { return g_aiQuit || (g_dmaRunning && g_dmaAddr != 0); });
+		if (g_aiQuit) {
+			finish(); // shutting down: close the WAV dump and end the thread
+			return;
+		}
+		if (!g_dmaRunning || g_dmaAddr == 0) {
 			continue;
 		}
 		const uintptr_t addr = g_dmaAddr;
@@ -165,8 +175,16 @@ void aiThreadMain()
 		lk.unlock();
 
 		std::unique_lock streamLk(g_streamLock);
-		if (g_aiQuit || g_stream == nullptr) {
+		if (g_aiQuit) {
+			finish();
 			return;
+		}
+		if (g_stream == nullptr) {
+			// No audio device: nothing to feed. Wait for the next buffer or a stop instead of spinning.
+			streamLk.unlock();
+			lk.lock();
+			g_aiCv.wait_for(lk, std::chrono::milliseconds(30), [gen] { return g_aiQuit || g_dmaGeneration != gen || !g_dmaRunning; });
+			continue;
 		}
 		// Keep about two DMA buffers queued.
 		if (SDL_GetAudioStreamQueued(g_stream) > (int)len * 2) {
@@ -210,7 +228,7 @@ void aiThreadMain()
 		}
 		streamLk.unlock();
 		lk.lock();
-		g_aiCv.wait_for(lk, std::chrono::milliseconds(30), [gen] { return g_dmaGeneration != gen || !g_dmaRunning; });
+		g_aiCv.wait_for(lk, std::chrono::milliseconds(30), [gen] { return g_aiQuit || g_dmaGeneration != gen || !g_dmaRunning; });
 	}
 }
 
@@ -224,9 +242,10 @@ void p2_audio_shutdown(void)
 	{
 		std::lock_guard lk(g_aiLock);
 		g_dmaRunning = false;
+		g_aiQuit     = true;
 	}
+	g_aiCv.notify_all(); // the AI thread sees g_aiQuit, closes its WAV dump and ends
 	std::lock_guard streamLk(g_streamLock);
-	g_aiQuit = true;
 	if (g_stream != nullptr) {
 		SDL_DestroyAudioStream(g_stream);
 		g_stream = nullptr;
@@ -249,19 +268,28 @@ void AIStartDMA(void)
 	if (!p2_audio_enabled()) {
 		return; // without audio the JAudio thread just waits, as before
 	}
-	std::lock_guard lk(g_aiLock);
-	if (g_stream == nullptr) {
-		SDL_InitSubSystem(SDL_INIT_AUDIO);
-		SDL_AudioSpec spec{};
-		spec.format   = SDL_AUDIO_S16;
-		spec.channels = 2;
-		spec.freq     = kOutputRate;
-		g_stream      = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-		if (g_stream != nullptr) {
-			SDL_ResumeAudioStreamDevice(g_stream);
-		} else {
-			SDL_Log("mppm: could not open an audio device: %s", SDL_GetError());
+	{
+		std::lock_guard streamLk(g_streamLock);
+		if (g_aiQuit) {
+			return; // shutting down: don't reopen the device p2_audio_shutdown just closed
 		}
+		if (g_stream == nullptr) {
+			SDL_InitSubSystem(SDL_INIT_AUDIO);
+		SDL_AudioSpec spec{};
+			spec.format   = SDL_AUDIO_S16;
+			spec.channels = 2;
+			spec.freq     = kOutputRate;
+			g_stream      = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+			if (g_stream != nullptr) {
+				SDL_ResumeAudioStreamDevice(g_stream);
+			} else {
+				SDL_Log("mppm: could not open an audio device: %s", SDL_GetError());
+			}
+		}
+	}
+	std::lock_guard lk(g_aiLock);
+	if (g_aiQuit) {
+		return;
 	}
 	g_dmaRunning = true;
 	if (!g_aiThreadStarted) {
@@ -351,6 +379,17 @@ JASDsp::TChannel::TMixer* mixerAt(JASDsp::TChannel* ch, int i)
 // Decode the next block of the voice at its current ARAM address into st.block.
 void decodeBlock(JASDsp::TChannel* ch, VoiceState& st)
 {
+	// A bad offset from the game must not read past ARAM: play silence for that block instead.
+	const bool afc = ch->mSamplesPerBlock == 16 && (ch->mBytesPerBlock == 9 || ch->mBytesPerBlock == 5);
+	const u32 need = afc ? ch->mBytesPerBlock : (ch->mBytesPerBlock == 16 ? 2 : 1); // bytes read below
+	const u32 size = ARGetSize();
+	if (aram() == nullptr || ch->mSampleOffset > size || size - ch->mSampleOffset < need) {
+		st.blockLen = afc ? 16 : 1;
+		std::fill_n(st.block, st.blockLen, (s16)0);
+		ch->mSampleOffset += need;
+		st.blockPos = 0;
+		return;
+	}
 	const u8* base = aram() + ch->mSampleOffset;
 	if (ch->mSamplesPerBlock == 16 && ch->mBytesPerBlock == 9) {
 		const int header = base[0];
@@ -361,7 +400,8 @@ void decodeBlock(JASDsp::TChannel* ch, VoiceState& st)
 			if (nibble >= 8) {
 				nibble -= 16;
 			}
-			s32 sample = ((nibble << shift) << 11) + kAfcCoef[idx][0] * st.hist1 + kAfcCoef[idx][1] * st.hist2;
+			// Shift as unsigned: a negative nibble shifted left is undefined behaviour.
+			s32 sample = (s32)(((u32)nibble << shift) << 11) + kAfcCoef[idx][0] * st.hist1 + kAfcCoef[idx][1] * st.hist2;
 			const s16 out = clamp16(sample >> 11);
 			st.hist2      = st.hist1;
 			st.hist1      = out;
@@ -378,7 +418,7 @@ void decodeBlock(JASDsp::TChannel* ch, VoiceState& st)
 			if (crumb >= 2) {
 				crumb -= 4;
 			}
-			s32 sample = ((crumb << shift) << 13) + kAfcCoef[idx][0] * st.hist1 + kAfcCoef[idx][1] * st.hist2;
+			s32 sample = (s32)(((u32)crumb << shift) << 13) + kAfcCoef[idx][0] * st.hist1 + kAfcCoef[idx][1] * st.hist2;
 			const s16 out = clamp16(sample >> 11);
 			st.hist2      = st.hist1;
 			st.hist1      = out;
@@ -391,7 +431,7 @@ void decodeBlock(JASDsp::TChannel* ch, VoiceState& st)
 		st.blockLen = 1;
 		ch->mSampleOffset += 2;
 	} else { // PCM8
-		st.block[0] = (s16)((s8)base[0] << 8);
+		st.block[0] = (s16)((s8)base[0] * 256); // not << 8: negative left shifts are undefined
 		st.blockLen = 1;
 		ch->mSampleOffset += 1;
 	}
@@ -630,7 +670,18 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 	s16* outL       = reinterpret_cast<s16*>(left);
 	s16* outR       = reinterpret_cast<s16*>(right);
 	const int total = (int)subframes * kSubframeSamples;
-	std::vector<f32> fl(total), fr(total), bl(total), br(total);
+	// Mix buffers reused across frames (only the JAudio thread calls this). The back-bus sends
+	// (0xDC0/0xE20, reverb sends in the default mix configs) aren't mixed at all until reverb
+	// exists: renderVoice skips a bus it gets no buffer for.
+	static std::vector<f32> fl, fr, ul, ur;
+	const auto zeroed = [total](std::vector<f32>& b) {
+		if ((int)b.size() < total) {
+			b.resize(total);
+		}
+		std::fill_n(b.begin(), total, 0.0f);
+	};
+	zeroed(fl);
+	zeroed(fr);
 	// Menu cue voices (see g_menuHold) mix into their own pair, which the duck does not touch. A
 	// voice stays a cue voice until it ends, release tail included.
 	static bool s_uiVoice[kMaxVoices] = {};
@@ -649,21 +700,18 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 	} else {
 		std::fill(std::begin(s_uiVoice), std::end(s_uiVoice), false);
 	}
-	std::vector<f32> ul, ur, ubl, ubr;
 	if (anyUi) {
-		ul.assign(total, 0.0f);
-		ur.assign(total, 0.0f);
-		ubl.assign(total, 0.0f);
-		ubr.assign(total, 0.0f);
+		zeroed(ul);
+		zeroed(ur);
 	}
 	if (g_voices != nullptr) {
 		for (int sf = 0; sf < (int)subframes; sf++) {
 			const int at = sf * kSubframeSamples;
 			for (int v = 0; v < g_voiceCount; v++) {
 				if (anyUi && s_uiVoice[v]) {
-					renderVoice(v, &ul[at], &ur[at], &ubl[at], &ubr[at], kSubframeSamples);
+					renderVoice(v, &ul[at], &ur[at], nullptr, nullptr, kSubframeSamples);
 				} else {
-					renderVoice(v, &fl[at], &fr[at], &bl[at], &br[at], kSubframeSamples);
+					renderVoice(v, &fl[at], &fr[at], nullptr, nullptr, kSubframeSamples);
 				}
 			}
 		}
@@ -707,8 +755,8 @@ void DsyncFrame2(u32 subframes, uptr left, uptr right)
 			fl[n] += ul[n] * s_uiGain;
 			fr[n] += ur[n] * s_uiGain;
 		}
-		// bl/br collect the 0xDC0/0xE20 sends, which the default mix configs scale by the FX mix
-		// (reverb sends); there is no reverb yet, so they are not part of the dry output.
+		// The 0xDC0/0xE20 sends, which the default mix configs scale by the FX mix (reverb sends),
+		// are not mixed (see above): there is no reverb yet, so they are not part of the dry output.
 		outL[n] = softClip(fl[n] * gain);
 		outR[n] = softClip(fr[n] * gain);
 	}
