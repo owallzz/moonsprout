@@ -7,7 +7,11 @@
 #include "P2DScreen.h"
 
 #define MAX_CAVEDISP_NAME 5
-#define MAX_RADAR_COUNT   200
+#if TARGET_PC
+#define MAX_RADAR_COUNT (200 + 100) // host: the Pikmin cap (cheat.pikminLimit) adds up to 100 icons
+#else
+#define MAX_RADAR_COUNT 200
+#endif
 
 namespace Game {
 struct Navi;

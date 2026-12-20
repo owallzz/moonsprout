@@ -6,7 +6,13 @@
 #include "Game/cellPyramid.h"
 #include "CNode.h"
 
+#if TARGET_PC
+// host: cheat.pikminLimit (Game/Piki.h P2_MAX_PIKI_CEIL) puts up to 100 more Pikmin and sprouts on the
+// radar. A full pool drops new points, and a dropped treasure is still counted in mTreasureCount.
+#define RADAR_MAX_OBJECTS (160 + 100)
+#else
 #define RADAR_MAX_OBJECTS 160
+#endif
 
 struct Radar {
 	enum cRadarType {

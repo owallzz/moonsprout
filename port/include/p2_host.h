@@ -76,7 +76,8 @@ struct P2RunState {
 extern "C" void p2_game_run_state(struct P2RunState* out);
 // Game side, port/game/piki_cap.cpp: copies gP2Config.pikminLimit (cheat.pikminLimit), clamped to
 // 100..P2_MAX_PIKI_CEIL, into gP2PikiCap (MAX_PIKI_COUNT in the PC build) and returns it. Called
-// as a game section sets up its Pikmin managers, so a change applies from the next area.
+// once per game section, before its Pikmin managers are made, so a change applies the next time a
+// game is started from the title screen.
 extern "C" int p2_game_latch_piki_cap(void);
 // port/game/piki_cap.cpp: GeneratorCache::savePikiheads keeps at most the stock 100 sprouts per
 // area; with cachedCount already 100 the sprout (an ItemPikihead::Item*) goes to the Onion and 1 is

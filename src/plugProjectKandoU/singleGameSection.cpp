@@ -982,7 +982,7 @@ void SingleGameSection::createFallPikmins()
 					piki->setVelocity(velocity);
 					piki->movie_begin(false);
 				} else {
-					playData->mPikiContainer.getCount(color, happa)++;
+					PC_ONLY(if (color <= LastStoredPikiColor)) playData->mPikiContainer.getCount(color, happa)++; // host: no Onion takes Bulbmin
 				}
 			}
 		}
