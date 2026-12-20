@@ -95,12 +95,13 @@ gh release view <tag> --json isPrerelease,isDraft,assets,url \
   -q '{url, isPrerelease, isDraft, assets: [.assets[] | {name, size}]}'
 ```
 
-It must have exactly these 9 files, with sizes in the tens of MB (not a few KB):
+It must have exactly these 11 files, with sizes in the tens of MB (not a few KB):
 
 - `Moonsprout-<version>-windows-x64-setup.exe` and `…-windows-x64-portable.zip`
 - `Moonsprout-<version>-linux-x86_64.AppImage` and `…-linux-x86_64.tar.gz`
 - `Moonsprout-<version>-macos-arm64.dmg` and `…-macos-x86_64.dmg`
 - `Moonsprout-<version>-macos-arm64.zip` and `…-macos-x86_64.zip` (the app and `recomplauncher.json`, for RecompLauncher)
+- `Moonsprout-<version>-macos-universal.dmg` and `…-macos-universal.zip` (both architectures in one app, joined with lipo by the `macos-universal` job)
 - `SHA256SUMS.txt`
 
 Every package except the installer and the dmg carries `recomplauncher.json` from the repository root
@@ -161,6 +162,7 @@ smoke-tested under Wine (the `org.winehq.Wine` flatpak, headless under `xvfb-run
 | `tools/release/check-websocket.sh` | Fails unless a Linux binary has libcurl's WebSocket API (online lobby); run by CI and the release |
 | `tools/release/package-windows.ps1` | Inno Setup installer and portable zip (with `portable.txt`) |
 | `tools/release/package-macos.sh` | `Moonsprout.app` in a dmg (ad-hoc signed, not notarized), and in a zip with `recomplauncher.json` |
+| `tools/release/package-macos-universal.sh` | Joins the arm64 and x86_64 packages into a universal dmg and zip (lipo); fails if the two apps differ in more than the binary |
 | `recomplauncher.json` | RecompLauncher's setup file (disc check, settings, saves); every package copies it |
 | `tools/release/notes.sh` | The release notes, with download links first |
 | `tools/release/README-release.txt` | The `README.txt` that ships in every package |

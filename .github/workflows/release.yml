@@ -162,9 +162,32 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # One app for both Mac architectures: joins the two builds above with lipo, so the release wall time
+  # barely grows (building universal in one job would compile everything twice on one runner).
+  macos-universal:
+    name: macOS universal
+    needs: [meta, macos]
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-*
+          path: arch
+          merge-multiple: true
+      - name: Package
+        run: tools/release/package-macos-universal.sh "${{ needs.meta.outputs.version }}" arch dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: dist/*
+          if-no-files-found: error
+
   publish:
     name: Publish
-    needs: [meta, linux, windows, macos]
+    needs: [meta, linux, windows, macos, macos-universal]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
