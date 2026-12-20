@@ -62,10 +62,52 @@ jobs:
           objcopy="$(brew --prefix llvm@18)/bin/llvm-objcopy"
           "$objcopy" --version | head -2
           echo "P2_OBJCOPY=$objcopy" >> "$GITHUB_ENV"
+      # The macOS jobs spend nearly all their time compiling ~2,100 files on a 4-core Intel runner, so
+      # compiles go through ccache, kept between runs with actions/cache. A pull request starts from
+      # the cache of its own earlier runs, or else of main. The Homebrew ccache formula has no Intel
+      # bottle (see above), so this uses ccache's own universal macOS binary, pinned by checksum.
+      - name: Install ccache
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/ccache-$CCACHE_VERSION-darwin.tar.gz"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/ccache.tar.gz"
+          echo "$RUNNER_TEMP/ccache-$CCACHE_VERSION-darwin" >> "$GITHUB_PATH"
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=true"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: ccache-macos-${{ matrix.arch }}-
       - name: Configure
-        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY"
+        run: |
+          ccache --version | head -1
+          ccache --zero-stats
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats || true
+      # Saved even when the build fails or is cancelled, so the files that did compile are not redone.
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
 
   windows:
     name: Windows x64
