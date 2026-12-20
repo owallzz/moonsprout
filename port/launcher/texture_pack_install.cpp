@@ -12,7 +12,11 @@
 #include <borealis/task.hpp>
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <array>
+#include <cstring>
+#include <fstream>
+#include <optional>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -114,7 +118,9 @@ fs::path staged_path(const std::string& name, std::string_view gameId) {
     fs::path out;
     bool afterId = false;
     for (const auto& part : rel) {
-        if (!afterId && iequals(borealis::io::fs_path_to_string(part), gameId)) {
+        const std::string partName = borealis::io::fs_path_to_string(part);
+        // Dolphin takes the full ID (GPVE01) or the region-free 3-letter one (GPV).
+        if (!afterId && (iequals(partName, gameId) || iequals(partName, gameId.substr(0, 3)))) {
             afterId = true;
             out.clear();
             continue;
@@ -122,6 +128,70 @@ fs::path staged_path(const std::string& name, std::string_view gameId) {
         out /= part;
     }
     return out;
+}
+
+// Width, height and mip count from a .dds or .png header.
+struct ImageInfo {
+    uint32_t width = 0, height = 0, mips = 1;
+};
+std::optional<ImageInfo> read_image_info(const fs::path& path) {
+    std::ifstream f(path, std::ios::binary);
+    uint8_t h[32] = {};
+    if (!f.read(reinterpret_cast<char*>(h), sizeof(h))) {
+        return std::nullopt;
+    }
+    const auto le32 = [&](int o) { return uint32_t(h[o]) | uint32_t(h[o + 1]) << 8 | uint32_t(h[o + 2]) << 16 | uint32_t(h[o + 3]) << 24; };
+    const auto be32 = [&](int o) { return uint32_t(h[o]) << 24 | uint32_t(h[o + 1]) << 16 | uint32_t(h[o + 2]) << 8 | uint32_t(h[o + 3]); };
+    if (std::memcmp(h, "DDS ", 4) == 0) {
+        const uint32_t flags = le32(8);
+        return ImageInfo{le32(16), le32(12), (flags & 0x20000) != 0 ? std::max(le32(28), 1u) : 1u};
+    }
+    if (std::memcmp(h, "\x89PNG", 4) == 0) {
+        return ImageInfo{be32(16), be32(20), 1};
+    }
+    return std::nullopt;
+}
+
+// Drops the _mipN sidecars Aurora (and Dolphin) would refuse: a level whose size is not the base
+// size halved N times, and every level after it, or all of them when the base file carries its own
+// mips. Both stop at the first bad level and log it every time the texture loads; packs ship such
+// files (Pikmin 2 4K 1.5.0a: ~1400 _mip3+ files at the original size), so removing them here keeps
+// the same picture, saves disk space and keeps the log quiet. Returns the number of files removed.
+uint64_t prune_unusable_mips(const fs::path& root, borealis::TaskContext& ctx) {
+    uint64_t removed = 0;
+    std::error_code ec;
+    std::vector<fs::path> bases;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_regular_file() &&
+            aurora::texture::parse_replacement_filename(borealis::io::fs_path_to_string(it->path().filename()))) {
+            bases.push_back(it->path());
+        }
+    }
+    for (const fs::path& basePath : bases) {
+        if (ctx.cancel_requested()) {
+            break;
+        }
+        const auto base   = read_image_info(basePath);
+        const fs::path ext = basePath.extension();
+        const std::string stem = borealis::io::fs_path_to_string(basePath.stem());
+        bool bad = !base.has_value() || base->mips > 1;
+        for (uint32_t level = 1; level < 32; ++level) {
+            fs::path mip = basePath.parent_path() / borealis::io::fs_path_from_utf8(fmt::format("{}_mip{}", stem, level));
+            mip += ext;
+            if (!fs::exists(mip, ec)) {
+                break;
+            }
+            if (!bad) {
+                const auto info = read_image_info(mip);
+                bad = !info || info->width != std::max(base->width >> level, 1u) ||
+                      info->height != std::max(base->height >> level, 1u);
+            }
+            if (bad && fs::remove(mip, ec)) {
+                ++removed;
+            }
+        }
+    }
+    return removed;
 }
 
 struct ExtractResult {
@@ -182,6 +252,17 @@ ExtractResult extract_pack(const fs::path& archive, const fs::path& staging, std
         base += e->compressedSize;
         ++res.files;
     }
+    const uint64_t pruned = prune_unusable_mips(staging, ctx);
+    if (ctx.cancel_requested()) {
+        res.canceled = true;
+        fs::remove_all(staging, ec);
+        return res;
+    }
+    if (pruned != 0) {
+        std::fprintf(stderr, "mppm: texture pack: skipped %llu mip files of the wrong size\n",
+            static_cast<unsigned long long>(pruned));
+    }
+    res.files -= std::min(res.files, pruned);
     res.ok = true;
     return res;
 }
