@@ -1,0 +1,104 @@
+Pad defaults and safety (docs/launcher/SETTINGS.md 8):
+- emulated trigger clicks at 75% (L) and 50% (R) instead of 95%
+- Joy-Con pairs get their own default mapping instead of Standard's
+- an unbound axis reads 0 instead of asserting
+- PAD_NATIVE_BUTTON_LEFT/RIGHT_TRIGGER: an analog trigger as a digital button (Bumpers for L/R puts Z on RT)
+
+diff --git a/include/dolphin/pad.h b/include/dolphin/pad.h
+index 252fca7..691dcfd 100644
+--- a/include/dolphin/pad.h
++++ b/include/dolphin/pad.h
+@@ -88,6 +88,9 @@ extern "C" {
+ #endif
+ 
+ #define PAD_NATIVE_BUTTON_INVALID 0xFFFFFFFF
++/* An analog trigger read as a digital button (pulled past its activation zone), for button mappings. */
++#define PAD_NATIVE_BUTTON_LEFT_TRIGGER 0x10000
++#define PAD_NATIVE_BUTTON_RIGHT_TRIGGER 0x10001
+ 
+ typedef struct PADStatus {
+   u16 button;
+diff --git a/lib/dolphin/pad/pad.cpp b/lib/dolphin/pad/pad.cpp
+index 4e135d2..ed1a282 100644
+--- a/lib/dolphin/pad/pad.cpp
++++ b/lib/dolphin/pad/pad.cpp
+@@ -506,6 +506,9 @@ void __PADSetDefaultMapping(aurora::input::GameController* controller) /*  NOLIN
+   case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+     controller->m_buttonMapping = g_defaultButtonsJoyConLeft;
+     break;
++  case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
++    controller->m_buttonMapping = g_defaultButtonsJoyPair;
++    break;
+   case SDL_GAMEPAD_TYPE_GAMECUBE:
+     controller->m_buttonMapping = g_defaultButtonsGamecube;
+     break;
+@@ -645,13 +648,30 @@ static Sint16 _get_axis_value(const aurora::input::GameController* controller, /
+                  SDL_JOYSTICK_AXIS_MAX));
+   }
+ 
+-  assert(iter->nativeButton != -1);
++  if (iter->nativeButton == -1) {
++    return 0; // unbound
++  }
+   if (SDL_GetGamepadButton(controller->m_controller, static_cast<SDL_GamepadButton>(iter->nativeButton))) {
+     return SDL_JOYSTICK_AXIS_MAX;
+   }
+   return 0;
+ }
+ 
++// A mapped native button: an SDL gamepad button, or an analog trigger pulled past its activation zone.
++static bool native_button_pressed(const aurora::input::GameController* controller, const u32 nativeButton) {
++  if (nativeButton == PAD_NATIVE_BUTTON_LEFT_TRIGGER || nativeButton == PAD_NATIVE_BUTTON_RIGHT_TRIGGER) {
++    const bool left = nativeButton == PAD_NATIVE_BUTTON_LEFT_TRIGGER;
++    const Sint16 value = SDL_GetGamepadAxis(controller->m_controller,
++                                            left ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
++    return value > (left ? controller->m_deadZones.leftTriggerActivationZone
++                         : controller->m_deadZones.rightTriggerActivationZone);
++  }
++  if (nativeButton >= SDL_GAMEPAD_BUTTON_COUNT) {
++    return false;
++  }
++  return SDL_GetGamepadButton(controller->m_controller, static_cast<SDL_GamepadButton>(nativeButton));
++}
++
+ static void neutralize_status(PADStatus& status) {
+   status.button = 0;
+   status.stickX = 0;
+@@ -805,7 +825,7 @@ u32 PADRead(PADStatus* status) {
+       bool rightTriggerSet = false;
+       std::ranges::for_each(controller->m_buttonMapping, [&controller, &i, &status, &leftTriggerSet,
+                                                           &rightTriggerSet](const auto& mapping) {
+-        if (SDL_GetGamepadButton(controller->m_controller, static_cast<SDL_GamepadButton>(mapping.nativeButton))) {
++        if (native_button_pressed(controller, mapping.nativeButton)) {
+           status[i].button |= mapping.padButton;
+         }
+ 
+@@ -1541,6 +1561,12 @@ const char* PADGetButtonName(const PADButton button) {
+ }
+ 
+ const char* PADGetNativeButtonName(u32 button) {
++  if (button == PAD_NATIVE_BUTTON_LEFT_TRIGGER) {
++    return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
++  }
++  if (button == PAD_NATIVE_BUTTON_RIGHT_TRIGGER) {
++    return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
++  }
+   return SDL_GetGamepadStringForButton(static_cast<SDL_GamepadButton>(button));
+ }
+ 
+diff --git a/lib/input.hpp b/lib/input.hpp
+index 45bc940..9e5fbf7 100644
+--- a/lib/input.hpp
++++ b/lib/input.hpp
+@@ -21,8 +21,9 @@ struct GameController {
+       .useDeadzones = true,
+       .stickDeadZone = 8000,
+       .substickDeadZone = 8000,
+-      .leftTriggerActivationZone = 31150,
+-      .rightTriggerActivationZone = 31150,
++      // L clicks at 75%: below it the analog band stays free for a light press. R clicks at 50%.
++      .leftTriggerActivationZone = 24576,
++      .rightTriggerActivationZone = 16384,
+   };
+   uint16_t m_vid = 0;
+   uint16_t m_pid = 0;

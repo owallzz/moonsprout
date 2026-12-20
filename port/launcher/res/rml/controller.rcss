@@ -461,11 +461,213 @@ pad-part.dpad-down { left: 86dp; top: 110dp; border-radius: 0dp 0dp 3dp 3dp; }
 pad-part.dpad-left { left: 74dp; top: 98dp; border-radius: 3dp 0dp 0dp 3dp; }
 pad-part.dpad-right { left: 98dp; top: 98dp; border-radius: 0dp 3dp 3dp 0dp; }
 
+/* ---- live preview: what the player is pressing right now -------------------------------------- */
+
+/* Live input lights a part without dimming the rest, so it reads beside the focused row's parts. */
+pad-diagram pad-part.live {
+    opacity: 1;
+    background-color: #8CE04A;
+    box-shadow: rgba(140, 224, 74, 70%) 0 0 10dp 2dp;
+}
+
+pad-part.part-stick.live-up pad-knob { transform: translateY(-7dp); }
+pad-part.part-stick.live-down pad-knob { transform: translateY(7dp); }
+pad-part.part-stick.live-left pad-knob { transform: translateX(-7dp); }
+pad-part.part-stick.live-right pad-knob { transform: translateX(7dp); }
+pad-part.part-cstick.live-up pad-knob { transform: translateY(-4dp); }
+pad-part.part-cstick.live-down pad-knob { transform: translateY(4dp); }
+pad-part.part-cstick.live-left pad-knob { transform: translateX(-4dp); }
+pad-part.part-cstick.live-right pad-knob { transform: translateX(4dp); }
+
+info-live {
+    display: block;
+    height: 20dp;
+    font-size: var(--font-size-md);
+    text-align: center;
+    color: #B8F08A;
+    opacity: 0;
+    transition: opacity 0.1s cubic-out;
+}
+
+info-live.shown {
+    opacity: 1;
+}
+
+/* The controller's own four face buttons, by their printed names, with what each does. */
+face-diamond {
+    display: none;
+    position: relative;
+    width: 236dp;
+    height: 132dp;
+    flex: 0 0 132dp;
+}
+
+face-diamond.shown {
+    display: block;
+}
+
+face-btn {
+    position: absolute;
+    display: block;
+    width: 96dp;
+    text-align: center;
+}
+
+face-btn.north { left: 70dp; top: 0; }
+face-btn.west { left: 0; top: 40dp; }
+face-btn.east { left: 140dp; top: 40dp; }
+face-btn.south { left: 70dp; top: 80dp; }
+
+face-label {
+    display: block;
+    width: 26dp;
+    height: 26dp;
+    margin: 0 auto;
+    border-radius: 13dp;
+    background-color: #C9D6E6;
+    color: #0A1A0C;
+    font-family: var(--font-family-heading);
+    font-weight: bold;
+    font-size: 13dp;
+    line-height: 26dp;
+    text-align: center;
+}
+
+face-label.icon {
+    font-family: var(--font-family-icons);
+    font-weight: normal;
+    font-size: 16dp;
+}
+
+face-action {
+    display: block;
+    font-size: var(--font-size-sm);
+    color: rgba(var(--color-text-rgb), 85%);
+}
+
+face-menu {
+    display: block;
+    font-size: 10dp;
+    color: rgba(var(--color-text-rgb), 50%);
+}
+
+/* ---- tuning meters ---------------------------------------------------------------------------- */
+
+div.meters {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: var(--space-xl);
+    padding: var(--space-sm) 0;
+}
+
+stick-meter {
+    display: block;
+    position: relative;
+    width: 76dp;
+    height: 76dp;
+    margin-bottom: 18dp;
+    border-radius: 38dp;
+    background-color: rgba(var(--color-control-rgb), 60%);
+    box-shadow: rgba(255, 255, 255, 18%) 0 0 0 1dp;
+}
+
+meter-ring {
+    position: absolute;
+    display: block;
+    left: 38dp;
+    top: 38dp;
+    border-radius: 999dp;
+    background-color: rgba(255, 255, 255, 10%);
+    box-shadow: rgba(255, 255, 255, 30%) 0 0 0 1dp;
+}
+
+stick-dot {
+    position: absolute;
+    display: block;
+    left: 32dp;
+    top: 32dp;
+    width: 12dp;
+    height: 12dp;
+    border-radius: 6dp;
+    background-color: #8CE04A;
+}
+
+stick-meter.cstick stick-dot {
+    background-color: #FFD23F;
+}
+
+stick-dot.inside {
+    background-color: rgba(255, 255, 255, 45%);
+}
+
+stick-meter meter-label {
+    position: absolute;
+    display: block;
+    left: -20dp;
+    width: 116dp;
+    top: 80dp;
+}
+
+meter-label {
+    font-size: var(--font-size-sm);
+    text-align: center;
+    color: rgba(var(--color-text-rgb), 70%);
+}
+
+trigger-meter {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 40%;
+}
+
+trigger-bar {
+    display: block;
+    position: relative;
+    flex: 1 1 0;
+    height: 12dp;
+    border-radius: 6dp;
+    background-color: rgba(var(--color-control-rgb), 60%);
+    box-shadow: rgba(255, 255, 255, 18%) 0 0 0 1dp;
+}
+
+trigger-fill {
+    position: absolute;
+    display: block;
+    left: 0;
+    top: 0;
+    height: 12dp;
+    width: 0%;
+    border-radius: 6dp;
+    background-color: rgba(140, 224, 74, 60%);
+}
+
+trigger-fill.clicked {
+    background-color: #8CE04A;
+}
+
+trigger-mark {
+    position: absolute;
+    display: block;
+    top: -3dp;
+    width: 2dp;
+    height: 18dp;
+    margin-left: -1dp;
+    background-color: #FFFFFF;
+}
+
+trigger-mark.off {
+    display: none;
+}
+
 /* ---- reduce motion ---------------------------------------------------------------------------- */
 
 body.reduce-motion pad-part,
 body.reduce-motion pad-knob,
-body.reduce-motion info-notice {
+body.reduce-motion info-notice,
+body.reduce-motion info-live {
     transition: none;
 }
 

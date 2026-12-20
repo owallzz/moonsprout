@@ -2,16 +2,22 @@
 // Controller and keyboard configuration window (docs/launcher/SETTINGS.md 8). Opened from the
 // settings window (INPUT > Configure Controllers) and from the in-game bar (Controllers).
 //
-// One tab per player. Each tab picks the player's controller and whether the keyboard also plays
-// for them, then edits that device's bindings with press-to-bind: confirm a row, press the input.
-// An input already used by another row of the same player swaps with it. Dead zones, trigger
-// thresholds and rumble strength are per controller. Everything is stored by Aurora in its own
-// files in the data folder (*.controller, keyboard_bindings.dat, controller_ports.dat), never in
-// config.json.
+// One tab per player: Players 1 and 2 always, 3 and 4 once a third or fourth controller is
+// connected or assigned (Pikmin 2 is a one- and two-player game). Each tab has three pages:
+//   Setup:     the player's controller and keyboard, the layout presets (face buttons, shoulders
+//              and triggers), the per-player Menu Buttons, and a guided setup that walks through
+//              the core actions.
+//   Bindings:  every GameCube input by its Pikmin 2 action, press-to-bind. An input already used by
+//              another row of the same player swaps with it. L and R take a digital button or an
+//              analog trigger pull. The keyboard has its own Keyboard Keys page.
+//   Tuning:    dead zones, trigger press points and rumble, with live meters.
+// Everything is stored by Aurora in its own files in the data folder (*.controller,
+// keyboard_bindings.dat, controller_ports.dat); only Menu Buttons and Rumble are settings.
 //
-// Layout: pages on the left, the selected page in the middle, and on wide windows an info column
-// with a controller diagram that lights the GameCube input under the cursor and says what it does
-// in Pikmin 2.
+// Layout: pages on the left, the selected page in the middle, and on wide windows a live preview:
+// a controller diagram that lights the GameCube inputs the player is pressing (or the one under
+// the cursor) with their Pikmin 2 action, and the controller's four face buttons, by their printed
+// names, with what each does.
 
 #include "ui/window.hpp"
 
@@ -49,7 +55,7 @@ protected:
     bool consume_close_request() override;
 
 private:
-    enum class Page { Device, KeyboardToggle, Keyboard, Buttons, Sticks, Triggers, DeadZones, Rumble, Restore };
+    enum class Page { Setup, Bindings, Keyboard, Tuning, Restore };
 
     // What the info column shows: a title, a line of help and the diagram parts to light.
     struct Info {
@@ -68,12 +74,18 @@ private:
         bool armed = false; // the input that opened the capture has been released
     };
 
+    // Quick Guided Setup: the core actions in order, one capture each.
+    struct Guide {
+        int port = -1;
+        size_t step = 0;
+        int bound = 0;
+    };
+
     void build_port_tab(Rml::Element* content, int port);
     void render_page(Pane& pane, int port, Page page);
-    void render_device_page(Pane& pane, int port);
-    void render_bindings(Pane& pane, int port, Device device, Page page);
-    void render_dead_zones(Pane& pane, int port);
-    void render_rumble(Pane& pane, int port);
+    void render_setup(Pane& pane, int port);
+    void render_bindings(Pane& pane, int port, Device device);
+    void render_tuning(Pane& pane, int port);
     void add_binding_row(Pane& pane, int port, Device device, Input input);
     void build_info_pane(Rml::Element* content);
 
@@ -81,14 +93,23 @@ private:
     void refresh_info();
     void show_notice(const Rml::String& text);
     void clear_notice();
+    void update_live_preview();
+    void update_face_diamond();
+    void update_meters();
 
     void begin_capture(int port, Device device, Input input);
     void poll_capture();
     void commit_capture(const BindingSource& source);
+    void commit_shoulder(bool trigger, s32 native);
     void clear_capture_binding();
     void end_capture(bool changed);
     void cancel_capture();
     bool capturing(int port, Device device, Input input) const;
+    bool clear_focused_row(Rml::Element* target);
+
+    void start_guide(int port);
+    void advance_guide(bool bound);
+    void stop_guide(bool finished);
 
     void restore_defaults(int port);
     void start_rumble_test(int port);
@@ -96,12 +117,19 @@ private:
     void mark_dirty();
     void save_now();
     u64 device_signature(int port) const;
+    int wanted_tab_count() const;
     void rebuild_tab();
 
     Pane* mLeftPane = nullptr;
     std::vector<Component*> mLeftItems;   // focusable rows of the left pane, in order
     std::vector<Page> mLeftPages;         // the page each of those rows opens
     std::vector<Component*> mMiddleItems; // focusable rows of the middle pane, in order
+    struct RowTarget {
+        Component* row;
+        Device device;
+        Input input;
+    };
+    std::vector<RowTarget> mBindingRows; // binding rows of the open page (cleared with the reset key)
     Pane* mMiddlePane = nullptr;
     Rml::Element* mInfoRoot = nullptr;
     Rml::Element* mDiagram = nullptr;
@@ -109,22 +137,34 @@ private:
     Rml::Element* mInfoText = nullptr;
     Rml::Element* mInfoHint = nullptr;
     Rml::Element* mNotice = nullptr;
+    Rml::Element* mLive = nullptr;    // "A · Throw, pluck, punch" while the player presses it
+    Rml::Element* mDiamond = nullptr; // the four face buttons and their actions
+    Rml::String mLiveParts;
+    Rml::String mDiamondKey;
+    // Tuning page meters (null on other pages).
+    std::array<Rml::Element*, 2> mStickDots{};
+    std::array<Rml::Element*, 2> mStickRings{};
+    std::array<Rml::Element*, 2> mTriggerFills{};
+    std::array<Rml::Element*, 2> mTriggerMarks{};
     Info mInfo;
-    Page mPage = Page::Device;
+    Page mPage = Page::Setup;
     int mActivePort = 0;
+    int mTabCount = 0;
     u64 mSignature = 0;
 
     std::optional<Capture> mCapture;
+    std::optional<Guide> mGuide;
     bool mSuppressUntilNeutral = false; // swallow navigation until the bound input is released
     int mSuppressPort = -1;
     Rml::String mNoticeText;
     double mNoticeUntil = 0.0;
     int mNoticePort = -1;            // the player tab and page the notice is about
-    Page mNoticePage = Page::Device;
+    Page mNoticePage = Page::Setup;
     double mRumbleUntil = 0.0;
     int mRumblePort = -1;
     double mSaveAt = 0.0; // pending PADSerializeMappings (debounced while sliders move)
     bool mRefocusRestore = false; // put the focus back on Restore Defaults once its modal is gone
+    bool mRebuildRequested = false; // a preset changed the rows: rebuild after this frame's events
 };
 
 // Opens the controller window on `port`'s tab, or brings an open one to the front.

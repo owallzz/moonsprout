@@ -1,4 +1,5 @@
 #include "preset.hpp"
+#include "mppm/controller_layout.hpp"
 
 #include "bool_button.hpp"
 #include "button.hpp"
@@ -279,22 +280,26 @@ void PresetWindow::refresh_hints() {
         return;
     }
     const bool pad = input::last_input_gamepad();
-    if (mHintsBuilt && pad == mHintsPad) {
+    const Rml::String confirm = controls::prompt_label_or(controls::PromptAction::Confirm, "A");
+    const Rml::String back    = controls::prompt_label_or(controls::PromptAction::Back, "B");
+    if (mHintsBuilt && pad == mHintsPad && confirm == mHintsConfirm && back == mHintsBack) {
         return;
     }
-    mHintsBuilt = true;
-    mHintsPad   = pad;
+    mHintsBuilt   = true;
+    mHintsPad     = pad;
+    mHintsConfirm = confirm;
+    mHintsBack    = back;
     clear_children(mHints);
-    const auto add = [&](const char* key, const char* button, const char* label) {
+    const auto add = [&](const char* key, const Rml::String& button, const char* label) {
         auto* prompt = append(mHints, "prompt");
         auto* glyph  = append(prompt, "glyph");
         glyph->SetClass("key", !pad);
         append_text(glyph, pad ? button : key);
         append_text(append(prompt, "label"), label);
     };
-    add("Enter", "A", "Select");
+    add("Enter", confirm, "Select");
     if (!mFirstRun) {
-        add("Esc", "B", "Back");
+        add("Esc", back, "Back");
     }
 }
 

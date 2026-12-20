@@ -64,6 +64,18 @@ extern "C" int p2_game_progress_at_risk(void);
 // so the bar's "Paused" tag stays out of its title (the menu already says the game is paused).
 extern "C" int p2_game_pause_menu_open(void);
 
+// ---- Menu Buttons in the game's own menus (SETTINGS.md 4, per player) ----
+// Host side, port/launcher/controller_layout_host.cpp, once per port and frame: `buttons` (PAD_* bits
+// read from `port`) as the game should see them. While `menu` is set they are remapped by that
+// player's Menu Buttons setting (Match, keyboard-only ports: unchanged); a button held across a
+// switch between field and menu is held back until released. `connected` 0 resets the port.
+extern "C" unsigned short p2_host_menu_pad(unsigned port, unsigned short buttons, int menu, int connected);
+// Game side, port/game/pad_menu_layout.cpp. JUTGamePad::read, after PADRead and before the netplay
+// exchange: hands each port to p2_host_menu_pad, saying whether one of the game's menus (or a
+// cutscene) is on screen.
+struct PADStatus;
+extern "C" void p2_game_pad_menu_layout(struct PADStatus* status);
+
 // ---- Launcher UI sounds (README 6: silent before a disc) ----
 // Game side, port/game/ui_sound.cpp: plays the game's system sound effect for a launcher cue
 // (mppm::ui::UiSound value). Returns 0, playing nothing, until the game's sound system exists.

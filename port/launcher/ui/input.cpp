@@ -2,6 +2,8 @@
 
 #include "ui.hpp"
 
+#include "mppm/controller_layout.hpp"
+
 #include <RmlUi/Core.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keyboard.h>
@@ -217,10 +219,11 @@ Rml::Input::KeyIdentifier map_raw_gamepad_button(SDL_GamepadButton button) noexc
         return Rml::Input::KI_LEFT;
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
         return Rml::Input::KI_RIGHT;
+    // An unassigned controller: the Nintendo layout Moonsprout defaults to (controller_layout.hpp).
     case SDL_GAMEPAD_BUTTON_EAST:
-        return Rml::Input::KI_ESCAPE;
-    case SDL_GAMEPAD_BUTTON_SOUTH:
         return Rml::Input::KI_RETURN;
+    case SDL_GAMEPAD_BUTTON_SOUTH:
+        return Rml::Input::KI_ESCAPE;
     case SDL_GAMEPAD_BUTTON_BACK:
         if (isActionBound(ActionBinds::OPEN_DUSKLIGHT_MENU, PAD_CHAN0)) {
             return Rml::Input::KI_UNKNOWN;
@@ -230,7 +233,7 @@ Rml::Input::KeyIdentifier map_raw_gamepad_button(SDL_GamepadButton button) noexc
         return Rml::Input::KI_NEXT;
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
         return Rml::Input::KI_PRIOR;
-    case SDL_GAMEPAD_BUTTON_NORTH:
+    case SDL_GAMEPAD_BUTTON_WEST:
         return kResetKey;
     default:
         return Rml::Input::KI_UNKNOWN;
@@ -364,8 +367,11 @@ Rml::Input::KeyIdentifier map_gamepad_button(const SDL_GamepadButtonEvent& event
         return map_raw_gamepad_button(nativeButton);
     }
 
+    // Menu Buttons (per player, controller_layout.hpp): the face buttons read as in the game's own
+    // menus, so Bottom Confirms makes the bottom button select here too.
     PADButton button = 0;
     if (find_mapped_pad_button(port, nativeButton, button)) {
+        button = static_cast<PADButton>(mppm::controls::remap_menu_buttons(port, static_cast<std::uint16_t>(button)));
         const auto key = map_pad_button(button);
         return key == Rml::Input::KI_UNKNOWN ? map_raw_button_alias(nativeButton) : key;
     }
