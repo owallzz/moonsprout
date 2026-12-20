@@ -144,46 +144,46 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-      # Compiles go through ccache, kept between runs; see the macOS job. ccache's own Windows binary,
-      # pinned by checksum.
-      - name: Install ccache
+      # Compiles go through sccache, kept between runs like ccache on macOS and Linux. Not ccache: the
+      # game's GCC-style options reach clang-cl as /clang:<option> (cmake/mppm_gnu_options.cmake), and
+      # ccache refuses to cache any compile with one. sccache's own Windows binary, pinned by checksum.
+      - name: Install sccache
         shell: pwsh
         env:
-          CCACHE_VERSION: 4.14.4
-          CCACHE_SHA256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
+          SCCACHE_VERSION: 0.21.0
+          SCCACHE_SHA256: 1a2b19e68170ce500784a9d252c2a63eeca37fe5649bccb6a6bc681072241a34
         run: |
-          $zip = "$env:RUNNER_TEMP\ccache.zip"
-          Invoke-WebRequest -Uri "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/ccache-$env:CCACHE_VERSION-windows-x86_64.zip" -OutFile $zip
-          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:CCACHE_SHA256) { throw "ccache checksum mismatch" }
+          $zip = "$env:RUNNER_TEMP\sccache.zip"
+          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v$env:SCCACHE_VERSION/sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:SCCACHE_SHA256) { throw "sccache checksum mismatch" }
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          "$env:RUNNER_TEMP\ccache-$env:CCACHE_VERSION-windows-x86_64" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          "CCACHE_DIR=$HOME\.ccache-ci", "CCACHE_BASEDIR=$env:GITHUB_WORKSPACE", "CCACHE_MAXSIZE=2G", "CCACHE_COMPRESS=true", "CCACHE_LOGFILE=$env:RUNNER_TEMP\ccache.log" |
-            Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$env:RUNNER_TEMP\sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "SCCACHE_DIR=$HOME\.sccache-ci", "SCCACHE_CACHE_SIZE=2G" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
         with:
-          path: ~/.ccache-ci
-          key: ccache-windows-x64-${{ github.run_id }}
-          restore-keys: ccache-windows-x64-
+          path: ~/.sccache-ci
+          key: sccache-windows-x64-${{ github.run_id }}
+          restore-keys: sccache-windows-x64-
       # Visual Studio's own clang-cl: its STL needs a newer Clang than the runner's C:\Program Files\LLVM.
-      # ccache can't cache /Zi (one PDB shared by every compile), so CI embeds debug info with /Z7, and
-      # can't take clang-cl's gcc-style depfile flags, so .github/ci-ccache-clang-cl.cmake swaps them.
+      # A compiler cache can't cache /Zi (one PDB shared by every compile), so CI embeds debug info
+      # with /Z7, and .github/ci-cache-clang-cl.cmake swaps clang-cl's gcc-style depfile flags for
+      # /showIncludes, which the cache replays on a hit.
       - name: Configure
         shell: pwsh
         run: |
           $cl = "$env:VCINSTALLDIR\Tools\Llvm\x64\bin\clang-cl.exe"
           & $cl --version
-          ccache --zero-stats
+          sccache --version
+          sccache --start-server
           cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=$cl" "-DCMAKE_CXX_COMPILER=$cl" `
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
-            "-DCMAKE_PROJECT_INCLUDE=$env:GITHUB_WORKSPACE/.github/ci-ccache-clang-cl.cmake"
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            "-DCMAKE_PROJECT_INCLUDE=$env:GITHUB_WORKSPACE/.github/ci-cache-clang-cl.cmake"
       - name: Build
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
       - name: Compiler cache statistics
         if: always()
-        run: |
-          ccache --show-stats --verbose
-          if (Test-Path "$env:RUNNER_TEMP\ccache.log") { Select-String -Path "$env:RUNNER_TEMP\ccache.log" -Pattern "unsupported" | Select-Object -First 5 }
+        run: sccache --show-stats
       - name: Upload the build
         uses: actions/upload-artifact@v4
         with:
@@ -195,10 +195,13 @@ jobs:
           retention-days: 7
       - name: Save the compiler cache
         if: always()
+        shell: pwsh
+        run: sccache --stop-server
+      - if: always()
         uses: actions/cache/save@v4
         with:
-          path: ~/.ccache-ci
-          key: ccache-windows-x64-${{ github.run_id }}
+          path: ~/.sccache-ci
+          key: sccache-windows-x64-${{ github.run_id }}
 
   server:
     name: Lobby server
