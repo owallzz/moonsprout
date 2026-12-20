@@ -3,7 +3,7 @@
 Four specs describe the launcher. This file says which spec owns what, records the decisions that
 cut across them, and splits the work into packages that separate coding agents can take.
 
-Paths are relative to the repo root. Nothing here is implemented yet.
+Paths are relative to the repo root. The launcher is implemented (`port/launcher/`); this plan is kept for the decisions and the package split it records.
 
 ## 1. The specs
 

@@ -51,6 +51,24 @@ jobs:
           ref: ${{ env.TAG }}
           fetch-depth: 0
           submodules: recursive
+      # Compiles go through ccache, starting from CI's newest cache for this platform (ci.yml saves
+      # it; a release only reads it).
+      - name: Set up ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install ccache
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=true"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-linux-x86_64-${{ github.run_id }}
+          restore-keys: ccache-linux-x86_64-
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -61,7 +79,9 @@ jobs:
             https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
           chmod +x /usr/local/bin/linuxdeploy
       - name: Configure
-        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+        run: |
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build-pc --target mppm
       # rc.3 shipped Linux builds whose lobby client had no WebSocket backend (borealis fell back to
@@ -100,13 +120,40 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # sccache as in ci.yml (see the notes there: /Z7 and .github/ci-cache-clang-cl.cmake), reading
+      # CI's newest cache.
+      - name: Install sccache
+        shell: pwsh
+        env:
+          SCCACHE_VERSION: 0.21.0
+          SCCACHE_SHA256: 1a2b19e68170ce500784a9d252c2a63eeca37fe5649bccb6a6bc681072241a34
+        run: |
+          $zip = "$env:RUNNER_TEMP\sccache.zip"
+          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v$env:SCCACHE_VERSION/sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:SCCACHE_SHA256) { throw "sccache checksum mismatch" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\sccache-v$env:SCCACHE_VERSION-x86_64-pc-windows-msvc" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "SCCACHE_DIR=$HOME\.sccache-ci", "SCCACHE_CACHE_SIZE=2G" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.sccache-ci
+          key: sccache-windows-x64-${{ github.run_id }}
+          restore-keys: sccache-windows-x64-
       - name: Configure
         shell: pwsh
         run: |
           $cl = "$env:VCINSTALLDIR\Tools\Llvm\x64\bin\clang-cl.exe"
-          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=$cl" "-DCMAKE_CXX_COMPILER=$cl"
+          sccache --start-server
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=$cl" "-DCMAKE_CXX_COMPILER=$cl" `
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            "-DCMAKE_PROJECT_INCLUDE=$env:GITHUB_WORKSPACE/.github/ci-cache-clang-cl.cmake"
       - name: Build
         run: cmake --build build-pc --target mppm
+      - name: Stop sccache
+        if: always()
+        shell: pwsh
+        run: sccache --stop-server
       - name: Check the version
         shell: bash
         run: grep -F "\"${{ needs.meta.outputs.version }}\"" build-pc/generated/mppm_version.h
@@ -148,8 +195,35 @@ jobs:
           objcopy="$(brew --prefix llvm@18)/bin/llvm-objcopy"
           "$objcopy" --version | head -2
           echo "P2_OBJCOPY=$objcopy" >> "$GITHUB_ENV"
+      # ccache as in ci.yml (its pinned universal binary), reading CI's newest cache for this arch.
+      - name: Install ccache
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/ccache-$CCACHE_VERSION-darwin.tar.gz"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/ccache.tar.gz"
+          echo "$RUNNER_TEMP/ccache-$CCACHE_VERSION-darwin" >> "$GITHUB_PATH"
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=true"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-macos-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: ccache-macos-${{ matrix.arch }}-
       - name: Configure
-        run: cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY"
+        run: |
+          cmake -S . -B build-pc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DP2_OBJCOPY="$P2_OBJCOPY" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build-pc --target mppm
       - name: Check the version
