@@ -49,7 +49,7 @@ jobs:
         run: cmake --build build-pc --target mppm
       - name: Compiler cache statistics
         if: always()
-        run: ccache --show-stats || true
+        run: ccache --show-stats --verbose || true
       - name: Save the compiler cache
         if: always()
         uses: actions/cache/save@v4
@@ -125,7 +125,7 @@ jobs:
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
       - name: Compiler cache statistics
         if: always()
-        run: ccache --show-stats || true
+        run: ccache --show-stats --verbose || true
       # Saved even when the build fails or is cancelled, so the files that did compile are not redone.
       - name: Save the compiler cache
         if: always()
@@ -179,7 +179,7 @@ jobs:
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
       - name: Compiler cache statistics
         if: always()
-        run: ccache --show-stats
+        run: ccache --show-stats --verbose
       - name: Upload the build
         uses: actions/upload-artifact@v4
         with:
