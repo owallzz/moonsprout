@@ -132,6 +132,40 @@ hud-corner fps[corner=br] {
     left: auto;
 }
 
+/* Speedrun timer (interface.speedrunTimer): a monospace pill beside the FPS counter. After a split
+   it shows the split's name and its difference from the personal best for a few seconds. Ahead
+   and behind are told by the sign as well as the colour. */
+speedrun {
+    display: none;
+    height: 26dp;
+    padding: 0 12dp;
+    border-radius: 13dp;
+    border-width: 1dp;
+    border-color: rgba(var(--color-border-rgb), 50%);
+    background-color: var(--surface-bar);
+    font-family: var(--font-family-monospace);
+    font-size: var(--font-size-xs);
+    line-height: 24dp;
+    color: var(--color-text);
+    white-space: nowrap;
+}
+
+speedrun[open] {
+    display: flex;
+    align-items: center;
+    gap: 8dp;
+}
+
+speedrun.idle run-time { color: rgba(var(--color-text-rgb), 60%); }
+speedrun.finished { border-color: rgba(var(--color-sun-rgb), 70%); }
+speedrun.finished.best run-time { color: var(--color-sun); }
+speedrun.cheated { border-color: rgba(255, 210, 63, 70%); }
+
+run-split { display: none; color: rgba(var(--color-text-rgb), 80%); }
+run-split[open] { display: block; }
+run-split.ahead { color: var(--color-success); }
+run-split.behind { color: var(--color-error-text); }
+
 cheats-badge {
     display: none;
     height: 26dp;

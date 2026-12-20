@@ -467,6 +467,11 @@ target_compile_features(zip_extract_test PRIVATE cxx_std_20)
 target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
+# Speedrun timer rules self-test (docs/launcher/SPEEDRUN.md): `ninja -C build-pc speedrun_test`.
+add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp)
+target_compile_features(speedrun_test PRIVATE cxx_std_20)
+target_include_directories(speedrun_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
+
 # Software DSP effects self-test (port/audio/dsp_fx.h): `ninja -C build-pc audio_dsp_test`, then run it.
 add_executable(audio_dsp_test EXCLUDE_FROM_ALL tests/audio_dsp_test.cpp)
 target_compile_features(audio_dsp_test PRIVATE cxx_std_20)
@@ -507,6 +512,8 @@ foreach (_t p2net_selftest p2bitflag_test controller_layout_test)
         set_tests_properties(${_t} PROPERTIES LABELS unit)
     endif ()
 endforeach ()
+add_test(NAME speedrun_test COMMAND speedrun_test)
+set_tests_properties(speedrun_test PROPERTIES LABELS unit)
 add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)

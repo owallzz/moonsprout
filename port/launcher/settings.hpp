@@ -249,6 +249,8 @@ struct Settings {
         Var<bool> hideHud;
         Var<HudLayout> hudLayout;
         Var<HudMaxAspect> hudMaxAspect;
+        Var<bool> speedrunTimer;                  // speedrun.hpp: off by default
+        Var<bool> speedrunCaveSplits;             // also split on every cave sublevel
         Var<bool> advancedSettings;
         Var<bool> presetChosen;                   // hidden: the first-run preset was answered
         Var<std::string> lastSeenVersion;         // hidden: for the "what's new" notice

@@ -3,7 +3,8 @@
 // 13): never focused, never blocks input.
 //
 //   - toasts from ui::push_toast, up to three stacked under the top-right corner;
-//   - the FPS pill (video.fpsCounter picks its corner) with the "Cheats on" badge beside it while
+//   - the FPS pill (video.fpsCounter picks its corner) with the speedrun timer
+//     (interface.speedrunTimer, speedrun.hpp) and the "Cheats on" badge beside it, the badge while
 //     any cheat.* setting differs from its default;
 //   - the shader-compile notice while Aurora has pipelines queued (interface.shaderIndicator);
 //   - the "Press F1 for the menu" hint, once per session, after the start menu has closed and the
@@ -39,6 +40,7 @@ private:
     };
 
     void update_corner();
+    void update_speedrun();
     bool corner_covered() const;
     void update_toasts();
     void update_pipeline_progress();
@@ -48,6 +50,9 @@ private:
     Rml::Element* mCorner = nullptr;
     Rml::Element* mFps = nullptr;
     Rml::Element* mCheats = nullptr;
+    Rml::Element* mSpeedrun = nullptr;
+    Rml::Element* mRunTime = nullptr;
+    Rml::Element* mRunSplit = nullptr;
     Rml::Element* mPipeline = nullptr;
     Rml::Element* mPipelineLabel = nullptr;
     Rml::Element* mPipelineBar = nullptr;
@@ -59,6 +64,11 @@ private:
     clock::time_point mPrelaunchSeen; // last frame the start menu was up (no toast in its closing flash)
     clock::time_point mPrelaunchClosedAt;
     std::string mFpsText;
+    std::string mRunText;
+    std::string mRunSplitText;
+    std::string mRunClass;
+    clock::time_point mRunSplitAt;
+    size_t mRunSplitsSeen = 0;
     uint32_t mPipelineBase = 0;
     uint32_t mLastQueued = 0;
     bool mPipelineActive = false;

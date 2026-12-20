@@ -4,6 +4,7 @@
 #include "menu_bar.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
+#include "speedrun.hpp"
 
 #include "ui/ui.hpp"
 #include "ui/window.hpp"
@@ -34,6 +35,7 @@ const Rml::String kDocumentSource = R"RML(
 <body>
     <hud-corner id="corner" corner="tl">
         <fps id="fps" />
+        <speedrun id="speedrun"><run-time id="run-time" /><run-split id="run-split" /></speedrun>
         <cheats-badge id="cheats"><icon class="warning" /><span>Cheats on</span></cheats-badge>
     </hud-corner>
     <pipeline-progress id="pipeline-progress">
@@ -255,6 +257,9 @@ Overlay::Overlay() : Document(kDocumentSource, true, DocumentScope::Overlay) {
     mCorner = mDocument->GetElementById("corner");
     mFps = mDocument->GetElementById("fps");
     mCheats = mDocument->GetElementById("cheats");
+    mSpeedrun = mDocument->GetElementById("speedrun");
+    mRunTime = mDocument->GetElementById("run-time");
+    mRunSplit = mDocument->GetElementById("run-split");
     mPipeline = mDocument->GetElementById("pipeline-progress");
     mPipelineLabel = mDocument->GetElementById("pipeline-progress-label");
     mPipelineBar = mDocument->GetElementById("pipeline-progress-bar");
@@ -293,6 +298,7 @@ void Overlay::update() {
     // but only when the bar reaches that corner: on a wide window it ends well before it.
     mBarOpen = in_game_menu_open();
     update_corner();
+    update_speedrun();
     const auto* bar = MenuBar::current();
     const float cornerLeft = mCorner->GetAbsoluteLeft();
     const bool underBar = mBarOpen && bar != nullptr &&
@@ -316,7 +322,9 @@ void Overlay::update() {
 
 bool Overlay::corner_covered() const {
     auto* context = mDocument->GetContext();
-    if (context == nullptr || (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open"))) {
+    if (context == nullptr ||
+        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open")))
+    {
         return false;
     }
     // The pills' box, a little enlarged so they don't touch a window's edge either.
@@ -376,6 +384,80 @@ void Overlay::update_corner() {
     }
 }
 
+void Overlay::update_speedrun() {
+    // The clock and the game state advance every frame, shown or not, so turning the timer on
+    // mid-session starts from a clean state rather than a stale one.
+    speedrun::update();
+    const bool show = speedrun::enabled() && launcher::game_booted();
+    if (show != mSpeedrun->HasAttribute("open")) {
+        if (show) {
+            mSpeedrun->SetAttribute("open", "");
+        } else {
+            mSpeedrun->RemoveAttribute("open");
+        }
+    }
+    if (!show) {
+        return;
+    }
+
+    const auto& timer = speedrun::timer();
+    const auto phase = timer.phase();
+    std::string cls = phase == speedrun::Phase::Finished ? "finished"
+                      : phase == speedrun::Phase::Running ? "running"
+                                                          : "idle";
+    if (phase == speedrun::Phase::Finished && !timer.cheated() && !timer.splits().empty() &&
+        timer.best().total == timer.elapsed(speedrun::now()))
+    {
+        cls += " best";
+    }
+    if (timer.cheated()) {
+        cls += " cheated";
+    }
+    if (cls != mRunClass) {
+        mRunClass = cls;
+        mSpeedrun->SetClassNames(cls);
+    }
+
+    if (const std::string text = speedrun::format_time(timer.elapsed(speedrun::now())); text != mRunText) {
+        mRunText = text;
+        set_text_content(mRunTime, mRunText);
+    }
+
+    // The latest split, for a few seconds: its name and how it compares with the personal best.
+    constexpr auto kSplitShown = std::chrono::seconds(6);
+    const auto& splits = timer.splits();
+    const auto now = clock::now();
+    if (splits.size() < mRunSplitsSeen) {
+        mRunSplitsSeen = 0; // a new run
+    }
+    if (splits.size() > mRunSplitsSeen) {
+        mRunSplitsSeen = splits.size();
+        mRunSplitAt = now;
+        const auto& split = splits.back();
+        std::string text = split.name;
+        Rml::String tone;
+        if (split.bestTime) {
+            const speedrun::Ms delta = split.time - *split.bestTime;
+            text += " " + speedrun::format_delta(delta);
+            tone = delta <= 0 ? "ahead" : "behind";
+        }
+        mRunSplitText = text;
+        set_text_content(mRunSplit, mRunSplitText);
+        mRunSplit->SetClass("ahead", tone == "ahead");
+        mRunSplit->SetClass("behind", tone == "behind");
+    }
+    // The finish split stays up with the final time.
+    const bool splitOpen = !splits.empty() &&
+                           (phase == speedrun::Phase::Finished || now - mRunSplitAt < kSplitShown);
+    if (splitOpen != mRunSplit->HasAttribute("open")) {
+        if (splitOpen) {
+            mRunSplit->SetAttribute("open", "");
+        } else {
+            mRunSplit->RemoveAttribute("open");
+        }
+    }
+}
+
 void Overlay::update_toasts() {
     auto& queue = get_toasts();
     const auto now = clock::now();
@@ -405,7 +487,7 @@ void Overlay::update_toasts() {
     float y = (mBarOpen ? kToastTopUnderBarDp : compact ? kToastTopCompactDp : kToastTopDp) * ratio;
     // Keep clear of the FPS pill / cheats badge when they share the top-right corner.
     if (mCorner->GetAttribute<Rml::String>("corner", "") == "tr" &&
-        (mFps->HasAttribute("open") || mCheats->HasAttribute("open")))
+        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open")))
     {
         y = std::max(y, ((mCornerUnderBar ? 92.0f : 12.0f) + 26.0f + 10.0f) * ratio);
     }

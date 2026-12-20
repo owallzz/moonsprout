@@ -933,6 +933,9 @@ resulting `PADStatus` enters the simulation.
 | Game | Hide HUD | `interface.hideHud` | bool | `false` | | RT | L | v1.1 |
 | Game | HUD Layout | `interface.hudLayout` | enum | `centered`; becomes `edges` with ASPECT.md phase 2 | `centered`, `edges`, `stretched` | RT | L | with ASPECT.md phase 1 |
 | Game | HUD Width Limit | `interface.hudMaxAspect` | enum | `16:9` | `16:9`, `21:9`, `unlimited` | RT | L | with ASPECT.md phase 2 |
+| Speedrun | Speedrun Timer | `interface.speedrunTimer` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | Split on Cave Sublevels | `interface.speedrunCaveSplits` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | Clear Personal Best | (button) | | | | | | SPEEDRUN.md |
 | Advanced | Advanced Settings | `interface.advancedSettings` | bool | `false` | | RT | L | v1 |
 | (hidden) | | `interface.presetChosen` | bool | `false` | | | L | v1 |
 | (hidden) | | `interface.lastSeenVersion` | string | `""` | | | L | v1 |
