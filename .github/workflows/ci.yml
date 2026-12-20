@@ -47,6 +47,15 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build-pc --target mppm
+      # The fast disc-free self-tests (CMakeLists.txt "CTest", label unit). The timing, net and
+      # server labels stay local: they need quiet clocks, helper processes or a running server.
+      - name: Build the self-tests
+        run: |
+          targets="p2libm_selftest p2mods_selftest p2net_selftest"
+          if ninja -C build-pc -t targets all | grep -q '^p2bitflag_test:'; then targets="$targets p2bitflag_test"; fi
+          cmake --build build-pc --target $targets
+      - name: Run the self-tests
+        run: ctest --test-dir build-pc -L unit --output-on-failure
       - name: Compiler cache statistics
         if: always()
         run: ccache --show-stats --verbose || true
@@ -60,6 +69,21 @@ jobs:
       # src/ws/no_backend.cpp). The configure now fails on that too; this checks the binary itself.
       - name: Check the WebSocket backend
         run: tools/release/check-websocket.sh build-pc/mppm
+
+  # Python self-tests and source checks: no build, no dependencies.
+  checks:
+    name: Tool self-tests and include case
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Include paths match the files' case
+        run: python3 tools/pc/check_include_case.py
+      - name: modhash.py self-test
+        run: python3 tools/mods/modhash.py --selftest
+      - name: netlog.py self-test
+        run: python3 tools/net/netlog.py selftest
+      - name: netstats.py self-test
+        run: python3 tools/net/netstats.py --selftest
 
   macos:
     name: macOS ${{ matrix.arch }}
