@@ -274,7 +274,22 @@ bundle are normal redundancy and ignored.
 | ice | on `desc`: `ice_create(false)`, remote description, answer `desc`, gather, trickle `cand`, `done` | `ice_create(true, member)`, `desc`, gather, trickle; the transport connects ENet when ICE connects |
 | auto | ICE servers listed: ice; else relay offered: direct (LAN addresses, then public addresses from RelayRegistered exchanged by `addr public` signals, with punches) then the relay; else direct | same |
 
-A client with no connection after 15 s ends ("Couldn't connect to the host.", exit 9). Logged:
+**ICE fallback (client).** When the first ICE agent has no connection 6 s after it started, or reports
+`failed` sooner, the client starts a second path alongside it, and the first connection wins (the
+loser is reset):
+- `auto` with the builtin relay offered (relay mode `builtin` with `--stun`): `relay_register`, then
+  connect to the relay port.
+- otherwise, when the server lists a TURN server (relay modes `static`, `shared-secret`,
+  `cloudflare`): a second agent, `ice_create(true, member, relayOnly)`, that signals only its relay
+  candidates. Its `desc`, `cand` and `done` signals carry the data prefix `#1 `; the host answers with
+  the same prefix from a second agent of its own for that member (at most two per member).
+- otherwise nothing more: `ice: ... the lobby server offers no relay to fall back to`.
+
+The host's agents run in libjuice mux mode, which has no TURN, so the host never offers a relay
+candidate. The client's relay candidate carries the path: the host's own checks go out to the relay
+address, which opens the host's NAT, and TURN permissions are per IP address, not per port.
+
+A client with no connection after 20 s ends ("Couldn't connect to the host.", exit 9). Logged:
 `mppm: net: peer <member> connected link=direct|ice|relay remote=<addr>` and
 `mppm: net: peer <member> disconnected reason=<text>`.
 
@@ -501,7 +516,7 @@ transport, server and launcher packages are merged.
 | Blame | Grace periods (16 s after START, 4 s after any change), none right after a release or for the host's own long ticks: the stage load's long ticks raised d for good otherwise (no barrier lowers it again in a Battle). |
 | Lobby | A seat request swaps an automatically seated member; auto start waits for warm clocks (1.5 s connected, downlink reported). |
 | Stalls | Counted only when the read waited past due for readiness; the first tick after a release counts as barrier time. |
-| Exit codes | REJECT at Hello and the 15 s connect timeout exit 9 (lobby failure); a kick exits 8. |
+| Exit codes | REJECT at Hello and the 20 s connect timeout exit 9 (lobby failure); a kick exits 8. |
 | Bots | They follow the host game's reads instead of running their own retrace grid (they cannot know where a barrier is before the host's game reports it). |
 | D11 phase (integration) | The phase error is not wrapped into [-P/2, P/2) and the correction may reach 16 ticks: whole-tick differences after the stage load's long ticks are not absorbed by stalls (a stall leaves the grid where it is), they made the host stall on every tick. The slewed grid is also in `p2_vi_retrace_time_ns` (see "Time sync and phase"). Whole ticks of a correction move the tick grid at once (`p2_host_tick_shift`), and online the grid is fixed (a long tick of under 4 ticks is caught up instead of moving every later tick): with the slew alone, the other players stalled on a lagging client's inputs for seconds after the stage load. The phase statistics of the summary (`phase_p50_us`, `phase_p99_us`) leave out samples taken while more than 2 ms of correction was pending (the catch-up after a long tick). |
 | Fix round 2 | A stuck game whose net thread still runs is dropped by progress, not by packets (see "Stuck games"); the host's Drop also works at a load barrier (after 10 s); the crash screen says BYE at once; a BYE "done" before the host's last tick no longer leaves the host waiting; bad or out-of-order CHUNK parts reach the core as invalid traffic, and reassembly state goes with its peer; a Hello name is cleaned like the server's names and may not copy another member's; `code()` is read under the session mutex. |

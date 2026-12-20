@@ -3,6 +3,10 @@
 // (libjuice agents, SDP and candidates over lobby signals) or through the builtin relay of mppm-server.
 // Auto: ICE when the server lists ICE servers; else, when it offers the relay, direct (LAN, then the
 // public addresses with punches) and then the relay; else direct. Net thread only; time passed in.
+// ICE fallback (client): when the first agent has not connected after 6 s, or has failed, the client
+// also tries, alongside it, the builtin relay when the server offers one, else a second ICE agent that
+// signals only its TURN relay candidates (when the server lists a TURN server). The first connection
+// wins. The second agent's signals carry the prefix "#1 " in their data.
 #pragma once
 
 #include "../lobby_client.hpp"
@@ -40,7 +44,7 @@ public:
 	void on_event(const net::Event& e, int64_t now);
 	void tick(int64_t now);
 
-	// Client: no connection within 15 s.
+	// Client: no connection within 20 s.
 	bool timed_out() const { return m_timedOut; }
 	bool connected() const { return m_connectedPeer != 0; }
 	uint32_t connected_peer() const { return m_connectedPeer; }
@@ -57,7 +61,10 @@ private:
 	};
 	void start_client_path(int64_t now);
 	void try_next_attempt(int64_t now);
-	void start_ice_client();
+	void start_ice_client(int gen);
+	void start_ice_fallback(int64_t now);
+	bool has_turn() const;
+	int client_ice_gen(uint32_t peer) const; // -1: not one of ours
 
 	net::Transport& m_t;
 	NetMode m_mode;
@@ -84,9 +91,14 @@ private:
 	uint32_t m_connectedPeer = 0;
 	bool m_everConnected = false;    // no new attempts once the host link existed (no reconnection in part 1)
 	bool m_timedOut = false;
-	uint32_t m_icePeer = 0;
-	// host: ICE peer -> member
+	// client ICE agents: [0] the first (all candidates), [1] the TURN fallback (relay candidates only)
+	uint32_t m_iceAgent[2] = { 0, 0 };
+	bool m_iceFailed[2] = { false, false };
+	int64_t m_iceStartAt = 0;
+	bool m_iceFallback = false; // the fallback has started
+	// host: ICE peer -> member, and the agent generation (0, or 1 for a client's TURN fallback)
 	std::map<uint32_t, uint32_t> m_icePeers;
+	std::map<uint32_t, int> m_iceGen;
 	std::set<uint32_t> m_punched; // host: members whose "addr public" was punched (once each)
 	std::map<uint32_t, uint8_t> m_links; // peer -> link kind
 	const char* m_lastLink = "direct";

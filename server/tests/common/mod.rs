@@ -30,6 +30,7 @@ impl Server {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_mppm-server"));
         cmd.args(["--bind", "127.0.0.1:0"]).args(extra);
         cmd.env_remove("MPPM_TURN_SECRET").env_remove("RUST_LOG");
+        cmd.env_remove("MPPM_CF_TURN_KEY_ID").env_remove("MPPM_CF_TURN_API_TOKEN").env_remove("MPPM_RELAY_MODE");
         cmd.stdout(Stdio::null()).stderr(Stdio::piped()).stdin(Stdio::null());
         let mut child = cmd.spawn().expect("spawn mppm-server");
         let stderr = child.stderr.take().unwrap();
@@ -103,6 +104,9 @@ pub fn run_to_exit(extra: &[&str]) -> (i32, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_mppm-server"))
         .args(extra)
         .env_remove("MPPM_TURN_SECRET")
+        .env_remove("MPPM_CF_TURN_KEY_ID")
+        .env_remove("MPPM_CF_TURN_API_TOKEN")
+        .env_remove("MPPM_RELAY_MODE")
         .stdin(Stdio::null())
         .output()
         .unwrap();

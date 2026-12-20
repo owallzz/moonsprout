@@ -243,6 +243,7 @@ struct PeerRec {
     bool controlling = false;
     bool iceConnected = false;
     bool iceFailed = false;
+    bool relayOnly = false;      // ice_create(relayOnly): signal relay candidates only
     std::string iceRemote;       // selected remote address, "ip:port"
     uint64_t bytesSent = 0, bytesReceived = 0;
 };
@@ -259,7 +260,7 @@ public:
     PeerId connect(const std::string& ipPort, uint32_t connectData) override;
     void punch(const std::string& ipPort, int count) override;
     void relay_register(const std::string& relayIpPort, const uint8_t token[16]) override;
-    PeerId ice_create(bool controlling, uint32_t connectData) override;
+    PeerId ice_create(bool controlling, uint32_t connectData, bool relayOnly) override;
     std::string ice_local_description(PeerId peer) override;
     bool ice_set_remote_description(PeerId peer, const std::string& sdp) override;
     bool ice_add_remote_candidate(PeerId peer, const std::string& candidateLine) override;
@@ -683,7 +684,7 @@ juice_agent_t* TransportImpl::make_agent(AgentCtx* ctx, bool retryPort) {
     return juice_create(&jc);
 }
 
-PeerId TransportImpl::ice_create(bool controlling, uint32_t connectData) {
+PeerId TransportImpl::ice_create(bool controlling, uint32_t connectData, bool relayOnly) {
     int agentId = 0;
     for (int tries = 0; tries < MPPM_SHIM_MAX_AGENTS - 1 && !agentId; tries++) {
         int id = nextAgentId_;
@@ -710,6 +711,7 @@ PeerId TransportImpl::ice_create(bool controlling, uint32_t connectData) {
     r.controlling = controlling;
     r.connectData = connectData;
     r.outgoing = controlling;
+    r.relayOnly = relayOnly;
     peers_[id] = r;
     return id;
 }
@@ -719,7 +721,7 @@ std::string TransportImpl::ice_local_description(PeerId peer) {
     if (!r || !r->agent) return {};
     char sdp[JUICE_MAX_SDP_STRING_LEN];
     if (juice_get_local_description(r->agent, sdp, sizeof sdp) != 0) return {};
-    return cfg_.iceRelayOnly ? strip_non_relay(sdp) : std::string(sdp);
+    return cfg_.iceRelayOnly || r->relayOnly ? strip_non_relay(sdp) : std::string(sdp);
 }
 
 bool TransportImpl::ice_set_remote_description(PeerId peer, const std::string& sdp) {
@@ -765,7 +767,7 @@ void TransportImpl::process_callbacks() {
         if (!r || !r->agent) continue; // reset or destroyed meanwhile
         switch (it.kind) {
         case CbItem::Kind::Candidate:
-            if (cfg_.iceRelayOnly && candidate_type(it.text) != "relay") break;
+            if ((cfg_.iceRelayOnly || r->relayOnly) && candidate_type(it.text) != "relay") break;
             emit(Event::Kind::IceCandidate, r->id, it.text);
             break;
         case CbItem::Kind::GatheringDone:
