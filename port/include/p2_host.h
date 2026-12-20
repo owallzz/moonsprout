@@ -63,6 +63,16 @@ extern "C" int p2_game_progress_at_risk(void);
 // Game side, port/game/menu_query.cpp: 1 while the game's own pause menu (any page) is on screen,
 // so the bar's "Paused" tag stays out of its title (the menu already says the game is paused).
 extern "C" int p2_game_pause_menu_open(void);
+// Game side, port/game/run_state.cpp: the story state the speedrun timer follows
+// (port/launcher/speedrun_core.hpp). Read-only. Call on the game thread.
+struct P2RunState {
+	int story;    // 1 while a story-mode game section (file select included) is on screen
+	int state;    // its Game::SingleGame::StateID, or -1
+	int day;      // TimeMgr::mDayCount (0 on day 1), or -1 when there is no game system
+	int floor;    // 0-based cave sublevel while in a cave, else -1
+	int debtPaid; // STORY_DebtPaid
+};
+extern "C" void p2_game_run_state(struct P2RunState* out);
 
 // ---- Launcher UI sounds (README 6: silent before a disc) ----
 // Game side, port/game/ui_sound.cpp: plays the game's system sound effect for a launcher cue

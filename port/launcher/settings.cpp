@@ -196,6 +196,8 @@ std::vector<Meta> build_meta() {
         meta(s.interface.hideHud),
         meta(s.interface.hudLayout),
         meta(s.interface.hudMaxAspect),
+        meta(s.interface.speedrunTimer),
+        meta(s.interface.speedrunCaveSplits),
         meta(s.interface.advancedSettings),
         meta(s.interface.presetChosen),
         meta(s.interface.lastSeenVersion),
@@ -337,6 +339,8 @@ Settings::Settings()
           // Becomes Edges when ASPECT phase 2 ships (package W8b).
           .hudLayout{"interface.hudLayout", HudLayout::Edges},
           .hudMaxAspect{"interface.hudMaxAspect", HudMaxAspect::Ratio16x9},
+          .speedrunTimer{"interface.speedrunTimer", false},
+          .speedrunCaveSplits{"interface.speedrunCaveSplits", false},
           .advancedSettings{"interface.advancedSettings", false},
           .presetChosen{"interface.presetChosen", false},
           .lastSeenVersion{"interface.lastSeenVersion", ""},

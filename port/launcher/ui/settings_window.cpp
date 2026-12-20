@@ -14,6 +14,7 @@
 #include "../live_apply.hpp"
 #include "../restart.hpp"
 #include "../settings.hpp"
+#include "../speedrun.hpp"
 #include "../video.hpp"
 #include "mppm/launcher.hpp"
 #include "text_field.hpp"
@@ -2206,6 +2207,34 @@ void SettingsWindow::build_interface(Rml::Element* content) {
                 .help = "On very wide screens, keep the HUD within this shape so it stays in view.",
             });
     }
+
+    rows.section("Speedrun");
+    rows.toggle(s.interface.speedrunTimer,
+        {
+            .label = "Speedrun Timer",
+            .help = "Show a run timer beside the FPS counter. It starts when a new file begins, splits at "
+                    "the end of each day and stops when the debt is repaid, and it remembers your best run. "
+                    "Time the game is held by this menu or Pause in Background doesn't count; loads do. "
+                    "The game itself plays exactly the same.",
+        });
+    rows.toggle(s.interface.speedrunCaveSplits,
+        {
+            .label = "Split on Cave Sublevels",
+            .help = "Also split each time you leave a cave sublevel, by a hole or a geyser.",
+            .isDisabled = [&s] { return !s.interface.speedrunTimer.get(); },
+            .disabledNote = "Turn on Speedrun Timer first.",
+        });
+    rows.add_action(
+        {
+            .label = "Clear Personal Best",
+            .help = "Forget your best run and its split times. The next finished run becomes the new best.",
+            .isDisabled = [] { return !speedrun::has_best(); },
+            .disabledNote = "No personal best yet.",
+        },
+        [] { speedrun::clear_best(); },
+        [] {
+            return speedrun::has_best() ? Rml::String{speedrun::format_time(speedrun::timer().best().total)} : Rml::String{};
+        });
 
     rows.section("Advanced");
     rows.toggle(s.interface.advancedSettings,
