@@ -93,7 +93,13 @@ struct Buf {
 		while (c < want) {
 			c *= 2;
 		}
-		p   = static_cast<T*>(realloc(p, c * sizeof(T)));
+		T* q = static_cast<T*>(realloc(p, c * sizeof(T)));
+		if (q == nullptr) {
+			// Keep p (realloc left it intact) and stop here: callers write through grow()'s result.
+			fprintf(stderr, "mppm: present: out of memory (%zu bytes)\n", c * sizeof(T));
+			abort();
+		}
+		p   = q;
 		cap = c;
 	}
 	T* grow(size_t k)

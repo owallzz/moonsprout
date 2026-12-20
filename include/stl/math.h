@@ -30,7 +30,7 @@ extern "C" {
 #define VECTOR_SQUARE_MAG(v)            (SQUARE(v.x) + SQUARE(v.y) + SQUARE(v.z))
 
 #define SIGNBIT(x)     ((int)(__HI(x) & 0x80000000))
-#define IS_POSITIVE(x) ((((u8*)&x)[0] & 0x80) != 0)
+#define IS_POSITIVE(x) ((((u8*)&x)[PC_SWITCH(sizeof(x) - 1, 0)] & 0x80) != 0) // the sign byte (PC: little-endian)
 
 #if !TARGET_PC
 #define INFINITY (*(f32*)__float_huge)
