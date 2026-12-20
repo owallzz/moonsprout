@@ -8,6 +8,7 @@
 #include "JSystem/J3D/J3DModel.h"
 #include "JSystem/J3D/J3DMtxCalc.h"
 #include "JSystem/J3D/J3DShape.h"
+#include "JSystem/J3D/J3DAnmTransform.h"
 #include "JSystem/J3D/J3DSys.h"
 #include "SysShape/AnimMgr.h"
 #include "SysShape/AnimInfo.h"
@@ -113,6 +114,97 @@ bool clipLoops(SysShape::AnimMgr* mgr, int clip)
 	SysShape::AnimInfo* info = mgr != nullptr ? mgr->getAnimByID(clip) : nullptr;
 	return info != nullptr && info->getAnimKeyByType(KEYEVENT_LOOP_END) != nullptr;
 }
+
+// ---- Smooth clips (SCENE.md 7.2, "Smooth clips") ----
+// The characters' clips are .bca: one pose per 30 Hz frame, sampled by rounding, so at 60 fps or
+// more every pose is shown twice and the motion steps; and startClip swaps the pose at once. While
+// an actor's model is calculated its clip's calc reads this stand-in instead, which blends the two
+// frames around the clip's exact time and, for a moment after a clip change, cross-fades from the
+// pose the old clip was in. The clips are shared between actors, so it is pointed at them only
+// for the length of one calc().
+
+s16 lerpAngle(s16 a, s16 b, f32 t)
+{
+	s16 d = (s16)(b - a); // the short way round
+	return (s16)(a + (s16)((f32)d * t));
+}
+
+void lerpTransform(J3DTransformInfo& a, const J3DTransformInfo& b, f32 t)
+{
+	a.mScale.x += (b.mScale.x - a.mScale.x) * t;
+	a.mScale.y += (b.mScale.y - a.mScale.y) * t;
+	a.mScale.z += (b.mScale.z - a.mScale.z) * t;
+	a.mRotation.x = lerpAngle(a.mRotation.x, b.mRotation.x, t);
+	a.mRotation.y = lerpAngle(a.mRotation.y, b.mRotation.y, t);
+	a.mRotation.z = lerpAngle(a.mRotation.z, b.mRotation.z, t);
+	a.mTranslation.x += (b.mTranslation.x - a.mTranslation.x) * t;
+	a.mTranslation.y += (b.mTranslation.y - a.mTranslation.y) * t;
+	a.mTranslation.z += (b.mTranslation.z - a.mTranslation.z) * t;
+}
+
+// The pose of joint `idx` at `frame`, between whole frames floor(frame) and `next`.
+void samplePose(J3DAnmTransform* anm, f32 frame, f32 next, u16 idx, J3DTransformInfo* out)
+{
+	f32 f0 = floorf(frame);
+	f32 t  = frame - f0;
+	anm->setFrame(f0);
+	anm->getTransform(idx, out);
+	if (t > 0.001f && next != f0) {
+		J3DTransformInfo b;
+		anm->setFrame(next);
+		anm->getTransform(idx, &b);
+		lerpTransform(*out, b, t);
+	}
+}
+
+struct SmoothAnm : public J3DAnmTransform {
+	virtual J3DAnmKind getKind() const { return J3DAnmKind_TransformFull; }
+	virtual void getTransform(u16 idx, J3DTransformInfo* info) const
+	{
+		samplePose(mCur, mCurFrame, mCurNext, idx, info);
+		if (mPrev != nullptr && mPrevWeight > 0.0f) {
+			J3DTransformInfo from;
+			samplePose(mPrev, mPrevFrame, mPrevNext, idx, &from);
+			lerpTransform(from, *info, 1.0f - mPrevWeight);
+			*info = from;
+		}
+	}
+
+	J3DAnmTransform* mCur  = nullptr;
+	f32 mCurFrame          = 0.0f;
+	f32 mCurNext           = 0.0f;
+	J3DAnmTransform* mPrev = nullptr;
+	f32 mPrevFrame         = 0.0f;
+	f32 mPrevNext          = 0.0f;
+	f32 mPrevWeight        = 0.0f;
+};
+
+SmoothAnm sSmoothAnm;
+
+// The whole frame the animator shows after `frame`: the loop start once the loop end is reached,
+// else the next frame, held at the clip's last.
+f32 nextClipFrame(const SysShape::Animator& animator, f32 frame)
+{
+	f32 f0    = floorf(frame);
+	f32 last  = (f32)animator.mAnimInfo->mAnm->getTotalFrameCount() - 1.0f;
+	SysShape::KeyEvent* key = animator.mCurAnimKey;
+	if (key != nullptr && key->mType == KEYEVENT_LOOP_END && !(animator.mFlags & SysShape::Animator::AnimFinishMotion) &&
+	    (f32)key->getFrame() <= f0) {
+		if (SysShape::KeyEvent* start = animator.mAnimInfo->getLastLoopStart(key)) {
+			return (f32)start->getFrame();
+		}
+	}
+	return f0 + 1.0f > last ? last : f0 + 1.0f;
+}
+
+// Cross-fade from the old clip's pose (seconds). Short: a clip change should read as one motion
+// flowing into the next, not as a slow-motion blend.
+const f32 kClipBlend = 0.16f;
+
+// Walking with weight (SCENE.md 7.2): a character speeds up and slows down instead of starting and
+// stopping at full speed. Units per second squared; the brake is a little stronger than the push.
+const f32 kMoveAccel = 520.0f;
+const f32 kMoveBrake = 700.0f;
 
 } // namespace
 
@@ -239,6 +331,15 @@ void Actor::startClip(int clip)
 	} else if (sClipLog) {
 		OSReport("scene: clip %s %d\n", name, clip);
 	}
+	// Remember the pose the old clip is in, to cross-fade from it.
+	mBlendFrom = nullptr;
+	mBlendTime = -1.0f;
+	if (mAnimator.mAnimInfo != nullptr && mAnimator.mAnimInfo->mAnm != nullptr && mAnimator.mAnimInfo->mAnm->getKind() == J3DAnmKind_TransformFull) {
+		mBlendFrom      = mAnimator.mAnimInfo->mAnm;
+		mBlendFromFrame = mAnimator.mTimer;
+		mBlendFromNext  = nextClipFrame(mAnimator, mAnimator.mTimer);
+		mBlendTime      = 0.0f;
+	}
 	mAnimator.startAnim(clip, this);
 	mKneelTime = -1.0f;
 	if (mKind == ACTOR_Olimar && clip == CLIP_Mizunomi) {
@@ -308,16 +409,29 @@ void Actor::lookAt(const Vector3f* point)
 
 void Actor::update(f32 dt, bool animate)
 {
-	// Straight-line walking on the flat landing site, facing the way it goes.
+	// Straight-line walking on the flat landing site, facing the way it goes. The speed builds up
+	// and brakes into the target (v <= sqrt(2 a d), the stopping distance of a constant brake), so a
+	// character has mass instead of starting and stopping at full speed.
+	f32 strideRate = 1.0f;
 	if (mMoveSpeed > 0.0f) {
 		f32 dx   = mMoveTarget.x - mPos.x;
 		f32 dz   = mMoveTarget.z - mPos.z;
 		f32 dist = sqrtf(dx * dx + dz * dz);
-		f32 step = mMoveSpeed * dt;
+		f32 brake = sqrtf(2.0f * kMoveBrake * dist);
+		mMoveVel  = mMoveVel + kMoveAccel * dt;
+		mMoveVel  = mMoveVel > mMoveSpeed ? mMoveSpeed : mMoveVel;
+		mMoveVel  = mMoveVel > brake ? brake : mMoveVel;
+		// Never slower than a slow step, or the last few units would take forever.
+		mMoveVel = mMoveVel < 0.25f * mMoveSpeed ? 0.25f * mMoveSpeed : mMoveVel;
+		// The walk and run clips are authored for the top speed: their stride follows the speed,
+		// so the feet do not slide (a little faster than the speed alone, which reads as effort).
+		strideRate = clampf(0.35f + 0.65f * mMoveVel / mMoveSpeed, 0.5f, 1.0f);
+		f32 step   = mMoveVel * dt;
 		if (dist <= step || dist < 0.01f) {
 			mPos.x     = mMoveTarget.x;
 			mPos.z     = mMoveTarget.z;
 			mMoveSpeed = 0.0f;
+			mMoveVel   = 0.0f;
 		} else {
 			mPos.x += dx / dist * step;
 			mPos.z += dz / dist * step;
@@ -391,11 +505,35 @@ void Actor::update(f32 dt, bool animate)
 		mAnimator.setCurrFrame(kKneelFrame * k);
 		mAnimator.animate(0.0f);
 	} else {
-		mAnimator.animate(animate ? mAnimSpeed * dt : 0.0f);
+		const bool stride = mClip == CLIP_Walk || mClip == CLIP_Run2;
+		mAnimator.animate(animate ? mAnimSpeed * (stride ? strideRate : 1.0f) * dt : 0.0f);
 	}
-	// No setFrame(mTimer) here, unlike ShipActor: the characters' clips are .bca (full, one pose
-	// per frame), whose getTransform rounds the frame and does not interpolate, so it would only
-	// turn floor into round and could show the frame past a loop end for one picture.
+	// The clip's calc reads sSmoothAnm for this calc() (Smooth clips, above): the pose between the
+	// two whole frames around mTimer, cross-faded from the old clip's for kClipBlend after a change.
+	if (mBlendTime >= 0.0f) {
+		mBlendTime += animate ? dt : 0.0f;
+		if (mBlendTime >= kClipBlend) {
+			mBlendTime = -1.0f;
+			mBlendFrom = nullptr;
+		}
+	}
+	J3DMtxCalc* clipCalc   = mAnimator.getCalc();
+	J3DAnmTransform* shown = clipCalc != nullptr ? clipCalc->getAnmTransform() : nullptr;
+	const bool smooth      = shown != nullptr && shown->getKind() == J3DAnmKind_TransformFull;
+	const f32 shownFrame   = shown != nullptr ? shown->getFrame() : 0.0f;
+	if (smooth) {
+		sSmoothAnm.mCur       = shown;
+		sSmoothAnm.mCurFrame  = mAnimator.mTimer;
+		sSmoothAnm.mCurNext   = nextClipFrame(mAnimator, mAnimator.mTimer);
+		sSmoothAnm.mPrev      = mBlendFrom;
+		sSmoothAnm.mPrevFrame = mBlendFromFrame;
+		sSmoothAnm.mPrevNext  = mBlendFromNext;
+		f32 w                 = mBlendFrom != nullptr ? 1.0f - clampf(mBlendTime / kClipBlend, 0.0f, 1.0f) : 0.0f;
+		sSmoothAnm.mPrevWeight = w * w * (3.0f - 2.0f * w);
+		sSmoothAnm.mTotalFrameCount = shown->getTotalFrameCount();
+		sSmoothAnm.setFrame(mAnimator.mTimer);
+		clipCalc->setAnmTransform(&sSmoothAnm);
+	}
 	mAnimator.setModelCalc(mModel, 0);
 	mModel->getJ3DModel()->getModelData()->getJointNodePointer(4)->setMtxCalc(nullptr);
 
@@ -421,6 +559,14 @@ void Actor::update(f32 dt, bool animate)
 		}
 	}
 	mModel->getJ3DModel()->calc();
+	if (smooth) {
+		// Give the shared clip back as the animator left it.
+		clipCalc->setAnmTransform(shown);
+		shown->setFrame(shownFrame);
+		if (mBlendFrom != nullptr && mBlendFrom != shown) {
+			mBlendFrom->setFrame(floorf(mBlendFromFrame));
+		}
+	}
 	sShoulderOut = 0.0f;
 	sWaveAngle   = 0.0f;
 }

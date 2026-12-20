@@ -209,6 +209,7 @@ private:
     bool mSkipped    = false; // the flash was hurried (skip, or the scene ended early)
     bool mSkipSent    = false; // Skip went to the scene; repeated until its fade starts
     bool mSceneFade   = false; // the flash only veils the scene's own end fade (step_launch)
+    bool mLaunchGoDue = false; // launch-go goes on at the next step, a frame after launching (rcss)
     std::optional<Ms> mFlashClosedAt; // when that veil started closing to opaque
     bool mScenePlay  = false; // a live scene received the Play command
     bool mSceneLive  = false; // ... latched at Play: only then does the scene's DONE hand over (H2)

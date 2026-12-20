@@ -521,6 +521,17 @@ struct Actor {
   units/s, `RUN2` (29) above. Foot dust `PID_PkS_WalkSmoke` on key events 200/201 while running.
 - Transform: `mBaseTrMatrix.makeSRT(scale, (0, faceDir, 0), pos)` → `mJ3dModel->mPosMtx`.
 
+**As built (smooth clips and weight, `SceneActor.cpp`).** The `.bca` clips hold one pose per 30 Hz
+frame and `getTransform` rounds the frame, so at 60 fps every pose showed twice and every clip
+change popped. Before each `calc()` the actor's joint calc points at `SmoothAnm`, a
+`J3DAnmTransform` that samples the shown clip at the animator's fractional timer (lerp between the
+two frames around it, angles the short way round, the loop's end wrapping to its start) and, for
+0.16 s after `startClip`, cross-fades from the old clip frozen where it was (smoothstep weight).
+The real clip and its frame are put back after `calc()`. Walks no longer start and stop at full
+speed: the actor accelerates at 520 units/s² from a quarter of its speed, brakes so it arrives
+at rest (`sqrt(2·700·distance)`), and `WALK`/`RUN2` play at 50-100% of their rate with the speed,
+so the feet keep pace with the ground.
+
 ### 7.3 Clip vocabulary
 
 Names come from the decomp's enum comments and are not verified visually. Phase 2 starts with the
@@ -627,7 +638,11 @@ cast to finish. Differences from the plan above, all found on screen:
   Pikmin run round the blue one's spot; the chaser trips, `KOROBU` + `GETUP`), yawn chain, hop wave,
   visit (Olimar walks to a Pikmin beside or in front of him and kneels, `MIZUNOMI`), watch the cursor,
   and bloom (from 80 s, `GROWUP1` with the leaf becoming a bud, later a flower). An event is rolled
-  every 6-13 s after the last; while one is due nobody starts a new fidget.
+  every 11-20 s after the last (the first at 8-12 s, 9-14 s after a wake-up); while one is due
+  nobody starts a new fidget.
+- Pace: idle clips play at 26 frames a second instead of 30 (`kIdlePace`; jumps, flips, trips and
+  `KIZUKU` keep 30, since they read as reactions). Fidgets come every 7-13 s for Olimar and 5-11 s
+  for each Pikmin, and an actor rests 2.5-5 s after an event before its next fidget.
 - Long idle: Olimar sits at 120 s, the Pikmin sit at 150/165/180 s and doze at 200/214/228 s,
   Olimar dozes at 245 s (his `NERU` starts at its loop: the lead-in has him flop backwards). Until the
   host has seen any input it reports 0 idle seconds, so the scene clock stands in.
@@ -901,12 +916,13 @@ longest wait); the clip-frame beats are `Takeoff::flightBeats`.
 | 6.15 | S3 | He waves goodbye for 1.25 s (`Actor::wave`) | |
 | 7.50 | S3 | `JUMP`, ship `suction`, beam emitters 0-2, `0x381F`; the camera leans 75% toward him and the lens opens 40 → 50° as he rides | `BOARD` |
 | 7.70-9.00 | S3 | Beam ride: Bezier into `orima`, 1.5 turns, scale to 0.3 | |
-| 9.00 | S3 | Olimar hidden, beam stopped, burp A, `0x381E`; pistons 30 → 90 over 0.8 s | |
+| 9.00 | S3 | Olimar hidden, beam stopped, burp A, `0x381E`; pistons 30 → 90 over 0.8 s; the ship dips on its legs under his weight (spring 2.4 Hz, damping 0.32, kick 9 units/s) | |
+| 9.12 | S3 | The lid lets go: the `suction` clip, which the beam held in its open loop (frames 9-20), plays out its own close at 24 frames a second; the lid meets the seal at clip frame 21.6 (about 9.37 s) with `PSSE_EV_POD_CLOSE` (0x3835) and a second kick to the legs, rebounds and settles by frame 29, which matches the lift-off clip's first frame | |
 | 9.10 | | Propellers spin up 0 → 800°/s over 1 s | |
 | 9.35 | | Burp B | |
 | 9.80 / 9.95 / 10.10 | **S4** | Red, blue, yellow rise: sparkle (s02 emitter 0) on `flow`, leaves (emitter 8) under red and blue; legs fold over 0.9 s from +0.2 s; propeller spread 1 → 1.8; `0x3010` | |
 | 11.05 | | Music fades over 2 s | |
-| 11.10 | **S5** | The ship trembles (±0.4 at 9 Hz) and starts to rock on its legs (lean about the ground point, 2.6 / 3.3 Hz, building to 0.7°); plumes 5/6 at alpha 60, shake builds; ambient petals fade out | |
+| 11.10 | **S5** | The ship trembles (±0.4 at 9 Hz) and starts to rock on its legs (lean about the ground point, 2.6 / 3.3 Hz, building to 0.7°); plumes 5/6 at alpha 60, shake builds; ambient petals fade out; `PSSE_EV_ROCKET_TAKEOFF` (0x380F) at 0.55, a six-second build from rumble to roar that carries through the lift-off | |
 | 12.45 | S5 | Clip frame 0: lift-off clip, jets 1-4, leaves 7, plumes to alpha 120, roar `0x300E`; vapour trails (the exhaust trail, emitter 1, at 0.42) start on the three Onions' bodies; Onions switch to the clip's height | `IGNITE` |
 | frame 8 | S5 | Body leaves the ground, shake 1.2, the rocking peaks at 2.2° and dies away by frame 40 | `LIFTOFF` |
 | frame 20 | **S6** | Aerial: above the convoy looking down past the ship and the Onions at the forest; the map is drawn, fogged | |
@@ -921,6 +937,11 @@ fallback `kFullTimes` (`prelaunch.cpp`, used only when the scene hangs) still ho
 
 Under the fade (normal or skip) motion continues but no beat, cut, sound or emitter starts. Skip:
 0.3 s fade, both demo sets stopped, music faded if still up (checked: skip 4 s in, done 0.28 s later).
+Both take-off sounds were checked audible with `MPPM_AUDIO_DUMP` (music at 0, the same run with and
+without them): the lid's clunk peaks near the other effects, and the rocket sound builds over
+about six seconds. Before this the lid stayed open from the beam until the lift-off clip snapped it
+shut at ignition.
+
 On Play the scene re-reads `takeoff`, `reduceMotion` and `fadeColor`. `takeoff` 1 (the old Short) plays
 the full take-off; 0 is the 0.4 s fade. If the Onions or `s02_ufo.bck` are missing the take-off falls back
 to the fade. The log line `scene: take-off: Pikmin <n> aboard at <T> s` helps tune the gate.

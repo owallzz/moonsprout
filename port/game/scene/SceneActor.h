@@ -14,6 +14,7 @@
 #include "Sys/MatBaseAnimator.h"
 
 struct J3DModelData;
+struct J3DAnmTransform;
 struct Viewport;
 
 namespace SysShape {
@@ -86,7 +87,7 @@ struct Actor : public SysShape::MotionListener {
 	// Walks in a straight line to `target` (stage-independent world position) at `speed` units/s,
 	// turning toward it; arrival stops the move (isMoving() turns false).
 	void moveTo(const Vector3f& target, f32 speed);
-	void stopMove() { mMoveSpeed = 0.0f; }
+	void stopMove() { mMoveSpeed = mMoveVel = 0.0f; }
 	bool isMoving() const { return mMoveSpeed > 0.0f; }
 
 	// Facing: eased toward the target yaw (radians, J3D convention: 0 = +Z).
@@ -142,7 +143,15 @@ struct Actor : public SysShape::MotionListener {
 	f32 mFaceDir, mTargetFaceDir, mTurnRate; // radians, radians, 1/s easing rate
 	f32 mScale;
 	Vector3f mMoveTarget;
-	f32 mMoveSpeed;
+	f32 mMoveSpeed;      // the walk's top speed, units/s (0: standing)
+	f32 mMoveVel = 0.0f; // the speed it has now: it accelerates to mMoveSpeed and brakes to arrive
+
+	// The cross-fade after a clip change (Smooth clips in SceneActor.cpp): the old clip, frozen at
+	// the frame it was on, and how long ago the change was (< 0: none).
+	J3DAnmTransform* mBlendFrom = nullptr;
+	f32 mBlendFromFrame         = 0.0f;
+	f32 mBlendFromNext          = 0.0f;
+	f32 mBlendTime              = -1.0f;
 
 	Vector3f mLookAt;
 	bool mHasLookAt;

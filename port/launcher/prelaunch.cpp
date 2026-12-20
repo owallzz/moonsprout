@@ -1265,7 +1265,12 @@ void Prelaunch::begin_launch() {
     set_body_class("launch-backdrop", !mSceneReady);
     mPhase   = Phase::Launching;
     mPhaseAt = 0.0;
+    mLaunchGoDue = false;
     step_launch();
+    // Play's press and pluck are keyframe animations, which RmlUi will not start on a property that
+    // a hover or press transition is still moving. This frame's rules stop those transitions; the
+    // animations start on the next (launch-go).
+    mLaunchGoDue = true;
 }
 
 void Prelaunch::request_skip() {
@@ -1362,6 +1367,10 @@ void Prelaunch::enter_phase(Phase phase) {
 
 void Prelaunch::step_launch() {
     const Ms t = launch_ms();
+    if (mLaunchGoDue) {
+        mLaunchGoDue = false;
+        set_body_class("launch-go", true);
+    }
     resend_skip();
     const double* nominal = mNominal != nullptr ? mNominal : kOffTimes;
     if (mMode == Mode::Full && mPhase == Phase::Launching && scene::consume_any_press()) {

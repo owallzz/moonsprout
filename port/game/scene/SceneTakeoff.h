@@ -165,6 +165,16 @@ private:
 	f32 mSpinUpAt;
 	f32 mPistonAt; // script time the pistons start to pump faster (< 0: not yet)
 
+	// The ship before ignition (updateShip, stepShipPhysics). The suction clip holds the cockpit lid
+	// open in its loop; once Olimar is in, the loop is let go and the clip plays its own close. The
+	// ship sits on sprung legs, so his weight and the lid's slam make it dip and settle.
+	f32 mLidAt = -1.0f;      // script time the lid lets go (< 0: not yet)
+	bool mLidLetGo = false;  // the suction clip is playing out its close
+	bool mLidShut = false;   // the lid hit its seal (the clunk and the kick are done)
+	f32 mSag = 0.0f, mSagVel = 0.0f; // the body's dip on its legs, units (negative is down)
+	f32 mPhysicsLeft = 0.0f; // time not yet stepped (fixed steps)
+	void stepShipPhysics(SceneWorld& world, f32 dt);
+
 	// Camera.
 	int mShot;
 	f32 mShotTime;   // seconds since the cut (real)

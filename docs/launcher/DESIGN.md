@@ -486,8 +486,8 @@ Rules:
 | Press | `scale(0.96)` in 0.09s `cubic-out` on `:active`, back to `scale(1)` in 0.2s `back-out` |
 | Panel in | opacity 0 to 1 in 0.2s `cubic-out`; `scale(0.92)` to `scale(1)` in 0.26s `back-out` |
 | Panel out | opacity to 0 and `scale(0.96)`, 0.16s `cubic-in` |
-| Leaf sway | `rotate(-4deg)` to `rotate(4deg)`, 3.2s `sine-in-out`, `alternate infinite`, origin at the leaf base |
-| Bob | `translateY(-5dp)` to `translateY(5dp)`, 5s `sine-in-out`, `alternate infinite` |
+| Leaf sway | `rotate(-4deg)` to `rotate(4deg)`, 4.4s `sine-in-out`, `alternate infinite`, origin at the leaf base |
+| Bob | `translateY(-5dp)` to `translateY(5dp)`, 6.5s `sine-in-out`, `alternate infinite` |
 | Twinkle | opacity 0.35 to 1, 3.2s `sine-in-out`, `alternate infinite` |
 
 ## 5. Components
@@ -578,7 +578,7 @@ The Play button:
 
 - Always uses the `.primary` gradient fill. Text is white with no glow. A `rocket_launch` icon (28dp) sits at the right edge.
 - With no disc it reads `Choose Disc Image` and the icon is `album`. Wiring exists at `M:port/launcher/prelaunch.cpp:100-102`.
-- At rest it has a slow halo: a `<play-halo>` layer with the outer glow `0 0 28dp 6dp rgba(240,73,110,55%)`, breathing by `transform` (scale 0.98 x 0.9 to 1.025 x 1.12), 2.4s `sine-in-out`, `alternate infinite`. It fades in (0.6s `sine-in-out`) while Play or nothing has focus and out (0.35s `cubic-out`) while another item has it, instead of stopping.
+- At rest it has a slow halo: a `<play-halo>` layer with the outer glow `0 0 28dp 6dp rgba(240,73,110,55%)`, breathing by `transform` (scale 0.98 x 0.9 to 1.025 x 1.12), 3.4s `sine-in-out`, `alternate infinite`. It fades in (0.6s `sine-in-out`) while Play or nothing has focus and out (0.35s `cubic-out`) while another item has it, instead of stopping.
 
 Menu order: Play, Multiplayer, Mods, Settings, Quit. Mods exists since M5.2, Multiplayer since M5.3b (section 8.4). Six items of 56dp plus a 68dp Play and 10dp gaps come to 398dp, which fits the 1080dp and 720dp frames. Future items are not shown as disabled placeholders; they appear when they exist.
 
@@ -919,7 +919,7 @@ DOM inside `prelaunch-background`:
 | `bd-stars.twinkle` | `stars-near.png` offset by `(137dp, 61dp)`, with the twinkle recipe |
 | `bd-sun` | 900dp x 520dp ellipse centred at (70%, 78%). `radial-gradient(ellipse at 50% 100%, rgba(255,197,107,70%) 0%, rgba(255,138,61,40%) 30%, rgba(242,92,59,16%) 55%, rgba(107,58,122,0%) 80%)`. Opacity 0.85 to 1 over 6s, `sine-in-out`, alternate |
 | `bd-planet` | A circle 240vw wide, `left: -70vw; top: 72vh`, `border-radius: 50%`. Fill `radial-gradient(circle at 60% 0%, #7BD66A 0%, #2E9A5B 14%, #14605A 34%, #0B2F4A 62%, #071A30 100%)`. Atmosphere: `box-shadow: 0 0 60dp 10dp rgba(127,216,255,32%), inset 0 6dp 30dp 0 rgba(185,242,124,35%)`. Only the top arc is on screen: a curved green horizon lit from behind at the right |
-| `bd-ship` | `ship.png`, 220dp x 220dp, centred at (72%, 34%), rotated -18 degrees (nose up and to the left, as if arriving). Bob recipe, plus `rotate(-20deg)` to `rotate(-16deg)` over 7s |
+| `bd-ship` | `ship.png`, 220dp x 220dp, centred at (72%, 34%), rotated -18 degrees (nose up and to the left, as if arriving). Bob recipe, plus `rotate(-20deg)` to `rotate(-16deg)` over 9s |
 | `bd-flame` | Under the ship's tail: 36dp x 70dp, `radial-gradient(ellipse at 50% 0%, #FFF3B0 0%, #FFB13B 35%, rgba(242,92,59,0%) 75%)`. `scaleY(0.8)` to `scaleY(1.15)` over 0.18s, linear, alternate infinite |
 | `bd-spark` r, y, b | Three 10dp circles (`#E8392B`, `#FFD23F`, `#2F7BEA`), each with a glow `0 0 10dp 2dp` of its own colour at 60%. They trail behind the ship at 60dp, 92dp and 124dp along its tail direction. Each has the bob recipe with a phase offset of 0.4s, 0.8s and 1.2s. They read as three little lights following the ship |
 
@@ -1098,6 +1098,8 @@ the still backdrop's ship takes off on its own nominal times instead: `ignite` 2
 | `handoff` +150 to +1750 | `launch-flash` | opacity 1 to 0, 1.6s `quadratic-in` (`kRevealMs`); the letterbox bars stay above it and slide out, over the title section's own fade-in from black, so the two read as one move |
 | `handoff` (about 17660) | input | Game input is unblocked as the menu hands over (`sync_input_block`), so the title answers during the dissolve |
 | `handoff` +1750 (about 19400) | document | `hide(true)` |
+
+Play's press, spring and pluck and its halo's flare are keyframe animations, which RmlUi refuses to start on a property that a transition is still moving (`Could not animate property ...`): a press released less than 0.2 s before, or the halo still fading in, used to make Play vanish with no animation at all. `launch-full` therefore only stops those transitions (Play held at `scale(1)`, the halo at 0.6), and `launch-go`, set by `prelaunch.cpp` one frame later, starts the keyframes.
 
 Fallbacks:
 

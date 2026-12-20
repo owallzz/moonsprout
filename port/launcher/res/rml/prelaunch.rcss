@@ -222,7 +222,7 @@ bd-bob {
     top: 0;
     width: 100%;
     height: 100%;
-    animation: 5s sine-in-out infinite alternate bob;
+    animation: 6.5s sine-in-out infinite alternate bob;
 }
 
 bd-tilt {
@@ -233,7 +233,7 @@ bd-tilt {
     width: 100%;
     height: 100%;
     transform: rotate(-18deg);
-    animation: 7s sine-in-out infinite alternate ship-tilt;
+    animation: 9s sine-in-out infinite alternate ship-tilt;
 }
 
 bd-tilt img {
@@ -285,25 +285,25 @@ bd-spark {
     left: 95dp;
     width: 30dp;
     height: 30dp;
-    animation: 5s sine-in-out infinite alternate bob;
+    animation: 6.5s sine-in-out infinite alternate bob;
 }
 
 bd-spark.r {
     top: 240dp;
     decorator: radial-gradient(circle closest-side, #FF8A7E 0%, #E8392B 26%, #E8392B 30%, rgba(232, 57, 43, 45%) 40%, rgba(232, 57, 43, 14%) 66%, rgba(232, 57, 43, 0%) 100%);
-    animation: 5s 0.4s sine-in-out infinite alternate bob;
+    animation: 6.5s 0.4s sine-in-out infinite alternate bob;
 }
 
 bd-spark.y {
     top: 272dp;
     decorator: radial-gradient(circle closest-side, #FFF0A8 0%, #FFD23F 26%, #FFD23F 30%, rgba(255, 210, 63, 45%) 40%, rgba(255, 210, 63, 14%) 66%, rgba(255, 210, 63, 0%) 100%);
-    animation: 5s 0.8s sine-in-out infinite alternate bob;
+    animation: 6.5s 0.8s sine-in-out infinite alternate bob;
 }
 
 bd-spark.b {
     top: 304dp;
     decorator: radial-gradient(circle closest-side, #8CB8FF 0%, #2F7BEA 26%, #2F7BEA 30%, rgba(47, 123, 234, 45%) 40%, rgba(47, 123, 234, 14%) 66%, rgba(47, 123, 234, 0%) 100%);
-    animation: 5s 1.2s sine-in-out infinite alternate bob;
+    animation: 6.5s 1.2s sine-in-out infinite alternate bob;
 }
 
 /* Landing (6.9): the ship flies to the horizon, then a warm glow blooms where it touched down. */
@@ -499,7 +499,7 @@ wordmark-leaf {
 
 wordmark-leaf img {
     transform-origin: 87% 45%;
-    animation: 3.2s sine-in-out infinite alternate leaf-sway;
+    animation: 4.4s sine-in-out infinite alternate leaf-sway;
 }
 
 @keyframes leaf-sway {
@@ -703,7 +703,7 @@ play-halo {
     /* It fades with the focus instead of popping on and off, and breathes by swelling a little: the
        breath is on transform, so the opacity stays free for the fade. */
     transition: opacity 0.35s cubic-out;
-    animation: 2.4s sine-in-out infinite alternate halo-breathe;
+    animation: 3.4s sine-in-out infinite alternate halo-breathe;
     /* Never the hit target: a press scales Play (:active), which makes it a stacking context, so
        this full-size layer would then sit in front of Play's own box and take the hover. The press
        and the release would land on different elements and RmlUi would send no click, leaving
@@ -1048,7 +1048,7 @@ pill-orb icon {
     color: #2E7D32;
     transform-origin: center bottom;
     decorator: text("&#xe123;" center center);
-    animation: 3.2s sine-in-out infinite alternate leaf-sway;
+    animation: 4.4s sine-in-out infinite alternate leaf-sway;
 }
 
 pill-open {
@@ -1339,11 +1339,19 @@ body.launching #menu-list button.launch-focused cursor-sprout {
     transition: none;
 }
 
-/* Play: press (0-90), spring (90-310), pluck out (400-660). */
+/* Play: press (0-90), spring (90-310), pluck out (400-660). Two frames: launch-full stops the
+   hover and press transitions still moving Play and its halo, and launch-go (a frame later,
+   prelaunch.cpp) starts the keyframes. RmlUi refuses to start an animation on a property a
+   transition is still moving, and Play would then just vanish. */
 body.launch-full #menu-list button.play {
+    opacity: 1;
+    transform: scale(1);
+    transition: none;
+}
+
+body.launch-full.launch-go #menu-list button.play {
     opacity: 0;
     transform: translateY(-24dp) scale(0.9);
-    transition: none;
     /* Eased per segment: the press, the spring and the pluck turn smoothly at each key instead of
        changing speed all at once. */
     animation: 0.66s sine-in-out 1 play-launch;
@@ -1368,7 +1376,12 @@ body.launching #menu-list button.play play-halo {
 }
 
 body.launch-full #menu-list button.play play-halo {
+    opacity: 0.6;
     transition: none;
+}
+
+body.launch-full.launch-go #menu-list button.play play-halo {
+    opacity: 0;
     animation: 0.66s sine-in-out 1 halo-launch;
 }
 
