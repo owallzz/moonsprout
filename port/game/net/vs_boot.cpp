@@ -26,13 +26,15 @@ const int kTitleFramesBeforeExit = 30;
 // TMainTitleMgr::Select_Vs and Select_Challenge.
 const int kSelectVs        = 2;
 const int kSelectChallenge = 1;
+const int kSelectStory     = 0;
 
 int sTitleCalls  = 0;
 bool sTitleLeft  = false;
 uint32_t sMatchIndex = 0;
 
 // A direct boot is wanted: a VS stage or a Challenge course (harness flag, replay header or START).
-bool boot_wanted() { return p2_net_vs_stage() >= 0 || p2_net_ch_stage() >= 0; }
+// Story smoke test (port/game/story): MPPM_STORY_TEST leaves the title for Story the same way.
+bool boot_wanted() { return p2_net_vs_stage() >= 0 || p2_net_ch_stage() >= 0 || p2_story_active(); }
 
 bool title_exit_due()
 {
@@ -76,6 +78,7 @@ extern "C" int p2_net_vs_title_select(int stock)
 		return stock;
 	}
 	sTitleLeft = true;
+	if (p2_net_vs_stage() < 0 && p2_net_ch_stage() < 0) return kSelectStory;
 	return p2_net_ch_stage() >= 0 ? kSelectChallenge : kSelectVs;
 }
 

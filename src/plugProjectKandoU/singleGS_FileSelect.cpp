@@ -84,7 +84,7 @@ void FileState::exec(SingleGameSection* game)
 		mFSMgr->start();
 		mIsNotInitialized = false;
 
-	} else if (mMainHeap) {
+	} else if (mMainHeap) { PC_ONLY(if (p2_story_file_inject(game, this)) { return; })
 #if defined(VERSION_JP)
 		if (gGameConfig.mParms.mE3version.mData) {
 			playData->reset();
