@@ -116,6 +116,7 @@ private:
     void start_landing(double now);
     void refresh_update_status();
     void refresh_prompts();
+    Rml::String mPromptConfirm; // what the confirm glyph shows (refresh_prompts)
     void track_input_device();
     void set_pointer_input(bool on);
     void on_play();

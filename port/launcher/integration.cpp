@@ -15,6 +15,7 @@
 #include "settings.hpp"
 #include "update_check.hpp"
 #include "verify_window.hpp"
+#include "mppm/controller_layout.hpp"
 #include "mppm/input_defaults.hpp"
 #include "mppm/launcher.hpp"
 #include "ui/modal.hpp"
@@ -56,8 +57,8 @@ void reset_all_controls() {
     };
     push_document(std::make_unique<Modal>(Modal::Props{
         .title = "Reset All Controls",
-        .bodyText = "Put every player's buttons, sticks and keys back to their defaults? Dead zones and "
-                    "rumble strength stay as they are.",
+        .bodyText = "Put every player's buttons, sticks, keys and Menu Buttons back to their defaults? Dead "
+                    "zones and rumble strength stay as they are.",
         .actions =
             {
                 {.label = "Cancel", .onPressed = dismiss},
@@ -66,7 +67,8 @@ void reset_all_controls() {
                         [](Modal& modal) {
                             PADInit();
                             for (u32 port = 0; port < PAD_CHANMAX; port++) {
-                                PADRestoreDefaultMapping(port);
+                                controls::restore_default_layout(port);
+                                controls::set_menu_buttons(port, MenuButtons::Match);
                                 // Port 1 always gets its keys back; others only if their keyboard is on.
                                 u32 count = 0;
                                 if (port == 0 || PADGetKeyButtonBindings(port, &count) != nullptr) {
@@ -98,7 +100,12 @@ void register_settings_actions() {
             ui::play_sound(ui::kSoundWarning);
         }
     });
-    ui::set_settings_action(SettingsAction::ConfigureControllers, [] { ui::open_controller_config(0); });
+    ui::set_settings_action(
+        SettingsAction::ConfigureControllers, [] { ui::open_controller_config(0); },
+        [] {
+            PADInit(); // idempotent; the summary reads saved bindings
+            return controls::summary(0);
+        });
     ui::set_settings_action(SettingsAction::ResetAllControls, reset_all_controls);
     ui::set_settings_action(
         SettingsAction::CheckForUpdates, [] { update_check::begin(true); },

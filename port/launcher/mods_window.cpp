@@ -1,4 +1,5 @@
 #include "mods_window.hpp"
+#include "mppm/controller_layout.hpp"
 
 #include "branding.hpp"
 #include "prelaunch.hpp"
@@ -477,12 +478,16 @@ public:
         if (hidden != mRoot->IsClassSet("hidden")) {
             mRoot->SetClass("hidden", hidden);
         }
-        const int pad = input::last_input_gamepad() ? 1 : 0;
-        if (pad != mPad) {
-            mPad = pad;
-            for (auto [glyph, key, button] : {std::tuple{mSelect, "Enter", "A"}, std::tuple{mBack, "Esc", "B"}}) {
-                glyph->SetClass("key", pad == 0);
-                set_text_content(glyph, pad == 1 ? button : key);
+        // The pad's printed names for its confirm and back buttons (controller_layout.hpp).
+        const bool pad = input::last_input_gamepad();
+        const Rml::String select = pad ? controls::prompt_label_or(controls::PromptAction::Confirm, "A") : "Enter";
+        const Rml::String back = pad ? controls::prompt_label_or(controls::PromptAction::Back, "B") : "Esc";
+        if (select != mSelectText || back != mBackText) {
+            mSelectText = select;
+            mBackText = back;
+            for (auto [glyph, text] : {std::pair{mSelect, &select}, std::pair{mBack, &back}}) {
+                glyph->SetClass("key", !pad);
+                set_text_content(glyph, *text);
             }
         }
     }
@@ -497,7 +502,8 @@ private:
     }
     Rml::Element* mSelect = nullptr;
     Rml::Element* mBack = nullptr;
-    int mPad = -1;
+    Rml::String mSelectText;
+    Rml::String mBackText;
 };
 
 } // namespace

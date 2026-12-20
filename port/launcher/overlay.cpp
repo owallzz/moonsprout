@@ -1,4 +1,5 @@
 #include "overlay.hpp"
+#include "mppm/controller_layout.hpp"
 
 #include "menu_bar.hpp"
 #include "restart.hpp"
@@ -129,27 +130,10 @@ SDL_Gamepad* gamepad_for_port(u32 port) noexcept {
 // What the controller's menu button is called on Player 1's pad (SETTINGS 13: Back, or R + Start
 // on a GameCube adapter). Empty without a pad.
 Rml::String menu_button_name() {
-    SDL_Gamepad* gamepad = gamepad_for_port(PAD_CHAN0);
-    if (gamepad == nullptr) {
+    if (gamepad_for_port(PAD_CHAN0) == nullptr) {
         return {};
     }
-    switch (SDL_GetGamepadType(gamepad)) {
-    case SDL_GAMEPAD_TYPE_PS3:
-        return "Select";
-    case SDL_GAMEPAD_TYPE_PS4:
-        return "Share";
-    case SDL_GAMEPAD_TYPE_PS5:
-        return "Create";
-    case SDL_GAMEPAD_TYPE_XBOXONE:
-        return "View";
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-        return "\xe2\x88\x92"; // the minus button
-    case SDL_GAMEPAD_TYPE_GAMECUBE:
-        return "R + Start";
-    default:
-        return "Back";
-    }
+    return controls::prompt_label(controls::PromptAction::Menu, PAD_CHAN0);
 }
 
 Rml::Element* create_menu_hint(Rml::Element* parent) {
