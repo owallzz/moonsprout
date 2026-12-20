@@ -1,0 +1,21 @@
+name: Test universal macOS packaging
+on:
+  push:
+    branches: [test/macos-universal]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir arch
+          gh release download v0.1.0-rc.5 -R "$GITHUB_REPOSITORY" -D arch -p '*-macos-arm64.zip' -p '*-macos-x86_64.zip'
+          tools/release/package-macos-universal.sh 0.1.0-rc.5 arch dist
+          ditto -x -k dist/*.zip check && lipo -info check/Moonsprout.app/Contents/MacOS/Moonsprout
+          codesign --verify --deep --strict check/Moonsprout.app && unzip -l dist/*.zip | grep recomplauncher
+          hdiutil attach -nobrowse -mountpoint /tmp/m dist/*.dmg && ls /tmp/m && hdiutil detach /tmp/m
+          ./check/Moonsprout.app/Contents/MacOS/Moonsprout --version || true
