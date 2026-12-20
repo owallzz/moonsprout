@@ -2,8 +2,9 @@
 // keyboard/mouse layout"). With it on, the throw cursor sits on the ground under the mouse instead
 // of being steered by the stick, like the pointer controls of the Wii release.
 //
-// The aim travels as pad state so replays and online play see it like any other input
-// (PORT_PLAN.md "Input and camera additions"): before the netplay exchange, the mouse player's port
+// The aim travels as pad state so replays see it like any other input (PORT_PLAN.md
+// "Input and camera additions"; online play keeps Classic aim until its 8-byte wire input carries
+// these two bytes): before the netplay exchange, the mouse player's port
 // gets the cursor's offset from its captain packed into PADStatus.analogA / analogB, two bytes no
 // controller fills on PC (Aurora's PADRead leaves them 0) and the game never reads:
 //
@@ -46,8 +47,8 @@ inline Packed pack(float dx, float dz, float maxRadius)
     if (a < 0.0f) {
         a += kTwoPi;
     }
-    const int steps  = static_cast<int>(std::lround(a / kTwoPi * 256.0f)) & 0xFF;
-    const int radius = 1 + static_cast<int>(std::lround(r / maxRadius * 254.0f));
+    const int steps  = static_cast<int>(a / kTwoPi * 256.0f + 0.5f) & 0xFF; // a >= 0: +0.5 rounds (no lroundf: p2libm_check)
+    const int radius = 1 + static_cast<int>(r / maxRadius * 254.0f + 0.5f);
     return {static_cast<uint8_t>(steps), static_cast<uint8_t>(radius > 255 ? 255 : radius)};
 }
 

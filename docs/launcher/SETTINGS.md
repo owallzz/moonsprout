@@ -590,7 +590,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 **Pointer Aim**
 - Help: "The throw cursor follows the mouse, like pointer controls on the Wii: point where you want
   to throw or whistle and the captain turns to face it. The stick or keys still walk. Off keeps
-  Classic stick aiming. Takes effect once the mouse moves over the game."
+  Classic stick aiming. Takes effect once the mouse moves over the game. Online games use Classic
+  aim for now."
 - Off by default: Classic aim is unchanged, and so is every replay recorded without it.
 - Hook (design in `M:port/include/p2_pointer_aim.h`): host `M:port/launcher/pointer_aim_host.cpp`
   maps the mouse into the game's picture; game `M:port/game/pointer_aim.cpp` (called from
@@ -598,8 +599,11 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   captain's camera to the ground and packs the cursor's offset from the captain into the mouse
   player's `PADStatus.analogA` (direction, 256 steps) and `analogB` (distance, 0 = no pointer).
   `Navi::makeVelocity` (`M:src/plugProjectKandoU/navi.cpp`) reads them back on every peer, so the
-  setting is Local: online and in replays the aim is ordinary pad state.
-- The mouse player is the first port a keyboard drives, else Player 1. It aims only while the
+  setting is Local and replays (record / replay logs keep the whole `PADStatus`) see ordinary pad
+  state. Online play stays on Classic aim for now: its wire input (`mppm::session::Input`) carries
+  8 bytes a seat, without `analogA` / `analogB`. Carrying them needs a wire format bump.
+- The mouse player is the first port a keyboard drives (Player 1 when that port has no captain),
+  else Player 1. It aims only while the
   captains are in play (no menu or cutscene), the window has focus, no launcher window is open,
   and the mouse has moved over the picture since the window got focus. In 2-Player Battle it aims
   inside that player's half of the screen.

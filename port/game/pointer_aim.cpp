@@ -18,17 +18,23 @@
 #include "Game/Navi.h"
 #include "Game/NaviParms.h"
 #include "JSystem/JUtility/JUTGamePad.h"
+#include "sysMath.h"
 #include "trig.h"
 
 #include "p2_host.h"
 #include "p2_pointer_aim.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
 extern "C" int p2_game_field_play(void); // port/game/pad_menu_layout.cpp
 
 namespace {
+
+// How far above or below the captain the ground under the pointer may be (world units) before it
+// counts as another level (a ledge seen from below, the floor under a bridge).
+constexpr float kMaxStep = 150.0f;
 
 // The captain whose controller reads `port`, or nullptr (no section, or that player has none).
 Game::Navi* navi_for_port(int port)
@@ -48,38 +54,34 @@ Game::Navi* navi_for_port(int port)
 	return nullptr;
 }
 
-// The part of the frame (as fractions, 0..1) the camera draws into: its viewport's bounds, or the
-// whole frame when no viewport shows it (2-Player Battle splits the frame in two).
-void camera_rect(Camera* camera, float& x0, float& y0, float& x1, float& y1)
+// The part of the frame (as fractions, 0..1) the camera draws into: the bounds of a viewport on
+// screen that shows it (2-Player Battle splits the frame in two). False when none does, e.g. a
+// captain whose view is not presented, or while the views are being swapped.
+bool camera_rect(Camera* camera, float& x0, float& y0, float& x1, float& y1)
 {
-	x0 = 0.0f;
-	y0 = 0.0f;
-	x1 = 1.0f;
-	y1 = 1.0f;
 	Graphics* gfx = sys != nullptr ? sys->getGfx() : nullptr;
 	if (gfx == nullptr) {
-		return;
+		return false;
 	}
 	const float w = static_cast<float>(System::getRenderModeObj()->fbWidth);
 	const float h = static_cast<float>(System::getRenderModeObj()->efbHeight);
 	if (!(w > 0.0f && h > 0.0f)) {
-		return;
+		return false;
 	}
 	const int count = gfx->getViewportNum();
 	for (int i = 0; i < count; ++i) {
 		Viewport* vp = gfx->getViewport(i);
-		if (vp == nullptr || vp->getCamera() != camera) {
+		if (vp == nullptr || vp->getCamera() != camera || !vp->viewable()) {
 			continue;
 		}
 		Rectf& b = vp->mBounds2;
-		if (b.getWidth() > 1.0f && b.getHeight() > 1.0f) {
-			x0 = b.p1.x / w;
-			y0 = b.p1.y / h;
-			x1 = b.p2.x / w;
-			y1 = b.p2.y / h;
-		}
-		return;
+		x0       = b.p1.x / w;
+		y0       = b.p1.y / h;
+		x1       = b.p2.x / w;
+		y1       = b.p2.y / h;
+		return true;
 	}
+	return false;
 }
 
 // The ground point under the mouse (fx, fy: fraction of the picture) as seen by `navi`'s camera.
@@ -91,7 +93,9 @@ bool ground_under_pointer(Game::Navi* navi, float fx, float fy, Vector3f& out)
 		return false;
 	}
 	float x0, y0, x1, y1;
-	camera_rect(camera, x0, y0, x1, y1);
+	if (!camera_rect(camera, x0, y0, x1, y1) || !(x1 > x0 && y1 > y0)) {
+		return false;
+	}
 	if (fx < x0 || fx >= x1 || fy < y0 || fy >= y1) {
 		return false; // over the other player's half
 	}
@@ -101,20 +105,29 @@ bool ground_under_pointer(Game::Navi* navi, float fx, float fy, Vector3f& out)
 	float eye[3], dir[3];
 	p2pointer::picture_ray(view->mMatrix.mtxView, camera->mViewAngle, camera->mAspectRatio, ndcX, ndcY, eye, dir);
 
-	// The plane at the captain's feet, then twice more at the ground height found there, so the
-	// cursor lands on slopes and steps too.
+	// The plane at the captain's feet, then again at the ground height found there (twice), so the
+	// cursor lands on slopes and steps too. A probe that misses the map (off its edge, over a pit:
+	// getMinY gives FLOAT_DIST_MIN, or 0 in a cave) or lands on another level far above or below
+	// keeps the last good plane, so the ray is never sent off to the horizon.
 	const Vector3f naviPos = navi->getPosition();
 	float groundY          = naviPos.y;
 	float x = 0.0f, z = 0.0f;
-	for (int pass = 0; pass < 3; ++pass) {
-		if (!p2pointer::ray_ground(eye, dir, groundY, x, z)) {
-			return false;
-		}
-		if (Game::mapMgr == nullptr) {
+	if (!p2pointer::ray_ground(eye, dir, groundY, x, z)) {
+		return false;
+	}
+	for (int pass = 0; pass < 2 && Game::mapMgr != nullptr; ++pass) {
+		Vector3f probe(x, groundY, z);
+		const float y = Game::mapMgr->getMinY(probe);
+		if (!(y > FLOAT_DIST_MIN * 0.5f) || std::fabs(y - naviPos.y) > kMaxStep) {
 			break;
 		}
-		Vector3f probe(x, groundY, z);
-		groundY = Game::mapMgr->getMinY(probe);
+		float nx = 0.0f, nz = 0.0f;
+		if (!p2pointer::ray_ground(eye, dir, y, nx, nz)) {
+			break;
+		}
+		groundY = y;
+		x       = nx;
+		z       = nz;
 	}
 	out = Vector3f(x, groundY, z);
 	return true;
@@ -129,12 +142,24 @@ extern "C" void p2_game_pointer_aim(PADStatus* status)
 	if (!p2_host_pointer_aim(&fx, &fy, &port) || port < 0 || port >= PAD_MAX_CONTROLLERS) {
 		return;
 	}
-	PADStatus& pad = status[port];
-	if (pad.err != PAD_ERR_NONE || !p2_game_field_play()) {
+	// Online play sends only buttons, sticks and triggers (mppm::session::Input, 8 bytes a seat), so
+	// the aim would not reach the other peers: Classic aim there until the wire carries it. Record
+	// and replay runs keep the whole PADStatus (net.cpp encode_slot), so they are fine.
+	if (p2_net_active() && !p2_net_harness()) {
+		return;
+	}
+	if (!p2_game_field_play()) {
 		return;
 	}
 	Game::Navi* navi = navi_for_port(port);
-	if (navi == nullptr || Game::naviMgr->mNaviParms == nullptr) {
+	if (navi == nullptr && port != 0) {
+		// A keyboard left on another player's port from a 2-player game: in a 1-player game the
+		// mouse aims for Player 1.
+		port = 0;
+		navi = navi_for_port(port);
+	}
+	PADStatus& pad = status[port];
+	if (navi == nullptr || pad.err != PAD_ERR_NONE || Game::naviMgr->mNaviParms == nullptr) {
 		return;
 	}
 	Vector3f ground;
@@ -170,7 +195,14 @@ bool p2_pointer_aim_offset(Game::Navi* navi, float* offsetX, float* offsetZ)
 	const float maxRadius = navi->getParms()->mNaviParms.mMaxCursorMoveRadius();
 	const float angle     = p2pointer::unpack_angle(pad->getAnalogA());
 	const float radius    = p2pointer::unpack_radius(pad->getAnalogB(), maxRadius);
-	*offsetX              = radius * pikmin2_sinf(angle);
-	*offsetZ              = radius * pikmin2_cosf(angle);
+	if (radius < 1.0f && navi->mWhistle != nullptr) {
+		// Pointing at the captain: no direction to give, so the cursor (and the way he
+		// faces) stays where it was instead of snapping to angle 0.
+		*offsetX = navi->mWhistle->mNaviOffsetVec.x;
+		*offsetZ = navi->mWhistle->mNaviOffsetVec.z;
+		return true;
+	}
+	*offsetX = radius * pikmin2_sinf(angle);
+	*offsetZ = radius * pikmin2_cosf(angle);
 	return true;
 }

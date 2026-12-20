@@ -1531,7 +1531,7 @@ void Navi::makeVelocity()
 		mSceneAnimationTimer = 0.0f;
 	}
 
-	f32 mod         = 1.0f; PC_ONLY(f32 pointerX = 0.0f; f32 pointerZ = 0.0f; const bool pointer = p2_pointer_aim_offset(this, &pointerX, &pointerZ);)
+	f32 mod         = 1.0f; PC_ONLY(f32 pointerX = 0.0f; f32 pointerZ = 0.0f; const bool pointer = p2_pointer_aim_offset(this, &pointerX, &pointerZ); if (pointer) mWhistle->mNaviOffsetVec = Vector3f(pointerX, 0.0f, pointerZ);) // PC: pointer aim places the cursor before the captain turns to it
 	mTargetVelocity = result * speed * mod;
 
 	if (mController1) {
@@ -1553,7 +1553,7 @@ void Navi::makeVelocity()
 			setMoveRotation(true);
 		}
 	}
-	PC_ONLY(if (pointer) { mWhistle->mNaviOffsetVec = Vector3f(pointerX, 0.0f, pointerZ); result = Vector3f(0.0f); }) mWhistle->update(result, false); // PC: pointer aim places the cursor; the stick only walks
+	PC_ONLY(if (pointer) result = Vector3f(0.0f);) mWhistle->update(result, false); // PC: with pointer aim the stick only walks
 }
 
 /**
