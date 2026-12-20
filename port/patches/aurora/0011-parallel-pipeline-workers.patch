@@ -1,0 +1,115 @@
+diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
+index cf2dd27..26fdf05 100644
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -24,6 +24,8 @@
+ #include <ranges>
+ #include <variant>
+ #include <thread>
++#include <cstdlib>
++#include <vector>
+ 
+ #include <SDL3/SDL_iostream.h>
+ #include <absl/container/flat_hash_map.h>
+@@ -80,7 +82,7 @@ constexpr size_t BuildPipelinesPerFrame = 5;
+ #else
+ constexpr size_t BuildPipelinesPerFrame = 1;
+ #endif
+-static std::thread g_pipelineThread;
++static std::vector<std::thread> g_pipelineThreads;
+ static std::atomic_bool g_pipelineThreadEnd = false;
+ static std::condition_variable g_pipelineQueueCv;
+ static std::condition_variable g_pipelineReadyCv;
+@@ -955,22 +957,36 @@ static void pipeline_cache_writer() {
+   }
+ }
+ 
++// Several workers build pipelines in parallel: each pipeline is compiled on its own (WGSL to SPIR-V
++// in Dawn, then the driver), so one worker left the other cores idle during the cache warm-up.
++// AURORA_PIPELINE_THREADS overrides the count (1 restores the single worker).
++static uint32_t pipeline_thread_count() {
++  if (const char* env = std::getenv("AURORA_PIPELINE_THREADS"); env != nullptr && env[0] != '\0') {
++    const long value = std::strtol(env, nullptr, 10);
++    if (value >= 1) {
++      return static_cast<uint32_t>(std::min(value, 64L));
++    }
++  }
++  const uint32_t hw = std::thread::hardware_concurrency();
++  // Leave cores for the game, audio and render threads, which keep running during the build.
++  return std::clamp(hw > 4 ? hw / 2 : 1u, 1u, 8u);
++}
++
+ static void pipeline_worker() {
+ #ifdef TRACY_ENABLE
+   tracy::SetThreadName("Pipeline compilation thread");
+ #endif
+ 
+-  bool hasMore = false;
+   while (g_hasPipelineThread || g_pipelinesPerFrame < BuildPipelinesPerFrame) {
+     PendingPipeline pending;
+     {
+       std::unique_lock lock{g_pipelineMutex};
+       if (g_hasPipelineThread) {
+-        if (!hasMore) {
+-          g_pipelineQueueCv.wait(lock, [] {
+-            return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
+-          });
+-        }
++        // Always re-check under the lock: with several workers, another one may have taken the
++        // pipeline that made the queue non-empty when this one last looked.
++        g_pipelineQueueCv.wait(lock, [] {
++          return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
++        });
+       } else if (g_pipelineQueue.empty() && g_backgroundPipelineQueue.empty()) {
+         return;
+       }
+@@ -987,7 +1003,6 @@ static void pipeline_worker() {
+       std::lock_guard lock{g_pipelineMutex};
+       g_pipelines.try_emplace(pending.hash, std::move(result));
+       g_pendingPipelines.erase(pending.hash);
+-      hasMore = !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty();
+     }
+     if (!g_hasPipelineThread) {
+       g_pipelinesPerFrame += std::max(1u, pipelineCount);
+@@ -1153,7 +1168,12 @@ void initialize_pipeline_cache() {
+     g_hasPipelineThread = false;
+   } else {
+     g_hasPipelineThread = true;
+-    g_pipelineThread = std::thread(pipeline_worker);
++    const auto threadCount = pipeline_thread_count();
++    Log.info("Building pipelines on {} threads", threadCount);
++    g_pipelineThreads.reserve(threadCount);
++    for (uint32_t i = 0; i < threadCount; ++i) {
++      g_pipelineThreads.emplace_back(pipeline_worker);
++    }
+   }
+ 
+   const size_t loadedCount = load_pipeline_cache();
+@@ -1172,7 +1192,10 @@ void shutdown_pipeline_cache() {
+     g_pipelineThreadEnd = true;
+     g_pipelineQueueCv.notify_all();
+     g_pipelineReadyCv.notify_all();
+-    g_pipelineThread.join();
++    for (auto& thread : g_pipelineThreads) {
++      thread.join();
++    }
++    g_pipelineThreads.clear();
+   }
+   g_hasPipelineThread = false;
+ 
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 19c6e34..87c95c0 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -951,6 +951,11 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+         }
+         requiredFeatures.push_back(feature);
+       }
++      // Pipelines are built on several worker threads while the render thread records frames
++      // (gfx/pipeline_cache.cpp), so the device must lock around concurrent calls.
++      if (feature == wgpu::FeatureName::ImplicitDeviceSynchronization) {
++        requiredFeatures.push_back(feature);
++      }
+ #ifdef TRACY_ENABLE
+       if (feature == wgpu::FeatureName::TimestampQuery) {
+         requiredFeatures.push_back(feature);

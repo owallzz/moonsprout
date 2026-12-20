@@ -13,7 +13,12 @@ match for 2.2 s.
   used. It holds no game data and no compiled code, so it is the same on every PC.
 - At start-up Aurora merges `initial_pipeline_cache.db` into that cache if the file is next to the
   program (`SDL_GetBasePath()`; `Contents/Resources` in the macOS bundle). It then builds every known
-  pipeline on its background thread, in first-use order.
+  pipeline in the background, in first-use order.
+- The pipelines are built on several worker threads (patch `0011-parallel-pipeline-workers`): half the
+  CPU threads, at most 8. `AURORA_PIPELINE_THREADS=<n>` overrides the count (`1` is the old single
+  worker). Dawn's `ImplicitDeviceSynchronization` is requested so the device is safe to use from them.
+  On a Ryzen 9 7900X3D with an RTX 4070 SUPER (Linux, Vulkan) this took the warm-up with every cache
+  empty from 27.1 s to 4.5 s, and with the driver cache warm from 1.2 s to 0.35 s.
 - `wait_for_shader_warmup` (`port/main.cpp`) holds the start of the game, and the start menu, until
   that build finishes. The overlay's "Preparing N shaders" pill shows the progress. Closing the
   window quits as usual. `MPPM_SHADER_WARMUP=0` skips the wait, and headless harness runs skip it too.
