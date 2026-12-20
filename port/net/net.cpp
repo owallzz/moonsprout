@@ -1103,6 +1103,11 @@ extern "C" int p2_net_active(void)
 	return s_harness ? 1 : 0;
 }
 
+extern "C" int p2_net_harness(void)
+{
+	return on() && s_harness ? 1 : 0;
+}
+
 extern "C" int p2_net_session_active(void)
 {
 	if (!on()) return 0;
