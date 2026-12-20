@@ -8,9 +8,11 @@
 #include "types.h"
 #include "stl/utility.h"
 
-// PC: a table index from a NaN (a zero-length vector) is INT_MIN on x86. The GameCube computed the
-// address in 32 bits, so it wrapped to mTable[0]; do the same instead of reading far out of bounds.
-#define JMATH_GC_INDEX(i) PC_SWITCH((int)((u32)(i) & 0x3FFFFFFF), (i))
+// PC: round_nearest(flt) as an index into a table read up to [length] inclusive (TAtanTable's
+// mTable[LENGTH] is mDebugUnitCircle[0], atan(1.0)). Converting a NaN (a zero-length vector), an
+// infinity or an out-of-range value to int is undefined and reads far out of bounds, so any of them
+// gives index 0 instead, where the GameCube's 32-bit address wrap took the x86 NaN case.
+#define JMATH_GC_INDEX(flt, length) PC_SWITCH(JMath::round_nearest_index((flt), (length)), round_nearest(flt))
 
 namespace JMath {
 
@@ -25,6 +27,16 @@ inline int round_nearest<f32>(f32 flt)
 {
 	return (int)(flt + 0.5f);
 }
+
+#if TARGET_PC
+template <typename T>
+inline int round_nearest_index(T flt, int length)
+{
+	const T rounded = flt + (T)0.5; // the sum round_nearest truncates
+	// Truncating [0, length + 1) gives [0, length]; a NaN fails both comparisons.
+	return (rounded >= (T)0 && rounded < (T)(length + 1)) ? (int)rounded : 0;
+}
+#endif
 
 template <typename T>
 struct TAngleConstant_ {
@@ -60,16 +72,16 @@ struct TAtanTable {
 	{
 		if (x >= 0.0f) {
 			if (x >= y) {
-				return 0.0f == x ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))];
+				return 0.0f == x ? 0.0f : mTable[JMATH_GC_INDEX((y * LENGTH) / x, LENGTH)];
 			} else {
-				return HALF_PI - (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]);
+				return HALF_PI - (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((x * LENGTH) / y, LENGTH)]);
 			}
 		} else {
 			x = -x;
 			if (x < y) {
-				return (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]) + HALF_PI;
+				return (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((x * LENGTH) / y, LENGTH)]) + HALF_PI;
 			} else {
-				return PI - (x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))]);
+				return PI - (x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((y * LENGTH) / x, LENGTH)]);
 			}
 		}
 	}
@@ -80,15 +92,15 @@ struct TAtanTable {
 		if (x < 0.0f) {
 			x = -x;
 			if (x >= y) {
-				return (x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))]) + -TAngleConstant_<T>::RADIAN_DEG180();
+				return (x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((y * LENGTH) / x, LENGTH)]) + -TAngleConstant_<T>::RADIAN_DEG180();
 			} else {
-				return -TAngleConstant_<T>::RADIAN_DEG090() - (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]);
+				return -TAngleConstant_<T>::RADIAN_DEG090() - (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((x * LENGTH) / y, LENGTH)]);
 			}
 		} else {
 			if (x < y) {
-				return (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((x * LENGTH) / y))]) + -TAngleConstant_<T>::RADIAN_DEG090();
+				return (y == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((x * LENGTH) / y, LENGTH)]) + -TAngleConstant_<T>::RADIAN_DEG090();
 			} else {
-				return -(x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX(round_nearest((y * LENGTH) / x))]);
+				return -(x == 0.0f ? 0.0f : mTable[JMATH_GC_INDEX((y * LENGTH) / x, LENGTH)]);
 			}
 		}
 	}
@@ -113,17 +125,17 @@ T TAtanTable<LENGTH, T>::atan_(T v) const
 	if (v >= 0.0f) {
 		T pi_2 = TAngleConstant_<T>::RADIAN_DEG090();
 		if (v > 1.0f) {
-			return pi_2 - mTable[JMATH_GC_INDEX(round_nearest(1024 / v))];
+			return pi_2 - mTable[JMATH_GC_INDEX(1024 / v, LENGTH)];
 		} else {
-			return mTable[JMATH_GC_INDEX(round_nearest(v * 1024))];
+			return mTable[JMATH_GC_INDEX(v * 1024, LENGTH)];
 		}
 	} else {
 		v      = -v;
 		T pi_2 = -TAngleConstant_<T>::RADIAN_DEG090();
 		if (v > 1.0f) {
-			return pi_2 + mTable[JMATH_GC_INDEX(round_nearest(1024 / v))];
+			return pi_2 + mTable[JMATH_GC_INDEX(1024 / v, LENGTH)];
 		} else {
-			return -mTable[JMATH_GC_INDEX(round_nearest(v * 1024))];
+			return -mTable[JMATH_GC_INDEX(v * 1024, LENGTH)];
 		}
 	}
 }

@@ -331,9 +331,9 @@ void timerMain()
 			lk.unlock();
 			SDL_DelayNS(static_cast<Uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(wake - beforeWait).count()));
 			lk.lock();
-		} else {
+		} else if (wake > beforeWait) { // an interrupt is pending: the wait wakes early for it
 			g_timerCv.wait_until(lk, wake);
-		}
+		} // else the deadline has passed: deliver at once
 		{
 			static auto s_last = clock::now();
 			if (g_schedDebug.load(std::memory_order_relaxed) && clock::now() - s_last > std::chrono::seconds(2)) {
