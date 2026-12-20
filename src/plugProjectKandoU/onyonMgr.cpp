@@ -25,6 +25,9 @@
 #include "Dolphin/rand.h"
 #include "PikiAI.h"
 #include "JSystem/J3D/J3DModelLoader.h"
+#if TARGET_PC
+#include "p2_rando.h"
+#endif
 
 Game::ItemOnyon::Mgr* Game::ItemOnyon::mgr;
 static bool sVolveFlag;
@@ -1979,6 +1982,8 @@ void ItemOnyon::Mgr::generatorRead(Stream& ram, Game::GenItemParm* parm, u32 fla
 	if (flag >= '0001') {
 		onyonparm->mIsAfterBoot = !(1 - ram.readByte());
 	}
+	// PC: the randomizer's experimental Onion swap moves the wild yellow and blue Onions.
+	PC_ONLY(onyonparm->mOnyonIndex = p2_rando_onyon_index(onyonparm->mOnyonIndex, onyonparm->mIsAfterBoot ? 1 : 0);)
 }
 
 /**

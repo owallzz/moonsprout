@@ -52,6 +52,9 @@ the console's audio effects (reverb, filters) aren't recreated yet. See
   menu.
 - **Mods.** Data mods replace or add files on the virtual disc without touching your image. See
   [docs/mods/README.md](docs/mods/README.md).
+- **Randomizer (opt-in).** A seeded randomizer moves cave treasures between caves and swaps cave
+  floor layouts, keeping the game completable. It comes with shareable permalinks and a spoiler log.
+  See [docs/RANDOMIZER.md](docs/RANDOMIZER.md).
 - **Online play (experimental).** 2-Player Battle over the internet, with lockstep netcode, join
   codes and a small lobby and relay server you can host yourself ([server/](server/README.md)).
 - **Update check.** Moonsprout can tell you when a new release is out. It never downloads anything

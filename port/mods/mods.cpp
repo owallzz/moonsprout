@@ -72,6 +72,33 @@ std::mutex sContentMutex;
 bool sContentDone = false;
 Hash sContent{};
 
+// The loose files last registered with Aurora (the mods' winners), so other host code can add its
+// own files later without dropping them (register_extra_files): aurora_dvd_overlay_files replaces
+// the whole set on every call.
+struct Registered {
+	std::string name;
+	void* blob = nullptr;
+	size_t size = 0;
+};
+std::vector<Registered> sRegistered;
+std::mutex sExtraMutex;
+std::string sExtraTag; // extra content of this run (the randomizer's permalink), "" for none
+
+// Folds the extra content into a hash: SHA-256("mppm-extra-v1" || hash || tag). Unchanged without it.
+Hash fold_extra(const Hash& h)
+{
+	std::string tag;
+	{
+		std::lock_guard<std::mutex> lock(sExtraMutex);
+		tag = sExtraTag;
+	}
+	if (tag.empty()) return h;
+	std::string bytes = "mppm-extra-v1";
+	bytes.append(reinterpret_cast<const char*>(h.data()), h.size());
+	bytes += tag;
+	return pure::Sha256::of(bytes.data(), bytes.size());
+}
+
 bool env_on(const char* name)
 {
 	const char* v = std::getenv(name);
@@ -297,6 +324,10 @@ extern "C" int p2_mods_mount(void)
 			aurora_dvd_overlay_files(files.empty() ? nullptr : files.data(), files.size(),
 			                         files.empty() ? nullptr : entryNums.data());
 			registered = true;
+			sRegistered.clear();
+			for (size_t k = 0; k < files.size(); k++) {
+				if (entryNums[k] >= 0) sRegistered.push_back({names[k], files[k].userData, files[k].size});
+			}
 			for (size_t k = 0; k < loose.size(); k++) {
 				if (entryNums[k] >= 0) continue;
 				ModInfo& m = scan.mods[loose[k].mod];
@@ -339,6 +370,7 @@ extern "C" int p2_mods_mount(void)
 			if (m.enabled && m.present && m.valid) fail_mod(m, "", "The mod set did not settle while the game was starting.");
 		}
 		if (registered) aurora_dvd_overlay_files(nullptr, 0, nullptr);
+		sRegistered.clear();
 		loose.clear();
 		inner.clear();
 	}
@@ -396,7 +428,7 @@ extern "C" void p2_mods_content_hash(uint8_t out[32])
 	std::lock_guard<std::mutex> lock(sContentMutex);
 	if (!sContentDone) {
 		const std::vector<uint8_t> none;
-		const Hash h = pure::content_hash_of(p2_net_build_id(), sCount > 0 ? sMounted.scan.setBytes : none);
+		const Hash h = fold_extra(pure::content_hash_of(p2_net_build_id(), sCount > 0 ? sMounted.scan.setBytes : none));
 		if (!sMountRan) {
 			std::memcpy(out, h.data(), 32); // before the mount: stock, not cached
 			return;
@@ -488,7 +520,79 @@ bool write_load_order(const std::vector<OrderEntry>& order, std::string* error)
 
 Hash content_hash(const Scan& scan)
 {
-	return pure::content_hash_of(p2_net_build_id(), scan.enabledValid > 0 ? scan.setBytes : std::vector<uint8_t>{});
+	return fold_extra(
+	    pure::content_hash_of(p2_net_build_id(), scan.enabledValid > 0 ? scan.setBytes : std::vector<uint8_t>{}));
+}
+
+bool register_extra_files(const std::vector<ExtraFile>& extra, std::vector<std::string>* failed)
+{
+	if (!sMountRan) return false; // the mods' own set first (p2_mods_mount)
+	std::set<std::string> taken;
+	for (const ExtraFile& e : extra) taken.insert(pure::ascii_lower(e.path));
+	std::vector<std::string> names; // owns the strings while Aurora copies them
+	std::vector<AuroraOverlayFile> files;
+	names.reserve(sRegistered.size() + extra.size());
+	for (const Registered& r : sRegistered) {
+		if (taken.count(pure::ascii_lower(r.name))) continue; // the extra file was made from this one
+		names.push_back(r.name);
+	}
+	for (const ExtraFile& e : extra) {
+		// The disc's own spelling, as for mods (JKRFileCache::findFile compares case-sensitively).
+		std::string name = e.path;
+		const s32 entry  = DVDConvertPathToEntrynum(e.path.c_str());
+		char discPath[512];
+		if (entry >= 0 && DVDConvertEntrynumToPath(entry, discPath, sizeof(discPath)) &&
+		    pure::ascii_lower(discPath) == pure::ascii_lower(e.path)) {
+			name = discPath;
+		}
+		names.push_back(std::move(name));
+	}
+	size_t k = 0;
+	for (const Registered& r : sRegistered) {
+		if (taken.count(pure::ascii_lower(r.name))) continue;
+		files.push_back({names[k++].c_str(), r.blob, r.size});
+	}
+	for (const ExtraFile& e : extra) {
+		files.push_back({names[k++].c_str(), const_cast<overlay::Blob*>(e.blob), static_cast<size_t>(e.blob->size)});
+	}
+	std::vector<s32> entryNums(files.size(), -1);
+	if (!files.empty()) overlay::install_callbacks();
+	aurora_dvd_overlay_files(files.empty() ? nullptr : files.data(), files.size(), files.empty() ? nullptr : entryNums.data());
+	bool ok = true;
+	std::vector<Registered> now;
+	for (size_t i = 0; i < files.size(); i++) {
+		if (entryNums[i] >= 0) {
+			now.push_back({files[i].fileName, files[i].userData, files[i].size});
+		} else if (i + extra.size() >= files.size()) {
+			ok = false;
+			if (failed) failed->push_back(files[i].fileName);
+		}
+	}
+	if (!ok) {
+		// All or nothing: put the mods' own set back.
+		std::vector<AuroraOverlayFile> before;
+		for (const Registered& r : sRegistered) before.push_back({r.name.c_str(), r.blob, r.size});
+		aurora_dvd_overlay_files(before.empty() ? nullptr : before.data(), before.size(), nullptr);
+		return false;
+	}
+	sRegistered = std::move(now);
+	return true;
+}
+
+void set_extra_content(const std::string& tag)
+{
+	{
+		std::lock_guard<std::mutex> lock(sContentMutex);
+		{
+			std::lock_guard<std::mutex> extraLock(sExtraMutex);
+			sExtraTag = tag;
+		}
+		sContentDone = false; // p2_mods_content_hash folds the tag in from now on
+	}
+	std::string list = sList;
+	if (!tag.empty()) list += (list.empty() ? "" : ",") + tag;
+	const Hash folded = fold_extra(sModsHash);
+	p2_net_set_content(folded.data(), list.c_str());
 }
 
 std::string hex(const Hash& hash, size_t digits) { return pure::hex_of(hash, digits); }

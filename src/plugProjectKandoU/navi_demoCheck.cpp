@@ -18,6 +18,9 @@
 #include "Game/Entities/ItemHoney.h"
 #include "Radar.h"
 #include "nans.h"
+#if TARGET_PC
+#include "p2_rando.h"
+#endif
 
 static const int padding[]    = { 0, 0, 0 };
 static const char className[] = "naviDemoCheck";
@@ -177,10 +180,21 @@ bool Navi::demoCheck()
 						JUT_ASSERT(targetPiki, "No yellow pikmin found for yellow onion cutscene\n");
 #endif
 
+#if TARGET_PC
+						// The randomizer's Onion swap can leave no yellow Pikmin here: look at the Onion.
+						if (targetPiki == nullptr) {
+							arg.mOrigin                = onionPosition;
+							arg.mAngle                 = yellowOnion->getFaceDir();
+							moviePlayer->mTargetObject = yellowOnion;
+							moviePlayer->play(arg);
+						} else
+#endif
+						{
 						arg.mOrigin                = targetPiki->getPosition();
 						arg.mAngle                 = targetPiki->getFaceDir();
 						moviePlayer->mTargetObject = targetPiki;
 						moviePlayer->play(arg);
+						}
 					}
 				}
 			}
@@ -225,12 +239,23 @@ bool Navi::demoCheck()
 						JUT_ASSERT(targetPiki, "No blue pikmin found for blue onion cutscene\n");
 #endif
 
+#if TARGET_PC
+						// The randomizer's Onion swap can leave no blue Pikmin here: look at the Onion.
+						if (targetPiki == nullptr) {
+							arg.mOrigin                = onionPosition;
+							arg.mAngle                 = blueOnion->getFaceDir();
+							moviePlayer->mTargetObject = blueOnion;
+							moviePlayer->play(arg);
+						} else
+#endif
+						{
 						arg.mOrigin        = targetPiki->getPosition();
 						arg.mAngle         = targetPiki->getFaceDir();
 						arg.mSoundPosition = targetPiki->getSound_PosPtr();
 
 						moviePlayer->mTargetObject = targetPiki;
 						moviePlayer->play(arg);
+						}
 					}
 				}
 			}

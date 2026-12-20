@@ -22,6 +22,7 @@
 #include "net/session/session.hpp"
 #include "p2_host.h"
 #include "p2_mods.h"
+#include "p2_rando.h"
 #include "p2_wide.h"
 
 #include <algorithm>
@@ -1144,6 +1145,7 @@ int main(int argc, char** argv)
 	p2_host_timer_init();
 	p2_net_init(argc, argv); // online harness flags and environment (M5.1a); no-op without them
 	p2_mods_init(argc, argv); // data-mod flags and environment (M5.2); no file access
+	p2_rando_init(argc, argv); // seeded randomizer flag and environment (docs/RANDOMIZER.md); no file access
 	mppm::probe::init(late_sample_margin_us());
 
 	// The launcher fills the rest of the config from the settings (window, backend, MSAA, vsync,
@@ -1197,6 +1199,9 @@ int main(int argc, char** argv)
 	if (haveLauncher && mode == mppm::launcher::BootMode::LiveMenu) {
 		mppm::launcher::show_prelaunch();
 	}
+	// Seeded randomizer (docs/RANDOMIZER.md): after the mods (it reads their files) and the start
+	// menu's settings, before the game reads any cave. Nothing happens with it off.
+	p2_rando_apply();
 
 	// PADInit is idempotent; calling it first lets port 1 have a keyboard before the game's first
 	// pad read (the game's own PADInit call then does nothing).

@@ -4,6 +4,9 @@
 #include "Game/PikiMgr.h"
 #include "Dolphin/rand.h"
 #include "nans.h"
+#if TARGET_PC
+#include "p2_rando.h"
+#endif
 
 /**
  * @note Address: 0x801AC3C0
@@ -87,6 +90,8 @@ Creature* GenObjectPiki::birth(GenArg* arg)
 {
 	if (mIsWildPikminParm() == 1) {
 		int color = mColourParm();
+		// PC: with the randomizer's Onion swap, wild Pikmin take the colour of the Onion beside them.
+		PC_ONLY(color = p2_rando_wild_piki_color(color);)
 
 		if (playData->hasBootContainer(color)) {
 			return nullptr;

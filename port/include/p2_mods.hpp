@@ -118,6 +118,27 @@ bool ensure_dir(std::string* error);
 // worker thread. Thread-safe.
 Hash content_hash(const Scan& scan);
 
+// ---- Other host code's files (the seeded randomizer, port/rando/) ----
+//
+// A whole file the game reads from the disc, made at startup by other host code. `path` is the disc
+// path ("/user/Mukki/mapunits/caveinfo/forest_1.txt"); the blob (port/mods/overlay.hpp) lives for
+// the process.
+namespace overlay { struct Blob; }
+struct ExtraFile {
+    std::string path;
+    const overlay::Blob* blob = nullptr;
+};
+
+// After p2_mods_mount: registers `extra` with Aurora's overlay together with the mods' loose files
+// (an extra file replaces a mod's file of the same path: make it from the modded one, read through
+// DVDOpen). Returns false, with the paths in `failed`, when Aurora refused some extra file.
+bool register_extra_files(const std::vector<ExtraFile>& extra, std::vector<std::string>* failed);
+
+// Extra content of this run, e.g. "rando@MSR1-...": folded into p2_mods_content_hash and
+// content_hash (so online peers and replays with other content do not match) and appended to the
+// list reported with p2_net_set_content. "" for none.
+void set_extra_content(const std::string& tag);
+
 // Lower-case hex of the first `digits` hex digits (default all 64).
 std::string hex(const Hash& hash, size_t digits = 64);
 
