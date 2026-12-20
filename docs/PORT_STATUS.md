@@ -14,7 +14,7 @@ ninja -C build-pc mppm
 After changing `configure.py`'s object lists, regenerate the source list with `python3 tools/pc/gen_sources.py`.
 On Linux arm64, add `-DAURORA_NOD_PROVIDER=package` (Aurora only auto-selects the prebuilt disc library on x86_64).
 Run `python3 tools/pc/check_include_case.py` after upstream merges: include paths must match on-disk case for Linux.
-On an immutable Linux host without dev headers (Fedora Silverblue and similar), build inside a Fedora distrobox that has `clang lld cmake ninja-build` plus the SDL3 X11/Wayland/audio `-devel` packages that `pc-build.yml` installs.
+On an immutable Linux host without dev headers (Fedora Silverblue and similar), build inside a Fedora distrobox that has `clang lld cmake ninja-build` plus the SDL3 X11/Wayland/audio `-devel` packages matching the ones `.github/workflows/ci.yml` installs.
 GCC 16's libstdc++ evaluates `RAND_MAX` in `#if`; `include/Dolphin/rand.h` includes `<algorithm>`/`<cstdlib>` before redefining it as a float on PC.
 Host-only edits must keep the matching build byte-identical. Check with `python3 configure.py && ninja` (the `CHECK` step compares against `config/GPVE01/build.sha1`). Edits that look neutral can still change MWCC output: an added line shifts `__LINE__` in asserts, `template <>` reorders functions (use `PC_TEMPLATE_SPEC`), and a redundant `(u8*)` cast changes register allocation (use `GD_CURR_U8PTR()`).
 The original matching build (`configure.py` + ninja + MWCC) is unaffected by any of this.

@@ -48,3 +48,4 @@ for f in files:
     if fix and new != text:
         f.write_text(new)
 print(f"{bad} mismatched include(s)" + (" fixed" if fix else ""))
+sys.exit(1 if bad and not fix else 0)
