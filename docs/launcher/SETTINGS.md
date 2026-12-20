@@ -535,10 +535,27 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | Controllers | Player Colour Light | `input.playerLed` | bool | `true` | RT | L | v1 |
 | General | Input While in Background | `input.backgroundInput` | bool | `true` | RT | L (X off while a menu is typing) | v1 |
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
+| (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
 
 **Configure Controllers**
-- Help: "Choose which controller or keyboard each player uses, and change every button."
+- Help: "Choose which controller or keyboard each player uses, pick a button layout, and change
+  every button."
+- Value: a live summary of Player 1, e.g. "Switch Pro · Nintendo", "Xbox One · Xbox / PlayStation
+  + Keyboard" or "Keyboard" (`controls::summary`).
 - Stored by Aurora, not in `config.json` (section 8).
+
+**Menu Buttons** (per player, on the controller window's Setup page)
+- Which face buttons select and back out in menus: the launcher's and the game's own (title, pause,
+  results, ship and onion menus, map windows, the piklopedia, the challenge and VS menus, and while
+  a cutscene plays). Play is never changed.
+- `match`: menus use the buttons that are A and B in play. `bottom-confirm`: the bottom face button
+  confirms and the right one backs out. `right-confirm`: the reverse.
+- Hook: the launcher remaps in `ui/input.cpp`; the game in `M:port/game/pad_menu_layout.cpp`,
+  called from `JUTGamePad::read` before netplay exchange and story input, through
+  `p2_host_menu_pad` (`port/include/p2_host.h`). A button held across a switch between play and a
+  menu is held back until released, so a whistle doesn't confirm. No-op on keyboard-only ports and
+  on GameCube controllers left at `match`.
+- Reset by Reset All Controls and by the controller window's Restore Defaults.
 
 **Rumble**
 - Help: "Controller vibration when a captain takes damage and during big moments. This is the same
@@ -562,9 +579,10 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   `aurora_set_background_input` (`aurora.h:137`).
 
 **Menu Button** (read-only in v1)
-- Text: "Open the mppm menu with F1 on a keyboard, or Back (or R + Start) on a controller."
-- Source: `M:port/launcher/ui/input.cpp:16` (not configurable yet). Reserved keys for later:
-  `input.menuKey` (scancode name), `input.menuButton` (per port, in the controller window).
+- Value: "F1 / <the controller's own name for it>", e.g. "F1 / View" or "F1 / R + Start" on a
+  GameCube controller (`controls::prompt_label(PromptAction::Menu)`).
+- Source: `M:port/launcher/ui/input.cpp` (not configurable yet). Reserved key for later:
+  `input.menuKey` (scancode name).
 
 Not offered: camera invert or sensitivity. Pikmin 2's camera is driven by buttons (L, R, Z), and the
 C-stick steers the Pikmin group, so there is nothing to invert. Gyro, mouse aim and touch controls
@@ -764,84 +782,100 @@ flags), debug shortcuts in `gGameConfig` (`M:include/Game/GameConfig.h:66-70`).
 
 ## 8. Controller and keyboard configuration window
 
-A separate window (`ControllerConfigWindow`), opened from INPUT and from the in-game menu. Port of
-`D:src/dusk/ui/controller_config.cpp` without the Twilight Princess action list
-(`D:src/dusk/settings.h:353-360`).
+A separate window (`ControllerConfigWindow`, `M:port/launcher/controller_config.cpp`), opened from
+INPUT > Configure Controllers and from the in-game menu. Based on `D:src/dusk/ui/controller_config.cpp`
+without the Twilight Princess action list.
 
-**Layout:** one tab per port, "Player 1" to "Player 4". Tabs for ports 3 and 4 are shown but carry
-the note "Pikmin 2 uses two controllers."
+**Defaults and presets** live in one place, `M:port/launcher/include/mppm/controller_layout.hpp`
+(pure tables in `controller_layout.cpp`, the device side in `controller_layout_host.cpp`).
+`controls::register_defaults()` runs at the start of `launcher::preinit()`, before the first
+`PADInit()` on every boot path (launcher, direct and headless), and calls `PADSetDefaultMapping`
+for the standard types: STANDARD, XBOX360, XBOXONE, PS3, PS4, PS5, SWITCH_PROCON, JOYCON_LEFT,
+JOYCON_RIGHT, JOYCON_PAIR. GAMECUBE and NSO_GAMECUBE keep Aurora's native 1:1 tables (trigger
+clicks, no emulation). Existing `.controller` files are never rewritten.
 
-**Device row** (dropdown): "None", "Keyboard", then each connected controller by name.
-- List: `PADCount()`, `PADGetNameForControllerIndex(i)` (`pad.h:180-182`).
-- Assign: `PADSetPortForIndex(i, port)` (`pad.h:183`), `PADClearPort(port)` (`pad.h:186`),
-  `PADSetKeyboardActive(port, TRUE/FALSE)` (`pad.h:203`).
-- Current: `PADGetIndexForPort(port)` (`pad.h:184`), `PADGetName(port)` (`pad.h:187`).
-- Hot-plug: rebuild on `AURORA_CONTROLLER_ADDED / _REMOVED` (`event.h:23-24`).
-- Extras shown when available: battery (`PADGetBatteryState`, `pad.h:290`), "GameCube adapter"
-  tag (`PADIsGCAdapter`, `pad.h:212`).
-
-**Pages** (left list; right pane shows a controller diagram and the game action):
-
-| Page | Rows | API |
+| Preset | Face buttons (GameCube A / B / X / Y) | Shoulders |
 |---|---|---|
-| Buttons | A, B, X, Y, Start, Z, L, R, D-pad Up/Down/Left/Right (`PAD_BUTTON_COUNT` = 12, `pad.h:62`) | `PADGetButtonMappings` / `PADSetButtonMapping` (`pad.h:188-190`) |
-| Sticks | Control Stick and C-Stick: Up, Down, Left, Right (axes 0-7, `pad.h:65-72`) | `PADGetAxisMappings` / `PADSetAxisMapping` (`pad.h:191-193`) |
-| Triggers | L and R analog (axes 8-9, `pad.h:73-74`), press thresholds | same, plus `PADGetDeadZones` (`pad.h:205`) |
-| Dead Zones | Control Stick, C-Stick: 0-100%; "Use dead zones" toggle | `PADGetDeadZones(port)` returns a mutable struct (`pad.h:154-161,205`) |
-| Rumble | Strength low/high 0-100%, "Test", "Use controller's own rumble" | `PADSetRumbleIntensity`, `PADSupportsRumbleIntensity`, `PADSetForceDeviceRumble` (`pad.h:274-279`) |
+| Nintendo (default) | East / South / North / West | |
+| Xbox / PlayStation | South / East / West / North | |
+| GameCube | South / West / East / North (native on GameCube controllers) | |
+| Triggers for L/R (default) | | LT / RT analog L / R, clicking past the press point; RB is Z |
+| Bumpers for L/R | | LB / RB are L / R; RT (read as a button) is Z; analog triggers unbound |
 
-Each button row shows the GameCube button, the bound physical input (`PADGetNativeButtonName`,
-`PADGetNativeAxisName`, `pad.h:207,210`) and what it does in Pikmin 2:
+Presets are not stored: the Setup page detects them from the current bindings and shows "Custom"
+when nothing matches. Sticks and the analog triggers use the standard axes (SDL Y inverted,
+triggers positive). Aurora patch `port/patches/aurora/0011-pad-defaults-and-safety.patch` sets the
+trigger press points (L 75%, R 50%), adds the JOYCON_PAIR default table, lets a button mapping read
+an analog trigger past its press point (`PAD_NATIVE_BUTTON_LEFT/RIGHT_TRIGGER`), and makes an
+unbound axis read 0 instead of asserting.
 
-| GameCube input | In-game action (shown as a hint) |
+**Tabs:** Player 1 and Player 2 always; Player 3 and 4 once a third or fourth controller is
+connected or the port already has a controller or keys. Ports 3 and 4 carry the note "Pikmin 2 is
+for one or two players."
+
+**Pages** (left list), with a live preview column on wide windows:
+
+| Page | Contents |
 |---|---|
-| Control Stick | Move |
-| C-Stick | Direct your Pikmin group |
-| A | Throw / pluck / punch |
+| Setup | Controller list ("None", each controller with battery, "GameCube adapter" / "GameCube controller" and owner tags) and the Keyboard toggle. With a controller: Layout Preset, Shoulders & Triggers (hidden on GameCube controllers), Menu Buttons (named with the controller's own buttons, e.g. "Bottom Confirms (Cross)"), Quick Guided Setup. |
+| Customize Bindings | Controller rows by action, with the GameCube input as a badge: Core Actions (A, B, X, Y, Start), Camera (L, R, Z), Pikmin & Sprays (D-pad), Sticks ("Swap Left & Right Sticks", then each direction). Shown with a controller. |
+| Keyboard Keys | The same rows for the keyboard, plus the light presses of L and R. Shown when the keyboard plays. |
+| Tuning | Dead zones with a live stick indicator; "Press L and R from the Triggers" with L / R press points and live fill meters (a note instead on GameCube controllers); Rumble (the same `input.rumble`), low / high strength, device rumble, Test Rumble. |
+| Restore Defaults | Asks first; resets the controller to its type's default layout (`controls::restore_default_layout`), Menu Buttons to Match, and the keyboard. Dead zones and rumble strength stay. |
+
+The info column shows the controller diagram, the GameCube input under the cursor with its action
+and default ("Default: South"), what the player is pressing right now ("A · Throw / Pluck"), and the
+four face buttons by their printed names (Nintendo X/Y/A/B, Xbox Y/X/B/A, PlayStation
+triangle/square/circle/cross) with their action in play and, for the two menu buttons, "Menu:
+Confirm" / "Menu: Back".
+
+| GameCube input | Action (row label) |
+|---|---|
+| A | Throw / Pluck |
 | B | Whistle |
 | X | Dismiss |
-| Y | Switch captain |
-| Start | Pause menu |
-| Z | Camera angle |
-| L | Camera behind captain |
+| Y | Switch Captain |
+| Start | Pause |
+| L | Center Camera (a light press makes the camera follow) |
 | R | Zoom |
-| D-pad Up / Down | Ultra-spicy / ultra-bitter spray |
-| D-pad Left / Right | Choose which Pikmin to throw |
+| Z | Camera Angle |
+| D-pad Up / Down | Bitter Spray / Spicy Spray |
+| D-pad Left / Right | Switch Pikmin |
+| Control Stick | Move |
+| C-Stick | Steer your Pikmin group |
 
-(Check the hint column against the game manual before shipping.)
+**Press-to-bind**
+1. Confirm a row: it reads "Press or pull..." and a 5-second ring counts down. Navigation is
+   suspended until the input that finished the capture is released.
+2. Controller rows take a button or a trigger pull (a trigger on a button row is read as a button
+   past its press point). Stick rows take a stick direction or a button. **L and R** take either: a
+   button binds the digital L/R; a trigger pull binds the analog L/R to that trigger, turns on
+   "Press L and R from the Triggers" and clears the digital slot (`controls::bind_shoulder`). The
+   raw L / R pressure rows are not on the controller page.
+3. Cancel: Back / Select on that controller, Escape, a click, or the timeout. Delete / Backspace
+   clears the binding; on a focused row, the reset button (GameCube Y, Q on the keyboard) clears it
+   too, so a controller alone can unbind.
+4. An input already used by another row of the same player and device swaps with it; the other row
+   is unbound when it can't hold the old input. The info column says so: "Swapped with Whistle (B)."
+5. Each row shows a modified dot when it differs from the default for that controller type.
 
-**Press-to-bind flow**
-1. Confirm on a row: the row reads "Press a button..." and a 5-second ring counts down.
-2. While capturing, UI navigation is suspended. Each `ui::update`:
-   - Controller: poll `PADGetNativeButtonPressed(port)` (`pad.h:219`; confirm its "nothing pressed" value in `A:lib/dolphin/pad/pad.cpp`) or
-     `PADGetNativeAxisPulled(port)` (`pad.h:221`) depending on the row type.
-   - Keyboard device: take the next `SDL_EVENT_KEY_DOWN` scancode in `launcher::handle_event`
-     before RmlUi sees it.
-3. Escape (keyboard) or the 5-second timeout cancels. Delete / Backspace clears the binding.
-4. Write: `PADSetButtonMapping`, `PADSetAxisMapping`, `PADSetKeyButtonBinding` (`pad.h:196`) or
-   `PADSetKeyAxisBinding` (`pad.h:199`). Then `PADSerializeMappings()` (`pad.h:194`) and
-   `kSoundBindingChanged` (`sound.hpp:12`).
-5. If the input was already bound on the same port, swap the two bindings and say so in a toast:
-   "Swapped with <other action>."
+**Quick Guided Setup:** Throw (A), Whistle (B), Dismiss (X), Switch Captain (Y), Center Camera (L),
+Zoom (R), Camera Angle (Z), Pause (Start), one capture each with a 10-second ring. Back skips a step;
+Escape or a click stops the guide and keeps what was set.
 
 **Keyboard**
-- Bindings per port: `PADGetKeyButtonBindings` / `PADGetKeyAxisBindings` (`pad.h:198,201`).
-- The default layout moves out of `main.cpp:60-87` into `M:port/launcher/input_defaults.cpp` as
-  `launcher::apply_default_keyboard(port, force)`. `main.cpp:185` calls it with `force = false`
-  (keep saved bindings); "Restore Defaults" calls it with `force = true` after
-  `PADClearKeyBindings(port)` (`pad.h:202`).
-- Defaults (unchanged): WASD stick, IJKL C-stick, Space A, Left Shift B, E X, Q Y, Enter Start,
-  Tab Z, F L, R R, arrows D-pad, 1/2 analog L/R.
-- Reserved keys that can never be bound: F1 (menu), F11 (fullscreen), Escape (cancel).
-
-**Footer buttons:** "Restore Defaults" (`PADRestoreDefaultMapping(port)`, `pad.h:222`, or the
-keyboard path above; asks for confirmation), "Done".
+- Bindings per port: `PADGetKeyButtonBindings` / `PADGetKeyAxisBindings`; defaults from
+  `launcher::apply_default_keyboard(port, force)` (`M:port/launcher/input_defaults.cpp`).
+- Defaults: WASD stick, IJKL C-stick, Space A, Left Shift B, E X, Q Y, Enter Start, Tab Z, F L,
+  R R, arrows D-pad, 1/2 analog L/R.
+- Reserved keys that can never be bound: F1, F11, Escape, Delete, Backspace.
 
 **Storage:** Aurora's own files in the data folder (`*.controller`, `keyboard_bindings.dat`,
-`controller_ports.dat`), written by `PADSerializeMappings`. Nothing goes in `config.json`.
+`controller_ports.dat`), written by `PADSerializeMappings`. Only Menu Buttons and Rumble are in
+`config.json`.
 
-**Netplay:** all **L**. Bindings map physical inputs to GameCube inputs; only the resulting
-`PADStatus` enters the simulation.
+**Netplay:** all **L**. Bindings and Menu Buttons map physical inputs to GameCube inputs; only the
+resulting `PADStatus` enters the simulation.
 
 ---
 

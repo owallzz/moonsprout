@@ -472,6 +472,14 @@ add_executable(audio_dsp_test EXCLUDE_FROM_ALL tests/audio_dsp_test.cpp)
 target_compile_features(audio_dsp_test PRIVATE cxx_std_20)
 target_include_directories(audio_dsp_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 
+# Controller layout self-test (defaults, presets, Menu Buttons remap; docs/launcher/SETTINGS.md 8):
+# `ninja -C build-pc controller_layout_test`, then run it. Only the pure half of controller_layout.
+add_executable(controller_layout_test EXCLUDE_FROM_ALL tests/controller_layout_test.cpp port/launcher/controller_layout.cpp)
+target_compile_features(controller_layout_test PRIVATE cxx_std_20)
+target_include_directories(controller_layout_test PRIVATE ${CMAKE_SOURCE_DIR}/port/launcher/include ${CMAKE_SOURCE_DIR}/extern/aurora/include)
+target_compile_definitions(controller_layout_test PRIVATE TARGET_PC=1) # dolphin/types.h: BOOL and friends
+target_link_libraries(controller_layout_test PRIVATE ${AURORA_SDL3_TARGET})
+
 # Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
 # cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.
 set(MPPM_DEFAULT_SERVER_URL "https://moonsprout-lobby.fly.dev" CACHE STRING "Default lobby server URL for online play (empty = none)")
@@ -482,7 +490,7 @@ include(cmake/mppm_net_session.cmake OPTIONAL)   # lockstep package: session sel
 target_compile_definitions(mppm_launcher PRIVATE "MPPM_DEFAULT_SERVER_URL=\"${MPPM_DEFAULT_SERVER_URL}\"")
 
 # ---- CTest: the disc-free self-tests. None of them is in the default build: build the ones you
-# run first, e.g. `cmake --build build-pc --target p2libm_selftest p2mods_selftest p2net_selftest`,
+# run first, e.g. `cmake --build build-pc --target p2libm_selftest p2mods_selftest p2net_selftest controller_layout_test`,
 # then `ctest --test-dir build-pc -L unit`. Labels: unit (fast, no network, run in CI), timing
 # (wall-clock sensitive), net (local sockets and helper processes, Linux/macOS shell scripts), server
 # (needs a running mppm-server: -DMPPM_TEST_SERVER_URL=http://127.0.0.1:PORT).
@@ -493,7 +501,7 @@ if (NOT WIN32) # tests/mods uses POSIX headers
     add_test(NAME p2mods_selftest COMMAND p2mods_selftest)
     set_tests_properties(p2mods_selftest PROPERTIES LABELS unit)
 endif ()
-foreach (_t p2net_selftest p2bitflag_test)
+foreach (_t p2net_selftest p2bitflag_test controller_layout_test)
     if (TARGET ${_t})
         add_test(NAME ${_t} COMMAND ${_t})
         set_tests_properties(${_t} PROPERTIES LABELS unit)
