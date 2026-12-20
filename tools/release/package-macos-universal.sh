@@ -18,15 +18,33 @@ done
 arm="$work/arm64/Moonsprout.app" intel="$work/x86_64/Moonsprout.app"
 bin=Contents/MacOS/Moonsprout
 
-# Only the binary may differ between the two apps; a difference anywhere else would be lost.
-if ! diff -r -q -x Moonsprout -x _CodeSignature "$arm" "$intel"; then
-    echo "error: the arm64 and x86_64 apps differ in more than the binary (above)" >&2
+lic=Contents/Resources/licenses
+# Only the binary and the license notices may differ between the two apps; a difference anywhere
+# else would be lost. The notices can differ because Aurora takes some dependencies prebuilt for one
+# arch and builds them from source for the other (nod: prebuilt for arm64, built with Corrosion for
+# x86_64), so the universal app gets the notices of both.
+if ! diff -r -q -x Moonsprout -x _CodeSignature -x licenses "$arm" "$intel"; then
+    echo "error: the arm64 and x86_64 apps differ in more than the binary and licenses (above)" >&2
     exit 1
 fi
 
 mkdir -p "$work/dmg"
 app="$work/dmg/Moonsprout.app"
 ditto "$arm" "$app"
+
+index=THIRD-PARTY-NOTICES.txt
+for f in "$intel/$lic"/*; do
+    n=$(basename "$f")
+    [ "$n" = "$index" ] && continue
+    if [ ! -e "$app/$lic/$n" ]; then
+        cp "$f" "$app/$lic/$n"
+    elif ! cmp -s "$f" "$app/$lic/$n"; then
+        echo "error: $lic/$n differs between the arm64 and x86_64 apps" >&2
+        exit 1
+    fi
+done
+# The index: arm64's, then the x86_64 lines it lacks.
+grep -v -x -F -f "$arm/$lic/$index" "$intel/$lic/$index" >> "$app/$lic/$index" || true
 lipo -create "$arm/$bin" "$intel/$bin" -output "$app/$bin"
 lipo "$app/$bin" -verify_arch arm64 x86_64
 lipo -info "$app/$bin"
