@@ -1076,6 +1076,32 @@ static bool launcherFrame()
 }
 
 
+// Shader warm-up: Aurora builds every pipeline its cache knows (the player's own cache plus the
+// shipped initial_pipeline_cache.db it merges in) on a background thread from start-up. A draw
+// whose pipeline is not built yet waits for it (port/launcher/video.cpp), which froze the title and
+// scene changes for up to seconds on a cold cache, and the audio repeated its last buffer meanwhile.
+// So the game does not start until the warm-up is done; the overlay's "Preparing N shaders" pill
+// shows the progress. Only the first run after an install or a driver change takes long: later runs
+// rebuild from the GPU driver's own cache. MPPM_SHADER_WARMUP=0 skips the wait (diagnostics).
+static void wait_for_shader_warmup()
+{
+	const char* env = std::getenv("MPPM_SHADER_WARMUP");
+	if ((env != nullptr && std::strcmp(env, "0") == 0) || p2_net_headless() != 0) {
+		return;
+	}
+	const AuroraStats* stats = aurora_get_stats();
+	if (stats == nullptr || stats->queuedPipelines == 0) {
+		return;
+	}
+	const int64_t start    = now_ns();
+	const uint32_t created = stats->createdPipelines;
+	while (stats->queuedPipelines > 0) {
+		launcherFrame(); // pumps events (closing the window quits) and draws the overlay
+	}
+	std::fprintf(stderr, "mppm: shader warm-up: %u pipelines in %.2f s\n", stats->createdPipelines - created,
+	             (now_ns() - start) / 1e9);
+}
+
 // The GameCube has 24 MiB of MEM1. Host objects are larger (64-bit pointers, bigger SDK structs),
 // so the emulated arena is scaled up; the game sizes its heaps from the arena bounds.
 static constexpr uint32_t kMem1Size = 256 * 1024 * 1024;
@@ -1100,6 +1126,7 @@ int main(int argc, char** argv)
 	s_window                = info.window;
 	s_startVsync            = config.vsync;
 	const bool haveLauncher = mppm::launcher::init(info);
+	wait_for_shader_warmup();
 
 	// Boot flow (docs/launcher/README.md 3): a disc from the command line / MPPM_DISC boots directly
 	// with no menu (headless tests rely on this), as does Skip Start Menu; otherwise the start menu

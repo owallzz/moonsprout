@@ -1,0 +1,39 @@
+# Shipped shader list (`initial_pipeline_cache.db`)
+
+Aurora creates every GPU pipeline the first time a draw needs it. Because draws wait for their
+pipeline (`aurora_set_blocking_pipelines`, `port/launcher/video.cpp`), each new pipeline freezes the
+frame for 30–230 ms (about 85 ms on average on a Windows/D3D12 test PC). The audio repeats its last
+buffer during the freeze. With an empty cache, the title screen froze for 1.7 s and the start of a VS
+match for 2.2 s.
+
+## How it works
+
+- Aurora keeps a per-player pipeline cache (`pipeline_cache.db` in the data folder). Each row is a
+  pipeline *description* (shader type and GX/clear/RmlUI config) and the frame where it was first
+  used. It holds no game data and no compiled code, so it is the same on every PC.
+- At start-up Aurora merges `initial_pipeline_cache.db` into that cache if the file is next to the
+  program (`SDL_GetBasePath()`; `Contents/Resources` in the macOS bundle). It then builds every known
+  pipeline on its background thread, in first-use order.
+- `wait_for_shader_warmup` (`port/main.cpp`) holds the start of the game, and the start menu, until
+  that build finishes. The overlay's "Preparing N shaders" pill shows the progress. Closing the
+  window quits as usual. `MPPM_SHADER_WARMUP=0` skips the wait, and headless harness runs skip it too.
+- The GPU driver's compiled code (Dawn's `dawn_cache.db`) depends on the graphics card and driver, so
+  it can't be shipped. The first launch after an install or a driver update compiles everything once,
+  behind the progress pill. Later launches rebuild quickly from the driver cache.
+
+## Regenerating the file
+
+The file lives at `packaging/shaders/initial_pipeline_cache.db`. The build copies it next to the
+program, and the release scripts in `tools/release/` package it. Regenerate it after changes that add
+new pipeline configurations (renderer, GX or Aurora updates, new effects):
+
+1. Use a fresh, empty data folder (a portable build with `portable.txt`, or a copy of the program in
+   a new folder), so that no rows come from an older build.
+2. Play as much of the game as you can with that data folder: the title and attract demo, the story
+   matrix (`tools/story/story_matrix.py`, docs/STORY_MATRIX.md), a VS match, Challenge Mode and the
+   menus. Every run that uses the same data folder adds its pipelines.
+3. Quit normally, so the cache writer flushes, and copy `<data>/pipeline_cache.db` to
+   `packaging/shaders/initial_pipeline_cache.db`. Optionally run `sqlite3 <file> VACUUM` first.
+
+An Aurora update that changes the cache schema (`PipelineCacheSchema`) makes Aurora ignore an old file
+("does not use schema version" in the log). Regenerate the file when that happens.
