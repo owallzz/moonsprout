@@ -131,12 +131,14 @@ struct ExtraFile {
 
 // After p2_mods_mount: registers `extra` with Aurora's overlay together with the mods' loose files
 // (an extra file replaces a mod's file of the same path: make it from the modded one, read through
-// DVDOpen). Returns false, with the paths in `failed`, when Aurora refused some extra file.
+// DVDOpen). All or nothing: returns false, with the paths in `failed`, when Aurora refused a
+// file, and the previous set stays.
 bool register_extra_files(const std::vector<ExtraFile>& extra, std::vector<std::string>* failed);
 
 // Extra content of this run, e.g. "rando@MSR1-...": folded into p2_mods_content_hash and
 // content_hash (so online peers and replays with other content do not match) and appended to the
-// list reported with p2_net_set_content. "" for none.
+// list reported with p2_net_set_content (and p2_mods_list). "" for none. Before p2_mods_mount it
+// only sets the tag, which the mount then reports; after it, it reports again.
 void set_extra_content(const std::string& tag);
 
 // Lower-case hex of the first `digits` hex digits (default all 64).

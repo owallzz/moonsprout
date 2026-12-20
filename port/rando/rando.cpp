@@ -44,7 +44,9 @@ struct Flags {
 };
 Flags sFlags;
 
-bool sApplied = false;
+bool sPrepared = false;
+bool sApplied  = false;
+std::optional<mppm::rando::Config> sConfig; // from p2_rando_prepare
 bool sOn      = false;
 bool sOnions  = false;
 std::string sPermalink;
@@ -161,13 +163,32 @@ extern "C" void p2_rando_init(int argc, char** argv)
 	if (const char* env = std::getenv("MPPM_RANDO"); env != nullptr && env[0] != '\0') sFlags = {true, env};
 }
 
+extern "C" void p2_rando_prepare(void)
+{
+	if (sPrepared) return;
+	sPrepared = true;
+	sConfig   = pick_config();
+	// The content tag goes in before the mods' mount reports this run's content, so online peers and
+	// a replay's content check see the randomizer from the first report on.
+	if (sConfig) mppm::mods::set_extra_content("rando@" + rp::encode_permalink(*sConfig));
+}
+
 extern "C" int p2_rando_apply(void)
 {
 	if (sApplied) return sOn ? 1 : 0;
 	sApplied = true;
-	const auto config = pick_config();
-	if (!config) return 0;
+	p2_rando_prepare();
+	if (!sConfig) return 0;
+	const rp::Config* config    = &*sConfig;
 	const std::string permalink = rp::encode_permalink(*config);
+	// Every way out below leaves the game stock: take the tag back out of the content.
+	struct Untag {
+		bool keep = false;
+		~Untag()
+		{
+			if (!keep) mppm::mods::set_extra_content("");
+		}
+	} untag;
 
 	rp::Input in;
 	std::string why;
@@ -210,11 +231,15 @@ extern "C" int p2_rando_apply(void)
 	}
 
 	std::vector<mppm::mods::ExtraFile> files;
+	const auto free_all = [&files] {
+		for (const mppm::mods::ExtraFile& f : files) mppm::mods::overlay::free_blob(const_cast<mppm::mods::overlay::Blob*>(f.blob));
+	};
 	for (const auto& [name, text] : result->files) {
-		auto* blob = new mppm::mods::overlay::Blob; // lives for the process, like the mods' blobs
+		auto* blob = new mppm::mods::overlay::Blob; // once served, lives for the process, like the mods' blobs
 		uint8_t* p = mppm::mods::overlay::alloc_blob(text.size(), blob);
 		if (p == nullptr) {
 			delete blob;
+			free_all();
 			std::fprintf(stderr, "mppm: rando: off: out of memory\n");
 			return 0;
 		}
@@ -224,15 +249,16 @@ extern "C" int p2_rando_apply(void)
 	std::vector<std::string> failed;
 	if (!files.empty() && !mppm::mods::register_extra_files(files, &failed)) {
 		// register_extra_files put the previous set back: a half-changed game would break the pools.
+		free_all();
 		for (const std::string& f : failed) std::fprintf(stderr, "mppm: rando: the overlay refused %s\n", f.c_str());
 		std::fprintf(stderr, "mppm: rando: off: the changed caves could not be served\n");
 		return 0;
 	}
 
+	untag.keep = true;
 	sOn        = true;
 	sOnions    = result->onionsSwapped;
 	sPermalink = permalink;
-	mppm::mods::set_extra_content("rando@" + permalink);
 	write_spoiler(permalink, result->spoiler);
 	size_t moved = 0;
 	for (const auto& [to, from] : result->layoutFrom) moved += !(to == from);

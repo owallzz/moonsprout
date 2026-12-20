@@ -1192,6 +1192,8 @@ int main(int argc, char** argv)
 		aurora_shutdown();
 		return 1;
 	}
+	// Seeded randomizer settings (docs/RANDOMIZER.md), before the mount reports this run's content.
+	p2_rando_prepare();
 	// Data-mod overlay (M5.2): loose files and archive overrides of the enabled mods, before anything
 	// reads the disc. Nothing happens without an enabled mod.
 	p2_mods_mount();
@@ -1199,8 +1201,8 @@ int main(int argc, char** argv)
 	if (haveLauncher && mode == mppm::launcher::BootMode::LiveMenu) {
 		mppm::launcher::show_prelaunch();
 	}
-	// Seeded randomizer (docs/RANDOMIZER.md): after the mods (it reads their files) and the start
-	// menu's settings, before the game reads any cave. Nothing happens with it off.
+	// Seeded randomizer (docs/RANDOMIZER.md): after the mods (it reads their files), before the game
+	// reads any cave. Nothing happens with it off.
 	p2_rando_apply();
 
 	// PADInit is idempotent; calling it first lets port 1 have a keyboard before the game's first

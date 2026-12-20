@@ -15,10 +15,15 @@ extern "C" {
 /* main(), next to p2_mods_init: reads the flag and the environment. No file access. */
 void p2_rando_init(int argc, char** argv);
 
-/* main(), after p2_mods_mount and the start menu (so its settings count), before OSInit: reads
- * the story caves from the disc (through the mods' overlay), randomizes them, registers the
- * changed files with Aurora's overlay, writes the spoiler log and logs the permalink. Returns 1
- * when the randomizer is on. Runs once. */
+/* main(), after the standalone start menu and before p2_mods_mount: decides this run's settings
+ * (flag, environment or GAMEPLAY > Randomizer; an empty seed is picked and saved) and puts the
+ * permalink into the content hash, so the mount reports it. No disc access. Runs once. */
+void p2_rando_prepare(void);
+
+/* main(), after p2_mods_mount, before OSInit: reads the story caves from the disc (through the
+ * mods' overlay), randomizes them, registers the changed files with Aurora's overlay, writes the
+ * spoiler log and logs the permalink. On any failure the game stays stock and the permalink is
+ * taken back out of the content hash. Returns 1 when the randomizer is on. Runs once. */
 int p2_rando_apply(void);
 
 /* The permalink of this run ("" when the randomizer is off). The pointer stays valid. */

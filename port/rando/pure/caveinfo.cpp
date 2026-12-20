@@ -137,7 +137,21 @@ std::string TextDoc::write() const
 
 int to_int(const std::string& s)
 {
-	return static_cast<int>(std::strtol(s.c_str(), nullptr, 10));
+	// Like strtol (sign, then digits up to the first other character), but the same everywhere:
+	// clamped to int, whatever the width of long, and no locale.
+	size_t i = 0;
+	while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++;
+	bool neg = false;
+	if (i < s.size() && (s[i] == '-' || s[i] == '+')) neg = s[i++] == '-';
+	long long v = 0;
+	for (; i < s.size() && s[i] >= '0' && s[i] <= '9'; i++) {
+		v = v * 10 + (s[i] - '0');
+		if (v > 2147483648LL) v = 2147483648LL; // stays above every int
+	}
+	if (neg) v = -v;
+	if (v > 2147483647LL) v = 2147483647LL;
+	if (v < -2147483647LL - 1) v = -2147483647LL - 1;
+	return static_cast<int>(v);
 }
 
 std::string CaveInfo::get(size_t floor, const std::string& id) const

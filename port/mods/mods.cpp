@@ -122,11 +122,24 @@ void fail_mod(ModInfo& mod, std::string path, std::string message)
 	mod.valid = false;
 }
 
-void report_stock()
+std::string sReportedList; // sList plus the extra content's tag, as last reported (p2_mods_list)
+
+// Reports this run's content to the net layer (session checks, replay headers): the mods' hash and
+// list, with the extra content (the randomizer's permalink) folded in.
+void report_content(const Hash& mods, const std::string& list)
 {
-	const uint8_t zero[32] = {};
-	p2_net_set_content(zero, "");
+	std::string tag;
+	{
+		std::lock_guard<std::mutex> lock(sExtraMutex);
+		tag = sExtraTag;
+	}
+	sReportedList = list;
+	if (!tag.empty()) sReportedList += (sReportedList.empty() ? "" : ",") + tag;
+	const Hash h = fold_extra(mods);
+	p2_net_set_content(h.data(), sReportedList.c_str());
 }
+
+void report_stock() { report_content(Hash{}, ""); }
 
 // One winning file of the mounted set.
 struct Winner {
@@ -415,7 +428,7 @@ extern "C" int p2_mods_mount(void)
 	std::memcpy(contentHash.data(), content, 32);
 	std::fprintf(stderr, "mppm: mods: hash %s content %s\n", pure::hex_of(sModsHash).c_str(),
 	             pure::hex_of(contentHash).c_str());
-	p2_net_set_content(sModsHash.data(), sList.c_str());
+	report_content(sModsHash, sList);
 	return sCount;
 }
 
@@ -439,7 +452,7 @@ extern "C" void p2_mods_content_hash(uint8_t out[32])
 	std::memcpy(out, sContent.data(), 32);
 }
 
-extern "C" const char* p2_mods_list(void) { return sList.c_str(); }
+extern "C" const char* p2_mods_list(void) { return sReportedList.c_str(); }
 
 // ---- C++ view (p2_mods.hpp) ----------------------------------------------------------------
 
@@ -527,6 +540,9 @@ Hash content_hash(const Scan& scan)
 bool register_extra_files(const std::vector<ExtraFile>& extra, std::vector<std::string>* failed)
 {
 	if (!sMountRan) return false; // the mods' own set first (p2_mods_mount)
+	for (const ExtraFile& e : extra) {
+		if (e.blob == nullptr) return false;
+	}
 	std::set<std::string> taken;
 	for (const ExtraFile& e : extra) taken.insert(pure::ascii_lower(e.path));
 	std::vector<std::string> names; // owns the strings while Aurora copies them
@@ -563,8 +579,8 @@ bool register_extra_files(const std::vector<ExtraFile>& extra, std::vector<std::
 	for (size_t i = 0; i < files.size(); i++) {
 		if (entryNums[i] >= 0) {
 			now.push_back({files[i].fileName, files[i].userData, files[i].size});
-		} else if (i + extra.size() >= files.size()) {
-			ok = false;
+		} else {
+			ok = false; // an extra file, or a mod file that was served before (then nothing changes)
 			if (failed) failed->push_back(files[i].fileName);
 		}
 	}
@@ -589,10 +605,9 @@ void set_extra_content(const std::string& tag)
 		}
 		sContentDone = false; // p2_mods_content_hash folds the tag in from now on
 	}
-	std::string list = sList;
-	if (!tag.empty()) list += (list.empty() ? "" : ",") + tag;
-	const Hash folded = fold_extra(sModsHash);
-	p2_net_set_content(folded.data(), list.c_str());
+	// Before the mount only the tag is set: the mount reports it with the mods (so a replay's content
+	// check sees the randomizer from the start). After it, report again.
+	if (sMountRan) report_content(sModsHash, sList);
 }
 
 std::string hex(const Hash& hash, size_t digits) { return pure::hex_of(hash, digits); }

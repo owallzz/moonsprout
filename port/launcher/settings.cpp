@@ -405,7 +405,8 @@ MenuApply menu_apply(const Meta& m) {
     const VarBase* const kLive[] = {&s.video.msaa, &s.interface.liveBackground, &s.interface.sceneArea,
         &s.interface.sceneTime, &s.interface.sceneMusic};
     const VarBase* const kAtBoot[] = {&s.backend.discPath, &s.backend.cardFileType, &s.audio.enabled,
-        &s.audio.outputDevice, &s.tools.audioDumpPath};
+        &s.audio.outputDevice, &s.tools.audioDumpPath, &s.rando.enabled, &s.rando.seed, &s.rando.treasures,
+        &s.rando.layouts, &s.rando.onions, &s.rando.permalink}; // the randomizer is read once, before the game boots
     if (std::ranges::find(kLive, m.var) != std::end(kLive)) {
         return MenuApply::Live;
     }

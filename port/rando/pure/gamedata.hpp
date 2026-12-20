@@ -48,8 +48,9 @@ std::optional<std::vector<UnitRef>> parse_unit_list(const std::string& text, std
 // 4 hole/geyser, 6 plant, 7 start, 8 special enemy).
 std::optional<uint32_t> parse_layout_spawns(const std::string& text);
 
-// Water boxes in a waterbox.txt ("type", then a node with the count). 0 when the file is empty.
-int parse_waterbox_count(const std::string& text);
+// Water boxes in a waterbox.txt ("type", then a node with the count). 0 when the file is empty,
+// nullopt when it cannot be read.
+std::optional<int> parse_waterbox_count(const std::string& text);
 
 // One file out of a RARC archive (Yaz0-compressed or not), by name anywhere in the archive
 // (case-insensitive). nullopt when it is not there or the archive is damaged.

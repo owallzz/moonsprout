@@ -174,9 +174,10 @@ struct FakeFloor {
 	std::string units;          // f008
 	int beta = 0;               // f012: 0 normal, 1 boss, 2 rest
 	int escape = 0;             // f007
-	std::vector<std::string> items;
+	std::vector<std::string> items; // "name" (weight 10) or "name@weight"
 	std::vector<std::pair<std::string, int>> teki; // name, type
 	bool cap = false;
+	int last = -1; // f001 when the entry covers more sublevels than its own
 };
 
 static std::string fake_cave(const std::vector<FakeFloor>& floors)
@@ -187,7 +188,7 @@ static std::string fake_cave(const std::vector<FakeFloor>& floors)
 		const FakeFloor& f = floors[i];
 		const std::string n = std::to_string(i);
 		t += "{\r\n";
-		t += "\t{f000} 4 " + n + " \t# first\r\n\t{f001} 4 " + n + " \t# last\r\n";
+		t += "\t{f000} 4 " + n + " \t# first\r\n\t{f001} 4 " + (f.last >= 0 ? std::to_string(f.last) : n) + " \t# last\r\n";
 		t += "\t{f002} 4 5 \t# enemies\r\n\t{f003} 4 " + std::to_string(f.items.size()) + " \t# items\r\n";
 		t += "\t{f004} 4 0 \r\n\t{f014} 4 0 \r\n\t{f005} 4 3 \r\n\t{f006} 4 0.500000 \r\n";
 		t += "\t{f007} 4 " + std::to_string(f.escape) + " \r\n";
@@ -197,7 +198,10 @@ static std::string fake_cave(const std::vector<FakeFloor>& floors)
 		t += "# TekiInfo\r\n{\r\n\t" + std::to_string(f.teki.size()) + " \t# num\r\n";
 		for (const auto& [name, type] : f.teki) t += "\t" + name + " 10 \t# weight\r\n\t" + std::to_string(type) + " \t# type\r\n";
 		t += "}\r\n# ItemInfo\r\n{\r\n\t" + std::to_string(f.items.size()) + " \t# num\r\n";
-		for (const std::string& it : f.items) t += "\t" + it + " 10 \t# weight\r\n";
+		for (const std::string& it : f.items) {
+			const size_t at = it.find('@');
+			t += "\t" + it.substr(0, at) + " " + (at == std::string::npos ? "10" : it.substr(at + 1)) + " \t# weight\r\n";
+		}
 		t += "}\r\n# GateInfo\r\n{\r\n\t1 \t# num\r\n\tgate_a 100.0 10 \r\n}\r\n";
 		t += "# CapInfo\r\n{\r\n\t" + std::string(f.cap ? "1" : "0") + " \t# num\r\n";
 		if (f.cap) t += "\t0 \r\n\tCapEnemy 10 \r\n\t0 \r\n";
@@ -244,7 +248,7 @@ static Input fake_input()
 	Input in;
 	in.courses = *parse_stages(fake_stages());
 	in.caveinfo["cave_a1.txt"] = fake_cave({
-	    {"u_dry1.txt", 0, 0, {"t_ring", "t_cup"}, {{"Bug", 0}}},
+	    {"u_dry1.txt", 0, 0, {"t_ring", "map01", "t_cup"}, {{"Bug", 0}}}, // map01 opens the next area: fixed
 	    {"u_dry2.txt", 0, 1, {"t_coin"}, {{"Bug", 1}}, true},
 	    {"u_boss.txt", 1, 1, {}, {{"Boss_t_crown", 8}}},
 	});
@@ -252,11 +256,11 @@ static Input fake_input()
 	    {"u_dry3.txt", 0, 0, {"t_shell", "t_key"}, {{"Bug", 0}}},
 	    {"u_rest.txt", 2, 1, {}, {}},
 	    {"u_dry4.txt", 0, 0, {"t_pearl"}, {{"Bug", 0}}},
-	    {"u_dry5.txt", 0, 1, {"t_bead"}, {{"Frog", 1}}},
+	    {"u_dry5.txt", 0, 1, {"t_bead"}, {{"Frog", 1}}, false, 4}, // sublevels 4-5: its treasure stays
 	});
 	in.caveinfo["cave_b1.txt"] = fake_cave({
 	    {"u_pond1.txt", 0, 0, {"t_lily", "t_stone"}, {{"Fish", 0}}},
-	    {"u_dry6.txt", 0, 0, {"t_leaf"}, {{"Bug", 0}}},
+	    {"u_dry6.txt", 0, 0, {"t_leaf", "t_twins@20"}, {{"Bug", 0}}}, // two guaranteed: stays
 	    {"u_dry7.txt", 0, 1, {"t_cone", "t_nut"}, {{"Bug", 0}}},
 	});
 	in.caveinfo["cave_c1.txt"] = fake_cave({
@@ -320,6 +324,9 @@ static void test_tokenizer_and_caveinfo()
 	cave->set_item(0, 0, "t_a", 10); // back to the original: no edit left
 	cave->set(1, "f008", "u_y.txt");
 	CHECK(cave->write() == text);
+
+	CHECK(to_int("42") == 42 && to_int("-5x") == -5 && to_int("0.500000") == 0 && to_int("+7") == 7);
+	CHECK(to_int("99999999999999999999") == 2147483647 && to_int("-99999999999") == -2147483647 - 1 && to_int("") == 0);
 
 	std::string why;
 	CHECK(!parse_caveinfo(text.substr(0, text.size() / 2), &why));
@@ -418,13 +425,16 @@ static std::vector<uint8_t> fake_yaz0(const std::vector<uint8_t>& raw)
 static void test_gamedata()
 {
 	const std::string units = "# made up\r\n2 # units\r\n{\r\n\t1 \r\n\troom_a \r\n\t2 2 \r\n\t1 \r\n\t0 0 \r\n\t1 \r\n"
-	                          "\t0 \r\n\t2 0 0 \r\n\t1 \r\n\t100.0 0 1 \r\n}\r\n{\r\n\t1 \r\n\tcap_a \r\n\t1 1 \r\n\t0 \r\n"
+	                          "\t0 \r\n\t2 0 0 \r\n\t1 \r\n\t100.0 0 1 \r\n}\r\n{\r\n\t1 \r\n\titem_cap_a \r\n\t1 1 \r\n\t0 \r\n"
 	                          "\t0 0 \r\n\t1 \r\n\t0 \r\n\t2 0 0 \r\n\t0 \r\n}\r\n";
 	auto list = parse_unit_list(units);
 	CHECK(list && list->size() == 2);
 	CHECK(list && (*list)[0].folder == "room_a" && (*list)[0].roomType == 1);
-	CHECK(list && (*list)[1].folder == "cap_a" && (*list)[1].roomType == 0);
+	CHECK(list && (*list)[1].folder == "item_cap_a" && (*list)[1].roomType == 0);
 	CHECK(!parse_unit_list("3 { 1 room_a 2"));
+	// Version 0 has no room flags (PartsView::read).
+	auto v0 = parse_unit_list("2 { 0 cap_old 1 1 0 1 0 2 0 0 0 } { 1 room_b 2 2 1 0 0 0 }");
+	CHECK(v0 && v0->size() == 2 && (*v0)[0].folder == "cap_old" && (*v0)[1].folder == "room_b" && (*v0)[1].roomType == 1);
 
 	const std::string layout = "# BaseGen file\r\n3 # num gens\r\n{ 7 0 0 0 0 0 1 1 }\r\n{ 4 1 0 1 0 0 1 1 }\r\n"
 	                           "{ 1 5 0 5 90 50 1 2 }\r\n";
@@ -433,6 +443,7 @@ static void test_gamedata()
 	CHECK(parse_waterbox_count("0 # type\r\n# CNode\r\n{\r\n\t1 \r\n\t-1 -2 -3 4 5 6 # 0/1\r\n}\r\n") == 1);
 	CHECK(parse_waterbox_count("0 # type\r\n{ 0 }") == 0);
 	CHECK(parse_waterbox_count("") == 0);
+	CHECK(!parse_waterbox_count("0 { 99999999 }").has_value());
 
 	const auto arc = fake_rarc({{"layout.txt", layout}, {"waterbox.txt", "0 { 1 0 0 0 1 1 1 }"}});
 	CHECK(archive_file(arc, "layout.txt") == layout);
@@ -442,15 +453,28 @@ static void test_gamedata()
 	CHECK(archive_file(packed, "layout.txt") == layout);
 	std::vector<uint8_t> broken(arc.begin(), arc.begin() + 0x30);
 	CHECK(!archive_file(broken, "layout.txt"));
+	std::vector<uint8_t> squeezed = arc;
+	squeezed[0x20 + 0x30 + 4] |= 0x04; // the first file is compressed inside the archive: not read
+	CHECK(!archive_file(squeezed, "layout.txt"));
+	CHECK(archive_file(squeezed, "waterbox.txt").has_value());
 
 	const auto capArc = fake_rarc({{"waterbox.txt", "0 { 0 }"}}); // caps have no layout.txt
 	const auto info = unit_set_info(units, [&](const std::string& folder) -> std::optional<std::vector<uint8_t>> {
 		if (folder == "room_a") return fake_yaz0(arc);
-		if (folder == "cap_a") return capArc;
+		if (folder == "item_cap_a") return capArc;
 		return std::nullopt;
 	});
 	CHECK(info.known && info.caps && info.water);
-	CHECK(info.spawns == ((1u << 7) | (1u << 4) | (1u << 1)));
+	CHECK(info.spawns == ((1u << 7) | (1u << 4) | (1u << 2) | (1u << 1))); // the alcove holds treasure
+	// A plain cap (not "item...") is no alcove: no CapInfo enemies and no treasure there.
+	const auto plain = unit_set_info("1 { 1 cap_plain 1 1 0 0 0 0 }", [&](const std::string&) -> std::optional<std::vector<uint8_t>> {
+		return capArc;
+	});
+	CHECK(plain.known && !plain.caps && plain.spawns == 0 && !plain.water);
+	const auto badWater = unit_set_info("1 { 1 cap_plain 1 1 0 0 0 0 }", [&](const std::string&) -> std::optional<std::vector<uint8_t>> {
+		return fake_rarc({{"waterbox.txt", "0 { 99999999 }"}});
+	});
+	CHECK(!badWater.known);
 	const auto missing = unit_set_info(units, [](const std::string&) -> std::optional<std::vector<uint8_t>> { return std::nullopt; });
 	CHECK(!missing.known);
 }
@@ -479,6 +503,15 @@ static std::string layout_of(const Input& in, const Result& r, const std::string
 	auto it   = r.files.find(file);
 	auto cave = parse_caveinfo(it == r.files.end() ? in.caveinfo.at(file) : it->second);
 	return cave ? cave->get(floor, "f008") : "";
+}
+
+// Guaranteed treasures of a floor in the original files (each entry's weight / 10).
+static int item_demand(const Input& in, const FloorRef& at)
+{
+	auto cave = parse_caveinfo(in.caveinfo.at(at.file));
+	int n     = 0;
+	for (size_t i = 0; cave && i < cave->floors[at.floor].items.size(); i++) n += cave->item_weight(at.floor, i) / 10;
+	return n;
 }
 
 static void test_shuffles()
@@ -535,6 +568,12 @@ static void test_shuffles()
 				CHECK(u != "u_pond1.txt" && u != "u_pond2.txt");
 			}
 		}
+		// Fixed treasures stay: map01, an entry with two guaranteed, and one on a range of sublevels.
+		CHECK(after.at("cave_a1.txt")[0].size() == 3 && after.at("cave_a1.txt")[0][1] == "map01");
+		CHECK(after.at("cave_b1.txt")[1].size() == 2 && after.at("cave_b1.txt")[1][1] == "t_twins");
+		CHECK(after.at("cave_a2.txt")[3] == std::vector<std::string>{"t_bead"});
+		// A layout only goes where no more is asked of it than on its own floor.
+		for (const auto& [to, from] : r->layoutFrom) CHECK(item_demand(in, to) <= item_demand(in, from));
 		// u_small has no enemy spawns and no alcoves: only cave_c1's first floor can hold it.
 		for (const auto& [file, floors] : before) {
 			for (size_t f = 0; f < floors.size(); f++) {
@@ -545,8 +584,9 @@ static void test_shuffles()
 	CHECK(differentSeeds.size() > 30); // seeds give different games
 
 	// Options off: nothing of that kind moves.
-	auto onlyLayouts = randomize(in, {7, {false, true, false}});
+	auto onlyLayouts = randomize(in, {7, {false, true, false}}, &why);
 	CHECK(onlyLayouts.has_value());
+	if (!onlyLayouts) std::fprintf(stderr, "layouts only: %s\n", why.c_str());
 	if (onlyLayouts) CHECK(placement(in, *onlyLayouts) == before);
 	auto onlyTreasures = randomize(in, {7, {true, false, false}});
 	CHECK(onlyTreasures.has_value());
@@ -574,6 +614,18 @@ static void test_shuffles()
 	}
 	text = cave->write();
 	CHECK(!check(in, cfg, bad).empty());
+	Result atlas = *r1; // the fixed treasure swapped with its neighbour
+	{
+		auto a1 = parse_caveinfo(atlas.files.count("cave_a1.txt") ? atlas.files["cave_a1.txt"] : in.caveinfo.at("cave_a1.txt"));
+		CHECK(a1.has_value());
+		if (a1) {
+			const std::string other = a1->item_name(0, 0);
+			a1->set_item(0, 0, "map01", 10);
+			a1->set_item(0, 1, other, 10);
+			atlas.files["cave_a1.txt"] = a1->write();
+			CHECK(!check(in, cfg, atlas).empty());
+		}
+	}
 	Result truncated = *r1;
 	truncated.files.begin()->second.resize(truncated.files.begin()->second.size() / 3);
 	CHECK(!check(in, cfg, truncated).empty());

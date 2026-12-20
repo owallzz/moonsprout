@@ -52,6 +52,9 @@ Pool caves together, and the Wistful Wild caves on their own, so nothing from th
 needed earlier and the other way round. Every treasure is placed exactly once, and each floor keeps
 its number of treasures. Treasures that enemies carry (bosses, `TekiInfo` drops) stay where they
 are. A floor's treasure maximum (`f003`) is raised when its new set guarantees more.
+Some treasures never move: the Spherical Atlas (`map01`), which opens the Awakening Wood, stays
+in the Emergence Cave, and so does any entry that isn't one plain treasure on one sublevel (an
+entry for a range of sublevels, or with more than one copy or random copies).
 
 **Layouts.** A floor's layout is its unit set (`f008`), lighting (`f009`) and sky box (`f00A`),
 plus the room count (`f005`), corridor ratio (`f006`) and floor types (`f011`, `f013`) that belong to it. A
@@ -59,7 +62,11 @@ layout only moves to a floor it fits:
 
 - the floor's spawn points: it must have a start, a hole or geyser spot, and every kind of spawn
   point the floor's enemies and treasures need (read from the units' `layout.txt`),
-- alcoves, if the floor puts enemies in them (`CapInfo`),
+- alcoves, if the floor puts enemies in them (`CapInfo`); like the game, only units named `item…`
+  count as alcoves (they also hold treasures),
+- no more treasure places asked of it than on its own floor: per spawn type, the guaranteed
+  treasures on the ground and those enemies carry, and treasure carriers in alcoves (a plain enemy
+  that finds no spot is only left out, but a lost treasure would make the game unfinishable),
 - water only goes to caves that already have water, so you have Blue Pikmin there.
 
 Boss and other special floors (`f012` set), entries that cover several sublevels, and floors whose
@@ -68,7 +75,7 @@ layout.
 
 **Completability.** After shuffling, the randomizer parses its own output again and checks that:
 every file parses; enemy, gate and alcove lists are unchanged; treasure pools hold exactly the
-same treasures; every floor can spawn what it needs and can fit its guaranteed treasures; every
+same treasures; fixed treasures are where they were; every floor can spawn what it needs and can fit its guaranteed treasures; every
 layout is used once and only where it fits; and options that are off moved nothing. If a check
 fails, the randomizer stays off for that run.
 

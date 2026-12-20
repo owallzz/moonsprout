@@ -1,7 +1,5 @@
 #include "permalink.hpp"
 
-#include <cctype>
-
 namespace mppm::rando {
 
 namespace {
@@ -11,9 +9,13 @@ constexpr size_t kBytes    = 12;
 constexpr size_t kDigits   = 20; // 100 bits; the top 4 are zero
 constexpr const char* kPrefix = "MSR1-";
 
+// ASCII only, so a permalink reads the same whatever the C locale.
+char ascii_upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; }
+bool ascii_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'; }
+
 int digit_value(char c)
 {
-	c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	c = ascii_upper(c);
 	if (c == 'O') c = '0';
 	if (c == 'I' || c == 'L') c = '1';
 	for (int i = 0; i < 32; i++) {
@@ -79,16 +81,16 @@ std::string encode_permalink(const Config& config)
 std::optional<Config> decode_permalink(const std::string& text, std::string* error)
 {
 	size_t start = 0;
-	while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start]))) start++;
+	while (start < text.size() && ascii_space(text[start])) start++;
 	size_t end = text.size();
-	while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1]))) end--;
+	while (end > start && ascii_space(text[end - 1])) end--;
 	const std::string t = text.substr(start, end - start);
 	if (t.size() < 4) {
 		set_error(error, "not a permalink (it starts with MSR1-)");
 		return std::nullopt;
 	}
 	std::string head;
-	for (int i = 0; i < 4; i++) head += static_cast<char>(std::toupper(static_cast<unsigned char>(t[i])));
+	for (int i = 0; i < 4; i++) head += static_cast<char>(ascii_upper(t[i]));
 	if (head != "MSR1") {
 		set_error(error, head.rfind("MSR", 0) == 0 ? "made by a newer version (unknown format)"
 		                                            : "not a permalink (it starts with MSR1-)");
@@ -150,9 +152,9 @@ std::optional<Config> decode_permalink(const std::string& text, std::string* err
 std::optional<uint64_t> seed_from_text(const std::string& text)
 {
 	size_t start = 0;
-	while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start]))) start++;
+	while (start < text.size() && ascii_space(text[start])) start++;
 	size_t end = text.size();
-	while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1]))) end--;
+	while (end > start && ascii_space(text[end - 1])) end--;
 	if (start == end) return std::nullopt;
 	const std::string t = text.substr(start, end - start);
 	bool allDigits = t.size() <= 20;

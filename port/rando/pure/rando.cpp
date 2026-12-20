@@ -3,6 +3,7 @@
 #include "prng.hpp"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <set>
 
@@ -21,6 +22,31 @@ constexpr uint32_t kSpawnTreasure = bit(2);
 constexpr uint32_t kSpawnHole     = bit(4);
 constexpr uint32_t kSpawnStart    = bit(7);
 
+// Treasures that never move. The Spherical Atlas opens the Awakening Wood (OlimarData::getItem), so
+// it stays in the Valley of Repose's first cave, where the story expects it.
+const char* const kFixedItems[] = {"map01"};
+
+int guaranteed(int weight) { return weight / 10; }
+
+// A guaranteed hard or special enemy with a suffixed name ("Enemy_treasure") carries a treasure.
+bool carries_treasure(const TekiEntry& t)
+{
+	return (t.type == 1 || t.type == 8) && t.weight >= 10 && t.name.find('_') != std::string::npos;
+}
+
+// Whether an ItemInfo entry takes part in the treasure shuffle: a plain treasure (one guaranteed,
+// no random copies) on an entry that is one sublevel (f000 == f001; a range would repeat it on
+// every sublevel), and not a fixed one.
+bool movable_item(const CaveInfo& cave, size_t floor, size_t i)
+{
+	if (cave.get_int(floor, "f000") != cave.get_int(floor, "f001") || cave.item_weight(floor, i) != 10) return false;
+	const std::string name = cave.item_name(floor, i);
+	for (const char* fixed : kFixedItems) {
+		if (name == fixed) return false;
+	}
+	return true;
+}
+
 struct Treasure {
 	std::string name;
 	int weight = 0;
@@ -38,6 +64,8 @@ struct FloorData {
 	bool eligible = false;      // a normal floor whose layout may move
 	uint32_t need  = 0;         // spawn types its content needs (that its own layout offers)
 	bool needCaps  = false;
+	std::array<int, 32> demand{}; // guaranteed treasures per spawn type (items on 2, carried ones by type)
+	int capDemand  = 0;          // guaranteed treasure carriers in alcoves
 	bool waterOk   = false;     // its cave has water in the original game
 	Bundle bundle;              // kLayoutParams values
 	const UnitSetInfo* units = nullptr;
@@ -110,6 +138,13 @@ std::optional<Model> build_model(const Input& in, std::string* error)
 			for (const char* id : kLayoutParams) allParams = allParams && has_param(cave, f, id);
 			d.eligible = allParams && d.units != nullptr && cave.get_int(f, "f012") == 0 &&
 			             cave.get_int(f, "f000") == cave.get_int(f, "f001");
+			for (const TekiEntry& t : cave.floors[f].teki) {
+				if (carries_treasure(t) && t.type >= 0 && t.type < 32) d.demand[static_cast<size_t>(t.type)] += guaranteed(t.weight);
+			}
+			for (size_t i = 0; i < cave.floors[f].items.size(); i++) d.demand[2] += guaranteed(cave.item_weight(f, i));
+			for (const CapEntry& c : cave.floors[f].caps) {
+				if (!c.empty && c.teki.weight >= 10 && c.teki.name.find('_') != std::string::npos) d.capDemand += guaranteed(c.teki.weight);
+			}
 			if (d.units != nullptr) {
 				uint32_t need = kSpawnHole | kSpawnStart;
 				for (const TekiEntry& t : cave.floors[f].teki) {
@@ -126,7 +161,11 @@ std::optional<Model> build_model(const Input& in, std::string* error)
 	return m;
 }
 
-// Whether floor `to` can take the layout of floor `from`.
+// Whether floor `to` can take the layout of floor `from`. The game drops what does not fit
+// (a spawn point takes so many, alcove enemies go only in "item" alcoves). A plain enemy that does
+// not fit only makes the floor easier, but a treasure that does not fit is lost. So a layout only
+// takes a floor that asks no more treasure places of it than its own floor did (per spawn type,
+// treasures on the ground and carried ones, and in alcoves); the room count travels with it.
 bool compatible(const FloorData& from, const FloorData& to)
 {
 	if (!from.eligible || !to.eligible || from.units == nullptr) return false;
@@ -134,12 +173,14 @@ bool compatible(const FloorData& from, const FloorData& to)
 	if ((u.spawns & to.need) != to.need) return false;
 	if (to.needCaps && !u.caps) return false;
 	if (u.water && !to.waterOk) return false;
+	for (size_t t = 0; t < to.demand.size(); t++) {
+		if (to.demand[t] > from.demand[t]) return false;
+	}
+	if (to.capDemand > from.capDemand) return false;
 	return true;
 }
 
 int pool_of(int course) { return course >= 3 ? 1 : 0; }
-
-int guaranteed(int weight) { return weight / 10; }
 
 void shuffle_treasures(Model& m, std::map<std::string, CaveInfo>& out, uint64_t seed)
 {
@@ -152,6 +193,7 @@ void shuffle_treasures(Model& m, std::map<std::string, CaveInfo>& out, uint64_t 
 			const CaveInfo& cave = m.vanilla.at(sc.file);
 			for (size_t f = 0; f < cave.floors.size(); f++) {
 				for (size_t i = 0; i < cave.floors[f].items.size(); i++) {
+					if (!movable_item(cave, f, i)) continue;
 					slots.push_back({{sc.file, f}, i});
 					values.push_back({cave.item_name(f, i), cave.item_weight(f, i)});
 				}
@@ -377,14 +419,27 @@ std::vector<std::string> check(const Input& in, const Config& config, const Resu
 			if (!sameContent) bad.push_back(at + ": enemies, gates, caps or the treasure count changed");
 			const int pool = pool_of(sc.course);
 			int sum        = 0;
-			for (size_t i = 0; i < fa.items.size(); i++) before[pool].insert({a.item_name(f, i), a.item_weight(f, i)});
+			int sumBefore  = 0;
+			for (size_t i = 0; i < fa.items.size(); i++) {
+				before[pool].insert({a.item_name(f, i), a.item_weight(f, i)});
+				sumBefore += guaranteed(a.item_weight(f, i));
+			}
 			for (size_t i = 0; i < fb.items.size(); i++) {
 				after[pool].insert({b.item_name(f, i), b.item_weight(f, i)});
 				sum += guaranteed(b.item_weight(f, i));
+				const bool movable = i < fa.items.size() && movable_item(a, f, i);
+				if (!movable && i < fa.items.size() &&
+				    (a.item_name(f, i) != b.item_name(f, i) || a.item_weight(f, i) != b.item_weight(f, i))) {
+					bad.push_back(at + ": " + a.item_name(f, i) + " must not move");
+				}
+				if (movable && !(b.item_weight(f, i) == 10 && movable_item(b, f, i))) {
+					bad.push_back(at + ": " + b.item_name(f, i) + " cannot go here");
+				}
 			}
 			itemsA += static_cast<int>(fa.items.size());
 			itemsB += static_cast<int>(fb.items.size());
-			if (b.get_int(f, "f003") < sum) bad.push_back(at + ": item maximum below its treasures");
+			// (Only when the floor asks for more than it did: the original files are as they are.)
+			if (b.get_int(f, "f003") < sum && sum > sumBefore) bad.push_back(at + ": item maximum below its treasures");
 			// Every parameter that is not part of a layout stays (f003 may only grow).
 			for (const Param& p : fa.params) {
 				const bool layout = std::find_if(std::begin(kLayoutParams), std::end(kLayoutParams),
