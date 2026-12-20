@@ -37,16 +37,19 @@ inline const std::string& data_dir_utf8() {
     static const std::string sDir = [] {
         std::string dir = recomplauncher_data_dir();
         if (!dir.empty()) {
-            while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) {
+            // A drive root keeps its separator: "C:" alone is the drive's current folder.
+            while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\') && dir[dir.size() - 2] != ':') {
                 dir.pop_back();
             }
             // The launcher makes the folder before it starts the game; this is a no-op then.
             if (SDL_CreateDirectory(dir.c_str())) {
+                if (dir.back() != '/' && dir.back() != '\\') { // a root (/ or C:\) has one already
 #ifdef _WIN32
-                dir += '\\';
+                    dir += '\\';
 #else
-                dir += '/';
+                    dir += '/';
 #endif
+                }
                 return dir;
             }
             dir.clear(); // unusable: fall back to the usual places

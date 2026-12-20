@@ -817,23 +817,30 @@ void OnlineWindow::take_handoff() {
         std::fprintf(stderr, "mppm: multiplayer: the handoff from the restart is not JSON\n");
         return;
     }
-    const std::string action = j.value("action", std::string{});
-    if (action == "host") {
-        const int mode = j.value("mode", 0);
-        mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
-        mHostConfig.stage = std::clamp(j.value("stage", 0), 0, stage_count(mHostConfig.mode) - 1);
-        if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
-            for (int team = 0; team < 2; ++team) {
-                mHostConfig.handicap[team] = (*h)[team].is_number_integer() ? std::clamp((*h)[team].get<int>(), 0, 10) : 0;
+    // j.value() throws when a key holds another JSON type than its default.
+    std::string action;
+    try {
+        action = j.value("action", std::string{});
+        if (action == "host") {
+            const int mode = j.value("mode", 0);
+            mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
+            mHostConfig.stage = std::clamp(j.value("stage", 0), 0, stage_count(mHostConfig.mode) - 1);
+            if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
+                for (int team = 0; team < 2; ++team) {
+                    mHostConfig.handicap[team] = (*h)[team].is_number_integer() ? std::clamp((*h)[team].get<int>(), 0, 10) : 0;
+                }
             }
+            mHostPassword = j.value("password", std::string{});
+        } else if (action == "join") {
+            mJoinCode = j.value("code", std::string{});
+            mJoinSpectate = j.value("spectate", false);
+            mJoinPassword = j.value("password", std::string{});
+            mNeedPassword = !mJoinPassword.empty();
+        } else {
+            return;
         }
-        mHostPassword = j.value("password", std::string{});
-    } else if (action == "join") {
-        mJoinCode = j.value("code", std::string{});
-        mJoinSpectate = j.value("spectate", false);
-        mJoinPassword = j.value("password", std::string{});
-        mNeedPassword = !mJoinPassword.empty();
-    } else {
+    } catch (const nlohmann::json::exception& e) {
+        std::fprintf(stderr, "mppm: multiplayer: ignoring a malformed handoff from the restart: %s\n", e.what());
         return;
     }
     mSelected = action;

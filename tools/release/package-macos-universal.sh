@@ -43,7 +43,10 @@ for f in "$intel/$lic"/*; do
         exit 1
     fi
 done
-# The index: arm64's, then the x86_64 lines it lacks.
+# The index: arm64's, then the x86_64 lines it lacks (on a line of their own).
+if [ -s "$app/$lic/$index" ] && [ -n "$(tail -c 1 "$app/$lic/$index")" ]; then
+    echo >> "$app/$lic/$index"
+fi
 grep -v -x -F -f "$arm/$lic/$index" "$intel/$lic/$index" >> "$app/$lic/$index" || true
 lipo -create "$arm/$bin" "$intel/$bin" -output "$app/$bin"
 lipo "$app/$bin" -verify_arch arm64 x86_64

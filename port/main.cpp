@@ -383,6 +383,15 @@ static void beginHostFrame()
 	}
 }
 
+// Ends a frame the launcher loop left open, before the game's own frames or aurora_shutdown().
+static void endOpenFrame()
+{
+	if (s_frameOpen) {
+		aurora_end_frame();
+		s_frameOpen = false;
+	}
+}
+
 namespace {
 
 // Late sampling settings: MPPM_LATE_SAMPLE=0 turns it off; MPPM_LATE_SAMPLE_US is the margin left
@@ -1084,6 +1093,18 @@ static bool launcherFrame()
 // So the game does not start until the warm-up is done; the overlay's "Preparing N shaders" pill
 // shows the progress. Only the first run after an install or a driver change takes long: later runs
 // rebuild from the GPU driver's own cache. MPPM_SHADER_WARMUP=0 skips the wait (diagnostics).
+// Aurora's pipeline thread updates the counters through std::atomic_ref (gfx/pipeline_cache.cpp),
+// so they are read atomically too. aurora_get_stats() only hands out a const view of a non-const
+// object, so the const_cast is safe.
+static uint32_t load_pipeline_stat(const uint32_t& stat)
+{
+#if defined(__cpp_lib_atomic_ref)
+	return std::atomic_ref<uint32_t>(const_cast<uint32_t&>(stat)).load();
+#else
+	return __atomic_load_n(&stat, __ATOMIC_SEQ_CST);
+#endif
+}
+
 static void wait_for_shader_warmup()
 {
 	const char* env = std::getenv("MPPM_SHADER_WARMUP");
@@ -1091,19 +1112,20 @@ static void wait_for_shader_warmup()
 		return;
 	}
 	const AuroraStats* stats = aurora_get_stats();
-	if (stats == nullptr || stats->queuedPipelines == 0) {
+	if (stats == nullptr || load_pipeline_stat(stats->queuedPipelines) == 0) {
 		return;
 	}
 	// On the start-menu path the window is still hidden (it waits for the menu's first frame), and
 	// a hidden window never begins a frame: show it, black with the progress pill, for the wait.
 	mppm::launcher::show_window();
 	const int64_t start    = now_ns();
-	const uint32_t created = stats->createdPipelines;
-	while (stats->queuedPipelines > 0) {
+	const uint32_t created = load_pipeline_stat(stats->createdPipelines);
+	while (load_pipeline_stat(stats->queuedPipelines) > 0) {
 		launcherFrame(); // pumps events (closing the window quits) and draws the overlay
 	}
-	std::fprintf(stderr, "mppm: shader warm-up: %u pipelines in %.2f s\n", stats->createdPipelines - created,
-	             (now_ns() - start) / 1e9);
+	endOpenFrame();
+	std::fprintf(stderr, "mppm: shader warm-up: %u pipelines in %.2f s\n",
+	             load_pipeline_stat(stats->createdPipelines) - created, (now_ns() - start) / 1e9);
 }
 
 // The GameCube has 24 MiB of MEM1. Host objects are larger (64-bit pointers, bigger SDK structs),
@@ -1144,6 +1166,7 @@ int main(int argc, char** argv)
 	if (mode == mppm::launcher::BootMode::StandaloneMenu) {
 		const auto result = mppm::launcher::run_standalone_menu(launcherFrame);
 		if (result.disc.empty()) { // quit from the menu
+			endOpenFrame();
 			mppm::launcher::shutdown();
 			aurora_shutdown();
 			return 0;
@@ -1153,12 +1176,14 @@ int main(int argc, char** argv)
 	}
 	if (discPath.empty()) {
 		std::fprintf(stderr, "usage: %s <Pikmin 2 (USA) disc image: .iso/.gcm/.rvz>\n", argv[0]);
+		endOpenFrame();
 		mppm::launcher::shutdown();
 		aurora_shutdown();
 		return 1;
 	}
 	if (!aurora_dvd_open(discPath.c_str())) {
 		std::fprintf(stderr, "mppm: could not open disc image '%s'\n", discPath.c_str());
+		endOpenFrame();
 		mppm::launcher::shutdown();
 		aurora_shutdown();
 		return 1;
@@ -1177,10 +1202,7 @@ int main(int argc, char** argv)
 
 	OSInit();
 	p2_os_thread_init();
-	if (s_frameOpen) { // left open by the launcher loop
-		aurora_end_frame();
-		s_frameOpen = false;
-	}
+	endOpenFrame(); // left open by the launcher loop
 	beginHostFrame();
 	p2_wide_update();
 	const int ret = p2_game_main();
