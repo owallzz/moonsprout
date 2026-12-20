@@ -77,7 +77,8 @@ reads `recomplauncher.json` from each release, checks your disc image, shows the
 settings on the game's page and backs up your saves. Started from RecompLauncher, Moonsprout keeps
 its settings, saves and mods in the game's `recompdata` folder instead of your user data folder,
 and leaves update checks to the launcher. Saves from a copy you started on its own aren't moved
-over: bring them in with the Save Manager.
+over: bring them in with the Save Manager. RecompLauncher's Play goes straight into the game; for
+online play, press F1 in game and choose **Multiplayer**.
 
 On first start, choose a look (Modern or Original), then **Choose Disc Image** and pick your
 `GPVE01` image (`.iso`, `.gcm`, `.ciso`, `.gcz`, `.rvz`, `.wia`, `.nfs` or `.tgc`). Settings and
