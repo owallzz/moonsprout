@@ -48,7 +48,7 @@ const f32 kWhistleTurn = 0.70f; // radians (40 deg): how far Olimar turns from t
 const f32 T_Wave     = 6.15f; // he turns to the lens and waves goodbye
 const f32 kWaveTime  = 1.25f;
 const f32 T_Board    = 7.50f;
-const f32 T_Carry    = 7.70f; // the hop's own rise, then the beam takes him
+const f32 T_Carry    = 7.85f; // the hop's wind-up and its own rise, then the beam takes him
 const f32 T_Aboard   = 9.00f;
 const f32 T_SpinUp   = 9.10f;
 const f32 T_Burp2    = 9.35f;
@@ -81,7 +81,7 @@ const f32 kClimbTime   = 1.0f;
 const f32 kClimbShrink = 0.6f;
 const f32 kOlimarRunMin = 110.0f;
 const f32 kOlimarRunMax = 160.0f;
-const f32 kRideTime    = 1.3f;
+const f32 kRideTime    = 1.15f; // T_Carry to T_Aboard
 const f32 kRideShrink  = 0.3f;
 const f32 kRideTurns   = 1.5f;
 const f32 kVoiceVolume = 0.3f; // Pikmin voices as system sounds have no falloff
@@ -115,6 +115,11 @@ const f32 kSagHz      = 2.4f;
 const f32 kSagDamping = 0.32f;
 const f32 kSagBoard   = 9.0f;
 const f32 kSagLid     = 7.0f;
+// The ship crouches on its legs while the engine builds (the charge before the lift-off) and
+// springs back up as the body leaves the ground (clip frames 0 to F_Liftoff). Units, seconds.
+const f32 kCrouch     = 2.2f;
+const f32 kCrouchTime = 1.1f; // before ignition
+
 // The rocket's take-off sound from the ignition shot: about six seconds that build from a rumble
 // to a roar and carry through the lift-off, under the movie's own fly-away sound.
 const f32 kEngineVolume = 0.55f;
@@ -1056,7 +1061,7 @@ void Takeoff::beatIgnite(SceneWorld& world)
 	mClipFrame      = 0.0f;
 	ShipActor* ship = world.mShip;
 	if (ship != nullptr && mAuthored) {
-		ship->mOffset = Vector3f(0.0f, 0.0f, 0.0f);
+		ship->mOffset = Vector3f(0.0f, world.mConfig.reduceMotion != 0 ? 0.0f : -kCrouch, 0.0f); // still crouched
 		ship->mRootAnimator.startExAnim(&mLiftoff);
 		ship->setRootFrame(0.0f);
 		// The clip turns the root joint (`model`) to the angle of the movie's ship actor, 135
@@ -1392,7 +1397,7 @@ void Takeoff::updateShip(SceneWorld& world, f32 dt)
 		stepShipPhysics(world, dt);
 		// The ignition shot opens on a trembling ship; before that it sits on its legs, which give
 		// under Olimar and the lid.
-		f32 y = reduceMotion ? 0.0f : mSag;
+		f32 y = reduceMotion ? 0.0f : mSag - kCrouch * smoothstep((T - (T_Ignite - kCrouchTime)) / kCrouchTime);
 		if (T >= T_Anticip && !reduceMotion) {
 			y += kTrembleAmp * sinf(kTau * 9.0f * T);
 		}
@@ -1401,6 +1406,8 @@ void Takeoff::updateShip(SceneWorld& world, f32 dt)
 	}
 	if (mAuthored) {
 		ship->setRootFrame(mClipFrame);
+		// Out of the crouch as the body leaves the ground: the spring of the launch.
+		ship->mOffset = Vector3f(0.0f, reduceMotion ? 0.0f : -kCrouch * (1.0f - smoothstep(mClipFrame / F_Liftoff)), 0.0f);
 	} else {
 		// Without the clip: rumble, then an eased climb with a slow spin.
 		f32 t = (mClipFrame - F_Liftoff) / 30.0f;

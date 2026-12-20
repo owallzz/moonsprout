@@ -152,6 +152,8 @@ struct Actor : public SysShape::MotionListener {
 	f32 mBlendFromFrame         = 0.0f;
 	f32 mBlendFromNext          = 0.0f;
 	f32 mBlendTime              = -1.0f;
+	f32 mTurnVel                = 0.0f;  // radians per second the facing turned last step
+	f32 mWindup                 = -1.0f; // time into a big move's wind-up (< 0: none; SceneActor.cpp)
 
 	Vector3f mLookAt;
 	bool mHasLookAt;

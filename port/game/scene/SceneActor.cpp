@@ -202,9 +202,23 @@ f32 nextClipFrame(const SysShape::Animator& animator, f32 frame)
 const f32 kClipBlend = 0.16f;
 
 // Walking with weight (SCENE.md 7.2): a character speeds up and slows down instead of starting and
-// stopping at full speed. Units per second squared; the brake is a little stronger than the push.
-const f32 kMoveAccel = 520.0f;
+// stopping at full speed. Units per second squared; the brake is stronger than the push, which
+// takes about a third of a second to reach a run: the push-off is the charge before the dash.
+const f32 kMoveAccel = 300.0f;
 const f32 kMoveBrake = 700.0f;
+
+// The wind-up of a big move (a hop or a somersault): the clip starts at kWindupMin of its rate
+// and eases up to full over kWindupTime, so the crouch before the spring is drawn out and the
+// spring itself keeps its snap. Seconds.
+const f32 kWindupMin  = 0.3f;
+const f32 kWindupTime = 0.45f;
+// How fast a turn may gain speed, radians per second squared: about 0.2 s to a brisk 8 rad/s.
+const f32 kTurnAccel = 40.0f;
+
+bool isBigMove(int clip)
+{
+	return clip == CLIP_Jump || clip == 35 /* ROLLJUMP, the somersault */ || clip == CLIP_Kizuku || clip == CLIP_Getup;
+}
 
 } // namespace
 
@@ -341,6 +355,7 @@ void Actor::startClip(int clip)
 		mBlendTime      = 0.0f;
 	}
 	mAnimator.startAnim(clip, this);
+	mWindup    = isBigMove(clip) ? 0.0f : -1.0f;
 	mKneelTime = -1.0f;
 	if (mKind == ACTOR_Olimar && clip == CLIP_Mizunomi) {
 		mKneelTime = 0.0f;
@@ -422,7 +437,7 @@ void Actor::update(f32 dt, bool animate)
 		mMoveVel  = mMoveVel > mMoveSpeed ? mMoveSpeed : mMoveVel;
 		mMoveVel  = mMoveVel > brake ? brake : mMoveVel;
 		// Never slower than a slow step, or the last few units would take forever.
-		mMoveVel = mMoveVel < 0.25f * mMoveSpeed ? 0.25f * mMoveSpeed : mMoveVel;
+		mMoveVel = mMoveVel < 0.12f * mMoveSpeed ? 0.12f * mMoveSpeed : mMoveVel;
 		// The walk and run clips are authored for the top speed: their stride follows the speed,
 		// so the feet do not slide (a little faster than the speed alone, which reads as effort).
 		strideRate = clampf(0.35f + 0.65f * mMoveVel / mMoveSpeed, 0.5f, 1.0f);
@@ -438,7 +453,15 @@ void Actor::update(f32 dt, bool animate)
 			mTargetFaceDir = atan2f(dx, dz);
 		}
 	}
-	mFaceDir = wrapPi(mFaceDir + wrapPi(mTargetFaceDir - mFaceDir) * approach(mTurnRate, dt));
+	{
+		// The eased turn, but its speed has to build up (kTurnAccel): a body swings round, it does
+		// not snap to its fastest turning speed in the first frame.
+		f32 step  = wrapPi(mTargetFaceDir - mFaceDir) * approach(mTurnRate, dt);
+		f32 limit = (fabsf(mTurnVel) + kTurnAccel * dt) * dt;
+		step      = step > limit ? limit : (step < -limit ? -limit : step);
+		mTurnVel  = dt > 0.0f ? step / dt : 0.0f;
+		mFaceDir  = wrapPi(mFaceDir + step);
+	}
 
 	// Head: yaw relative to the body and pitch toward the look-at point, eased and clamped.
 	f32 targetYaw   = 0.0f;
@@ -506,7 +529,14 @@ void Actor::update(f32 dt, bool animate)
 		mAnimator.animate(0.0f);
 	} else {
 		const bool stride = mClip == CLIP_Walk || mClip == CLIP_Run2;
-		mAnimator.animate(animate ? mAnimSpeed * (stride ? strideRate : 1.0f) * dt : 0.0f);
+		f32 windup       = 1.0f;
+		if (mWindup >= 0.0f) {
+			f32 u  = clampf(mWindup / kWindupTime, 0.0f, 1.0f);
+			windup = kWindupMin + (1.0f - kWindupMin) * u * u * (3.0f - 2.0f * u);
+			mWindup += animate ? dt : 0.0f;
+			mWindup = mWindup >= kWindupTime ? -1.0f : mWindup;
+		}
+		mAnimator.animate(animate ? mAnimSpeed * (stride ? strideRate : 1.0f) * windup * dt : 0.0f);
 	}
 	// The clip's calc reads sSmoothAnm for this calc() (Smooth clips, above): the pose between the
 	// two whole frames around mTimer, cross-faded from the old clip's for kClipBlend after a change.

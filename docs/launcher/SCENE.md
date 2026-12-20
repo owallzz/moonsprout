@@ -528,9 +528,13 @@ change popped. Before each `calc()` the actor's joint calc points at `SmoothAnm`
 two frames around it, angles the short way round, the loop's end wrapping to its start) and, for
 0.16 s after `startClip`, cross-fades from the old clip frozen where it was (smoothstep weight).
 The real clip and its frame are put back after `calc()`. Walks no longer start and stop at full
-speed: the actor accelerates at 520 units/s² from a quarter of its speed, brakes so it arrives
+speed: the actor accelerates at 300 units/s² from an eighth of its speed (about a third of a second
+to a run), brakes so it arrives
 at rest (`sqrt(2·700·distance)`), and `WALK`/`RUN2` play at 50-100% of their rate with the speed,
-so the feet keep pace with the ground.
+so the feet keep pace with the ground. Big moves wind up: `JUMP`, `ROLLJUMP`, `KIZUKU` and `GETUP`
+start at 30% of their rate and ease to full over 0.45 s, so the crouch before the spring is drawn
+out and the spring keeps its snap. Turns gain speed at most 40 rad/s² instead of starting at their
+fastest.
 
 ### 7.3 Clip vocabulary
 
@@ -915,14 +919,14 @@ longest wait); the clip-frame beats are `Takeoff::flightBeats`.
 | 6.00 | **S3** | Medium shot by the ship: Olimar turns round to the lens and looks at it | |
 | 6.15 | S3 | He waves goodbye for 1.25 s (`Actor::wave`) | |
 | 7.50 | S3 | `JUMP`, ship `suction`, beam emitters 0-2, `0x381F`; the camera leans 75% toward him and the lens opens 40 → 50° as he rides | `BOARD` |
-| 7.70-9.00 | S3 | Beam ride: Bezier into `orima`, 1.5 turns, scale to 0.3 | |
+| 7.85-9.00 | S3 | Beam ride, after the hop's wind-up: Bezier into `orima`, 1.5 turns, scale to 0.3 | |
 | 9.00 | S3 | Olimar hidden, beam stopped, burp A, `0x381E`; pistons 30 → 90 over 0.8 s; the ship dips on its legs under his weight (spring 2.4 Hz, damping 0.32, kick 9 units/s) | |
 | 9.12 | S3 | The lid lets go: the `suction` clip, which the beam held in its open loop (frames 9-20), plays out its own close at 24 frames a second; the lid meets the seal at clip frame 21.6 (about 9.37 s) with `PSSE_EV_POD_CLOSE` (0x3835) and a second kick to the legs, rebounds and settles by frame 29, which matches the lift-off clip's first frame | |
 | 9.10 | | Propellers spin up 0 → 800°/s over 1 s | |
 | 9.35 | | Burp B | |
 | 9.80 / 9.95 / 10.10 | **S4** | Red, blue, yellow rise: sparkle (s02 emitter 0) on `flow`, leaves (emitter 8) under red and blue; legs fold over 0.9 s from +0.2 s; propeller spread 1 → 1.8; `0x3010` | |
 | 11.05 | | Music fades over 2 s | |
-| 11.10 | **S5** | The ship trembles (±0.4 at 9 Hz) and starts to rock on its legs (lean about the ground point, 2.6 / 3.3 Hz, building to 0.7°); plumes 5/6 at alpha 60, shake builds; ambient petals fade out; `PSSE_EV_ROCKET_TAKEOFF` (0x380F) at 0.55, a six-second build from rumble to roar that carries through the lift-off | |
+| 11.10 | **S5** | The ship trembles (±0.4 at 9 Hz) and starts to rock on its legs (lean about the ground point, 2.6 / 3.3 Hz, building to 0.7°); plumes 5/6 at alpha 60, shake builds; ambient petals fade out; the ship crouches 2.2 units on its legs over the last 1.1 s before ignition and springs back up by clip frame 8; `PSSE_EV_ROCKET_TAKEOFF` (0x380F) at 0.55, a six-second build from rumble to roar that carries through the lift-off | |
 | 12.45 | S5 | Clip frame 0: lift-off clip, jets 1-4, leaves 7, plumes to alpha 120, roar `0x300E`; vapour trails (the exhaust trail, emitter 1, at 0.42) start on the three Onions' bodies; Onions switch to the clip's height | `IGNITE` |
 | frame 8 | S5 | Body leaves the ground, shake 1.2, the rocking peaks at 2.2° and dies away by frame 40 | `LIFTOFF` |
 | frame 20 | **S6** | Aerial: above the convoy looking down past the ship and the Onions at the forest; the map is drawn, fogged | |
