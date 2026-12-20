@@ -12,6 +12,9 @@
 //     Take seat; a content mismatch note), the spectators and Leave lobby. Right: the host picks the
 //     match, gets ready and starts once everyone can; members see the match and get ready.
 //   - Starting: the window closes itself; p2_launcher_online_started runs the take-off.
+//   - Over a running game (the in-game bar's Multiplayer): the same forms, but Create lobby and Join
+//     restart the game first (a match starts from a fresh game); the restarted window, over the
+//     start menu, then hosts or joins with what was filled in (launcher::set_multiplayer_handoff).
 //   - Ended: a message with OK, then back to the home panes (a lobby that asks for a password
 //     brings back the join pane with a password field instead).
 //
@@ -20,6 +23,7 @@
 #include "ui/window.hpp"
 
 #include <p2_online.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <map>
 #include <memory>
@@ -62,6 +66,8 @@ private:
     std::string default_focus() const;
     bool focus_key(const std::string& key);
     void forget_detail();
+    void take_handoff();
+    void restart_into(nlohmann::json handoff, const char* title);
     void create_lobby();
     void join_lobby();
     void ask_leave();
@@ -76,6 +82,8 @@ private:
     bool mRebuild = false;
     bool mEndShown = false;
     bool mClosing = false;
+    bool mOverGame = false;           // opened over a running game: Create lobby / Join restart first
+    std::string mAutoAction;          // "host" / "join": do it on the next update (after a restart)
 
     // Host form (kept for the next lobby while the window is open).
     mppm::online::Config mHostConfig;

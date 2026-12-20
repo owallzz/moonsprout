@@ -45,10 +45,13 @@
 namespace mppm::launcher {
 namespace {
 
+constexpr const char* kHandoffEnv = "MPPM_MULTIPLAYER_HANDOFF";
+
 std::string sCommandLineDisc;
 bool sPlayFlag     = false; // --play: restarted from "Play" with pending changes; boot directly
 bool sLauncherFlag = false; // --launcher: restarted from "Start Menu"; show it whatever the settings
 bool sMultiplayerFlag = false; // --multiplayer: restarted from the in-game "Multiplayer"; open that window
+std::string sMultiplayerHandoff; // with --multiplayer: what to do in that window (kHandoffEnv)
 bool sInitialized  = false;
 bool sAnyFrame     = false; // launcher::update ran at least once (a frame was built)
 bool sWindowShown  = false; // Aurora leaves the window hidden (startHidden) until reveal_window
@@ -97,6 +100,18 @@ std::vector<std::string> parse_args(int argc, char** argv) {
         if (const char* env = std::getenv("MPPM_DISC"); env != nullptr && env[0] != '\0') {
             sCommandLineDisc = env;
         }
+    }
+    // The Multiplayer window's handoff lives only for the one restart that set it: read it with
+    // --multiplayer, and take it out of the environment either way so no later process sees it.
+    if (const char* env = std::getenv(kHandoffEnv); env != nullptr) {
+        if (sMultiplayerFlag) {
+            sMultiplayerHandoff = env;
+        }
+#if defined(_WIN32)
+        _putenv_s(kHandoffEnv, "");
+#else
+        unsetenv(kHandoffEnv);
+#endif
     }
     if (sPlayFlag && sLauncherFlag) {
         sPlayFlag = false; // the later restart target wins; both at once means the start menu
@@ -568,6 +583,18 @@ void update() {
 
 bool take_open_multiplayer() {
     return std::exchange(sMultiplayerFlag, false);
+}
+
+std::string take_multiplayer_handoff() {
+    return std::exchange(sMultiplayerHandoff, std::string{});
+}
+
+void set_multiplayer_handoff(const std::string& json) {
+#if defined(_WIN32)
+    _putenv_s(kHandoffEnv, json.c_str());
+#else
+    setenv(kHandoffEnv, json.c_str(), 1);
+#endif
 }
 
 std::string startup_disc() {

@@ -222,8 +222,8 @@ void register_menu_entries() {
             .open = [] { ui::open_online_status_window(); },
         });
     // Without a lobby, the bar offers Multiplayer itself, for a game started straight into play
-    // (RecompLauncher's Play, --play, Skip Start Menu): an online match boots from the start menu,
-    // so this restarts there with the Multiplayer window open (restart.hpp).
+    // (RecompLauncher's Play, --play, Skip Start Menu): the window opens over the game, and its
+    // Create lobby / Join restart into the start menu first (an online match boots from there).
     register_menu_entry(Menu::InGameBar,
         {
             .id = "multiplayer",
@@ -232,11 +232,7 @@ void register_menu_entries() {
             .visible = [] {
                 return launcher::game_booted() && !launcher::prelaunch_open() && !mppm::online::active();
             },
-            .open = [] {
-                ui::confirm_progress_loss("Go to Multiplayer?", "Go",
-                    [] { launcher::request_restart(launcher::RestartTarget::Multiplayer); },
-                    ui::MenuBar::current());
-            },
+            .open = [] { ui::open_online_window(); },
         });
     register_menu_entry(Menu::InGameBar,
         {

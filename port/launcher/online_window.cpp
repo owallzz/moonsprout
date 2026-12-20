@@ -1,7 +1,9 @@
 #include "online_window.hpp"
 
+#include "menu_bar.hpp"
 #include "online_ui.hpp"
 #include "prelaunch.hpp"
+#include "restart.hpp"
 #include "settings.hpp"
 
 #include "ui/bool_button.hpp"
@@ -15,6 +17,8 @@
 #include "ui/ui.hpp"
 
 #include <fmt/format.h>
+#include <mppm/launcher.hpp>
+#include <nlohmann/json.hpp>
 
 #include <SDL3/SDL_clipboard.h>
 
@@ -482,6 +486,13 @@ OnlineWindow::OnlineWindow() : Window(Props{.tabBar = false, .styleSheets = {"re
     sOpen = this;
     mRoot->SetClass("online", true);
     mSnap = online::snapshot();
+    // Over a running game a lobby needs a restart first (a match starts from a fresh game):
+    // Create lobby and Join hand the form to the restarted window (take_handoff).
+    const Prelaunch* menu = Prelaunch::current();
+    mOverGame = launcher::game_booted() && !launcher::prelaunch_open() && (menu == nullptr || !menu->active());
+    if (!mOverGame) {
+        take_handoff();
+    }
     mBuiltKey = view_key();
     set_content([this](Rml::Element* content) { build_content(content); });
     mPrompts = std::make_unique<Prompts>(mRoot);
@@ -622,6 +633,10 @@ void OnlineWindow::build_home(Rml::Element* content) {
     const std::string host = online_ui::server_host(online_ui::server_url());
     append_text_element(list.root(), "list-note",
                         host.empty() ? std::string(kNoServer) : fmt::format("Lobby server: {}", host));
+    if (mOverGame) {
+        append_text_element(list.root(), "list-note",
+                            "Online matches start from a fresh game: Create lobby and Join restart it first.");
+    }
 
     if (connecting) {
         build_connecting(detail);
@@ -792,7 +807,61 @@ void OnlineWindow::build_connecting(Pane& pane) {
     remember("cancel", cancel);
 }
 
+void OnlineWindow::take_handoff() {
+    const std::string text = launcher::take_multiplayer_handoff();
+    if (text.empty()) {
+        return;
+    }
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) {
+        std::fprintf(stderr, "mppm: multiplayer: the handoff from the restart is not JSON\n");
+        return;
+    }
+    const std::string action = j.value("action", std::string{});
+    if (action == "host") {
+        const int mode = j.value("mode", 0);
+        mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
+        mHostConfig.stage = std::clamp(j.value("stage", 0), 0, stage_count(mHostConfig.mode) - 1);
+        if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
+            for (int team = 0; team < 2; ++team) {
+                mHostConfig.handicap[team] = (*h)[team].is_number_integer() ? std::clamp((*h)[team].get<int>(), 0, 10) : 0;
+            }
+        }
+        mHostPassword = j.value("password", std::string{});
+    } else if (action == "join") {
+        mJoinCode = j.value("code", std::string{});
+        mJoinSpectate = j.value("spectate", false);
+        mJoinPassword = j.value("password", std::string{});
+        mNeedPassword = !mJoinPassword.empty();
+    } else {
+        return;
+    }
+    mSelected = action;
+    mAutoAction = action;
+    std::fprintf(stderr, "mppm: multiplayer: %s after the restart\n", action == "host" ? "hosting" : "joining");
+}
+
+// Over a running game: confirm (unsaved progress), hand the form to the next process and restart
+// into the start menu, where the Multiplayer window does the rest.
+void OnlineWindow::restart_into(nlohmann::json handoff, const char* title) {
+    play_sound(kSoundClick);
+    std::string json = handoff.dump();
+    confirm_progress_loss(title, "Restart", [json = std::move(json)] {
+        launcher::set_multiplayer_handoff(json);
+        launcher::request_restart(launcher::RestartTarget::Multiplayer);
+    }, this);
+}
+
 void OnlineWindow::create_lobby() {
+    if (mOverGame) {
+        restart_into({{"action", "host"},
+                         {"mode", static_cast<int>(mHostConfig.mode)},
+                         {"stage", mHostConfig.stage},
+                         {"handicap", {mHostConfig.handicap[0], mHostConfig.handicap[1]}},
+                         {"password", mHostPassword}},
+            "Restart to host?");
+        return;
+    }
     std::string err;
     if (!online::host(mHostConfig, mHostPassword, err)) {
         play_sound(kSoundWarning);
@@ -805,6 +874,14 @@ void OnlineWindow::create_lobby() {
 }
 
 void OnlineWindow::join_lobby() {
+    if (mOverGame) {
+        restart_into({{"action", "join"},
+                         {"code", mJoinCode},
+                         {"spectate", mJoinSpectate},
+                         {"password", mNeedPassword ? mJoinPassword : std::string{}}},
+            "Restart to join?");
+        return;
+    }
     std::string err;
     if (!online::join(mJoinCode, mJoinSpectate, mNeedPassword ? mJoinPassword : std::string{}, err)) {
         play_sound(kSoundWarning);
@@ -1031,6 +1108,15 @@ void OnlineWindow::handle_ended() {
 
 void OnlineWindow::update() {
     mSnap = online::snapshot();
+    if (!mAutoAction.empty() && !mClosing && !pending_close() && mSnap.phase == Phase::Idle) {
+        const std::string action = std::exchange(mAutoAction, std::string{});
+        if (action == "host") {
+            create_lobby();
+        } else {
+            join_lobby();
+        }
+        mSnap = online::snapshot();
+    }
     if (mSnap.phase != Phase::Ended) {
         mEndShown = false;
     }

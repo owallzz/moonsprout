@@ -70,6 +70,13 @@ StandaloneResult run_standalone_menu(bool (*frame)());
 // Multiplayer item (--multiplayer): the start menu then opens the Multiplayer window by itself.
 bool take_open_multiplayer();
 
+// The Multiplayer window opened over a running game hosts or joins only after a restart (a match
+// starts from a fresh game): it hands its form over in the environment of the restarted process
+// (set_multiplayer_handoff, then request_restart(RestartTarget::Multiplayer)), and the restarted
+// window takes it once (take_multiplayer_handoff, "" when there is none) and goes on by itself.
+void set_multiplayer_handoff(const std::string& json);
+std::string take_multiplayer_handoff();
+
 // Whether the start menu is up (it forces the window-filling aspect and sets gP2Config.launcherOpen).
 bool prelaunch_open();
 
