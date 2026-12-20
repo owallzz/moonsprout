@@ -157,7 +157,7 @@ jobs:
           if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:CCACHE_SHA256) { throw "ccache checksum mismatch" }
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           "$env:RUNNER_TEMP\ccache-$env:CCACHE_VERSION-windows-x86_64" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          "CCACHE_DIR=$HOME\.ccache-ci", "CCACHE_BASEDIR=$env:GITHUB_WORKSPACE", "CCACHE_MAXSIZE=2G", "CCACHE_COMPRESS=true" |
+          "CCACHE_DIR=$HOME\.ccache-ci", "CCACHE_BASEDIR=$env:GITHUB_WORKSPACE", "CCACHE_MAXSIZE=2G", "CCACHE_COMPRESS=true", "CCACHE_LOGFILE=$env:RUNNER_TEMP\ccache.log" |
             Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
@@ -179,7 +179,9 @@ jobs:
         run: cmake --build build-pc --target mppm -- -k 0 # report every failing file
       - name: Compiler cache statistics
         if: always()
-        run: ccache --show-stats --verbose
+        run: |
+          ccache --show-stats --verbose
+          if (Test-Path "$env:RUNNER_TEMP\ccache.log") { Select-String -Path "$env:RUNNER_TEMP\ccache.log" -Pattern "unsupported" | Select-Object -First 5 }
       - name: Upload the build
         uses: actions/upload-artifact@v4
         with:
