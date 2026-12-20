@@ -171,7 +171,7 @@ void aiThreadMain()
 		// Keep about two DMA buffers queued.
 		if (SDL_GetAudioStreamQueued(g_stream) > (int)len * 2) {
 			streamLk.unlock();
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			SDL_DelayNS(1000000);
 			continue;
 		}
 
@@ -575,13 +575,16 @@ void mailInterrupt(void*);
 int g_mailsQueuedDbg() { return g_mailsQueued; }
 int g_mailsPendingDbg() { return g_mailsPending.load(); }
 
-// Deliver queued mails: the next one only after the previous was read, with a short gap so the
-// audio thread can run its subframe update in between.
+// Deliver queued mails: the next one as soon as the previous was read (DSPReadMailFromDSP wakes
+// this thread), so the audio thread's small message queue never holds more than one frame's mails.
+// No sleeps between mails: a frame's seven mails must all go out well within its 17.5 ms, and a
+// short sleep can last a whole OS timer tick (15.6 ms on Windows by default), which ran the output
+// dry and made the AI thread repeat its last buffer.
 void mailThreadMain()
 {
 	for (;;) {
 		std::unique_lock lk(g_mailLock);
-		g_mailCv.wait_for(lk, std::chrono::milliseconds(5), [] { return g_mailsQueued > 0; });
+		g_mailCv.wait_for(lk, std::chrono::milliseconds(5), [] { return g_mailsQueued > 0 && g_mailsPending.load() == 0; });
 		// Watchdog: if a "subframe done" message got lost the audio thread waits for it forever
 		// (it never asks for the next frame). Hand out one more mail after a long silence.
 		if (g_mailsQueued == 0 && g_mailsPending.load() == 0 && g_frameRequested
@@ -590,15 +593,12 @@ void mailThreadMain()
 			g_mailsQueued++;
 		}
 		if (g_mailsQueued == 0 || g_mailsPending.load() > 0) {
-			lk.unlock();
-			std::this_thread::sleep_for(std::chrono::microseconds(200));
 			continue;
 		}
 		g_mailsQueued--;
-		lk.unlock();
 		g_mailsPending.fetch_add(1);
+		lk.unlock();
 		p2_raise_interrupt(mailInterrupt, nullptr);
-		std::this_thread::sleep_for(std::chrono::microseconds(500));
 	}
 }
 
@@ -733,9 +733,13 @@ u32 DSPCheckMailFromDSP(void) { return g_mailsPending.load() > 0 ? 1 : 0; }
 
 u32 DSPReadMailFromDSP(void)
 {
-	if (g_mailsPending.load() > 0) {
-		g_mailsPending.fetch_sub(1);
+	{
+		std::lock_guard lk(g_mailLock);
+		if (g_mailsPending.load() > 0) {
+			g_mailsPending.fetch_sub(1);
+		}
 	}
+	g_mailCv.notify_all(); // the mail thread hands out the next one
 	return 0xF355FF00;
 }
 

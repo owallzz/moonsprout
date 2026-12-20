@@ -17,6 +17,8 @@
 
 #include "p2_host.h"
 
+#include <SDL3/SDL_timer.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -316,7 +318,22 @@ void timerMain()
 			const auto at = clock::now() + std::chrono::nanoseconds(delta <= 0 ? 0 : (s64)((double)delta * 1e9 / OS_TIMER_CLOCK));
 			wake          = std::min(wake, at);
 		}
-		g_timerCv.wait_until(lk, wake);
+		// Coarse wait on the condition variable (wakes early for raised interrupts) until shortly
+		// before the deadline, then a precise sleep for the rest: a timed wait only lands within the
+		// OS timer tick (1 ms with host_timer.cpp on Windows, up to 15.6 ms without), and a late
+		// retrace makes its tick, and the picture it shows, late. Interrupts raised during the short
+		// sleep wait for it, at most kPreciseWindow.
+		constexpr auto kPreciseWindow = std::chrono::microseconds(2000);
+		const auto beforeWait         = clock::now();
+		if (wake - beforeWait > kPreciseWindow) {
+			g_timerCv.wait_until(lk, wake - kPreciseWindow);
+		} else if (wake > beforeWait && !g_irqPending.load(std::memory_order_relaxed)) {
+			lk.unlock();
+			SDL_DelayNS(static_cast<Uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(wake - beforeWait).count()));
+			lk.lock();
+		} else {
+			g_timerCv.wait_until(lk, wake);
+		}
 		{
 			static auto s_last = clock::now();
 			if (g_schedDebug.load(std::memory_order_relaxed) && clock::now() - s_last > std::chrono::seconds(2)) {
