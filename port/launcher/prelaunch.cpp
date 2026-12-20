@@ -121,8 +121,10 @@ const Rml::String kDocumentSource = R"RML(
 </rml>
 )RML";
 
-// DESIGN 6.8: the entrance is over 1020 ms after the first frame.
-constexpr double kEntranceSeconds = 1.02;
+// DESIGN 6.8: the entrance is over 1100 ms after the first frame. finish_entrance drops the
+// entrance transitions, so this must not end before the last one (version-info, 1.09 s in
+// prelaunch.rcss).
+constexpr double kEntranceSeconds = 1.1;
 // DESIGN 6.9: the landing flight and its glow; the backdrop fades no earlier than this.
 constexpr double kLandingSeconds = 1.3;
 // DESIGN 6.7: "Couldn't check for updates" fades after 6 s.
@@ -337,6 +339,9 @@ Prelaunch::MenuItem& Prelaunch::add_item(const Rml::String& text, ButtonCallback
     // The label lives in its own element: Button::set_text would replace the decoration children.
     item.button = std::make_unique<Button>(list, "");
     Rml::Element* root = item.button->root();
+    // The focus ring is its own layer so it can fade (prelaunch.rcss focus-ring): RmlUi cannot
+    // transition a box-shadow.
+    append(root, "focus-ring");
     auto* sprout = append(root, "cursor-sprout");
     append(sprout, "leaf")->SetClass("l", true);
     append(sprout, "leaf")->SetClass("r", true);
@@ -1263,7 +1268,12 @@ void Prelaunch::begin_launch() {
     set_body_class("launch-backdrop", !mSceneReady);
     mPhase   = Phase::Launching;
     mPhaseAt = 0.0;
+    mLaunchGoDue = false;
     step_launch();
+    // Play's press and pluck are keyframe animations, which RmlUi will not start on a property that
+    // a hover or press transition is still moving. This frame's rules stop those transitions; the
+    // animations start on the next (launch-go).
+    mLaunchGoDue = true;
 }
 
 void Prelaunch::request_skip() {
@@ -1360,6 +1370,10 @@ void Prelaunch::enter_phase(Phase phase) {
 
 void Prelaunch::step_launch() {
     const Ms t = launch_ms();
+    if (mLaunchGoDue) {
+        mLaunchGoDue = false;
+        set_body_class("launch-go", true);
+    }
     resend_skip();
     const double* nominal = mNominal != nullptr ? mNominal : kOffTimes;
     if (mMode == Mode::Full && mPhase == Phase::Launching && scene::consume_any_press()) {

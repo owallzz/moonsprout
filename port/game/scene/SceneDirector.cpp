@@ -92,6 +92,24 @@ const f32 kRunSpeed   = 58.0f;
 const f32 kWalkAnimAt = 24.0f; // WALK plays at authored speed at this pace
 const f32 kRunAnimAt  = 58.0f;
 
+// Idle clips play a little under their authored 30 frames per second: at full speed the resting
+// cast fidgeted like it was in a hurry. Anything thrown through the air (hops, flips, a fall) stays
+// at 30, since slowing it would read as low gravity rather than calm.
+const f32 kIdlePace = 26.0f;
+
+f32 paceFor(int clip)
+{
+	switch (clip) {
+	case CLIP_Jump:
+	case CLIP_RollJump:
+	case CLIP_Korobu:
+	case CLIP_Kizuku:
+		return 30.0f;
+	default:
+		return kIdlePace;
+	}
+}
+
 // Long idle (SCENE.md 7.4), seconds without input.
 const f32 kOlimarSits  = 120.0f;
 const f32 kPikiSits[3] = { 150.0f, 165.0f, 180.0f };
@@ -222,7 +240,7 @@ void Director::reset(SceneWorld& world)
 		actor->lookAt(nullptr);
 		actor->mVisible   = true;
 		actor->mScale     = i == ACTOR_Olimar ? kOlimarScale : 1.0f;
-		actor->mAnimSpeed = 30.0f;
+		actor->mAnimSpeed = kIdlePace;
 		actor->startClip(CLIP_Wait);
 		// Start each loop at its own frame so the four do not breathe in step.
 		SysShape::AnimInfo* info = actor->mAnimator.mAnimInfo;
@@ -231,7 +249,7 @@ void Director::reset(SceneWorld& world)
 		}
 	}
 	mEvent     = -1;
-	mEventIn   = randRange(5.0f, 8.0f);
+	mEventIn   = randRange(8.0f, 12.0f);
 	mLastEvent = -1;
 	mIdleTime  = 0.0f;
 	mWindDown  = 0;
@@ -374,11 +392,11 @@ void Director::beginStep(SceneWorld& world, int who, Step& step)
 				step.mClip = CLIP_Jump;
 			}
 		}
-		a->mAnimSpeed = step.mSpeed > 0.0f ? step.mSpeed : 30.0f;
+		a->mAnimSpeed = step.mSpeed > 0.0f ? step.mSpeed : paceFor(step.mClip);
 		a->startClip(step.mClip);
 		break;
 	case Step::Loop:
-		a->mAnimSpeed = 30.0f;
+		a->mAnimSpeed = kIdlePace;
 		if (a->getClip() != step.mClip) {
 			a->startClip(step.mClip);
 			// Olimar may play another clip in its place (Actor::startClip): its frames differ.
@@ -389,7 +407,7 @@ void Director::beginStep(SceneWorld& world, int who, Step& step)
 		break;
 	case Step::Hold:
 		if (a->isClipDone() || a->isMoving()) {
-			a->mAnimSpeed = 30.0f;
+			a->mAnimSpeed = kIdlePace;
 			a->startClip(CLIP_Wait);
 		}
 		break;
@@ -440,7 +458,7 @@ bool Director::stepDone(SceneWorld& world, int who, Step& step)
 		return b.mStepTime >= step.mTime;
 	case Step::Walk:
 		if (!a->isMoving()) {
-			a->mAnimSpeed = 30.0f;
+			a->mAnimSpeed = kIdlePace;
 			a->startClip(CLIP_Wait);
 			return true;
 		}
@@ -472,7 +490,7 @@ void Director::runQueue(SceneWorld& world, int who, f32 dt)
 	}
 	// Nothing queued: stand, unless sitting or asleep (their loops keep running).
 	if (b.mCount == 0 && b.mPosture == Posture_Stand && a->isClipDone() && !a->isMoving()) {
-		a->mAnimSpeed = 30.0f;
+		a->mAnimSpeed = kIdlePace;
 		a->startClip(CLIP_Wait);
 	}
 }
@@ -642,7 +660,7 @@ void Director::rollFidget(SceneWorld& world, int who)
 		fidgetPikmin(world, who);
 	}
 	f32 scale = reduced(world) ? 2.0f : 1.0f;
-	mBrain[who].mFidgetIn = scale * (who == ACTOR_Olimar ? interval(3.5f, 8.0f) : interval(2.5f, 6.5f));
+	mBrain[who].mFidgetIn = scale * (who == ACTOR_Olimar ? interval(7.0f, 13.0f) : interval(5.0f, 11.0f));
 }
 
 // Olimar's idle loop: mostly WAIT with his eyes wandering over the group, the player and the
@@ -960,11 +978,11 @@ void Director::endEvent(SceneWorld& world)
 		mBrain[i].mInEvent = false;
 		// A short pause before their own fidgets come back, so the end of an event reads.
 		if (mBrain[i].mFidgetIn < 1.5f) {
-			mBrain[i].mFidgetIn = randRange(1.5f, 4.0f);
+			mBrain[i].mFidgetIn = randRange(2.5f, 5.0f);
 		}
 	}
 	mEvent   = -1;
-	mEventIn = (reduced(world) ? 1.5f : 1.0f) * interval(6.0f, 13.0f);
+	mEventIn = (reduced(world) ? 1.5f : 1.0f) * interval(11.0f, 20.0f);
 }
 
 // Each event is a few beats; a beat queues steps and the next beat starts when the actors it
@@ -1407,7 +1425,7 @@ void Director::wakeUp(SceneWorld& world)
 		mBrain[i].mFidgetIn = randRange(3.0f, 6.0f);
 	}
 	mWindDown = 0;
-	mEventIn  = randRange(6.0f, 10.0f);
+	mEventIn  = randRange(9.0f, 14.0f);
 }
 
 void Director::updateLongIdle(SceneWorld& world, f32 dt)

@@ -486,8 +486,8 @@ Rules:
 | Press | `scale(0.96)` in 0.09s `cubic-out` on `:active`, back to `scale(1)` in 0.2s `back-out` |
 | Panel in | opacity 0 to 1 in 0.2s `cubic-out`; `scale(0.92)` to `scale(1)` in 0.26s `back-out` |
 | Panel out | opacity to 0 and `scale(0.96)`, 0.16s `cubic-in` |
-| Leaf sway | `rotate(-4deg)` to `rotate(4deg)`, 3.2s `sine-in-out`, `alternate infinite`, origin at the leaf base |
-| Bob | `translateY(-5dp)` to `translateY(5dp)`, 5s `sine-in-out`, `alternate infinite` |
+| Leaf sway | `rotate(-4deg)` to `rotate(4deg)`, 4.4s `sine-in-out`, `alternate infinite`, origin at the leaf base |
+| Bob | `translateY(-5dp)` to `translateY(5dp)`, 6.5s `sine-in-out`, `alternate infinite` |
 | Twinkle | opacity 0.35 to 1, 3.2s `sine-in-out`, `alternate infinite` |
 
 ## 5. Components
@@ -546,9 +546,12 @@ Replaces `rml/prelaunch.rcss:129-152,222-226`.
 | Padding | `0 24dp` at rest; `0 24dp 0 44dp` when focused. The text slides 20dp right |
 | Rest | transparent background, text `--color-text` |
 | Hover / focus-visible | fill `linear-gradient(180deg, rgba(255,255,255,26%), rgba(255,255,255,10%))`, `backdrop-filter: blur(8dp)`, `--shadow-focus`, and the cursor sprout appears |
-| Active | `scale(0.97)`, fill 34% to 14% |
+| Active | `scale(0.96)`, fill 34% to 14% |
 | Disabled | opacity 0.5, no fill |
-| Transition (only with `.anim-done`) | `padding 0.2s cubic-out, decorator 0.12s linear-in-out, box-shadow 0.12s cubic-out, transform 0.2s back-out` |
+| Transition (only with `.anim-done`) | Gaining focus: `padding-left 0.24s quintic-out, decorator 0.16s cubic-out, backdrop-filter 0.16s cubic-out`. Losing it: the same at 0.18s / 0.14s `cubic-out`. Press: `transform 0.09s cubic-out`, release `0.2s back-out`. Each state's rule carries the transition into it |
+| Focus ring | RmlUi cannot transition `box-shadow`, so `--shadow-focus` sits on a `<focus-ring>` child (pointer-events none) whose opacity fades in 0.16s `cubic-out` and out 0.12s `cubic-in` |
+
+The cursor sprout grows in with `back-out` but shrinks with `0.12s cubic-in`: `back-out` from 1 to 0 overshoots below zero and flips the leaves inside out.
 
 Cursor sprout. DOM to add in `Prelaunch::Prelaunch`, `M:port/launcher/prelaunch.cpp:58-65`: each menu button gets a first child `<cursor-sprout><leaf class="l"/><leaf class="r"/></cursor-sprout>`.
 
@@ -575,7 +578,7 @@ The Play button:
 
 - Always uses the `.primary` gradient fill. Text is white with no glow. A `rocket_launch` icon (28dp) sits at the right edge.
 - With no disc it reads `Choose Disc Image` and the icon is `album`. Wiring exists at `M:port/launcher/prelaunch.cpp:100-102`.
-- At rest it has a slow halo: `box-shadow` outer glow `0 0 18dp 2dp rgba(240,73,110,35%)` animating to `0 0 28dp 6dp rgba(240,73,110,55%)`, 2.4s `sine-in-out`, `alternate infinite`. The halo stops while another item has focus.
+- At rest it has a slow halo: a `<play-halo>` layer with the outer glow `0 0 28dp 6dp rgba(240,73,110,55%)`, breathing by `transform` (scale 0.98 x 0.9 to 1.025 x 1.12), 3.4s `sine-in-out`, `alternate infinite`. It fades in (0.6s `sine-in-out`) while Play or nothing has focus and out (0.35s `cubic-out`) while another item has it, instead of stopping.
 
 Menu order: Play, Multiplayer, Mods, Settings, Quit. Mods exists since M5.2, Multiplayer since M5.3b (section 8.4). Six items of 56dp plus a 68dp Play and 10dp gaps come to 398dp, which fits the 1080dp and 720dp frames. Future items are not shown as disabled placeholders; they appear when they exist.
 
@@ -916,7 +919,7 @@ DOM inside `prelaunch-background`:
 | `bd-stars.twinkle` | `stars-near.png` offset by `(137dp, 61dp)`, with the twinkle recipe |
 | `bd-sun` | 900dp x 520dp ellipse centred at (70%, 78%). `radial-gradient(ellipse at 50% 100%, rgba(255,197,107,70%) 0%, rgba(255,138,61,40%) 30%, rgba(242,92,59,16%) 55%, rgba(107,58,122,0%) 80%)`. Opacity 0.85 to 1 over 6s, `sine-in-out`, alternate |
 | `bd-planet` | A circle 240vw wide, `left: -70vw; top: 72vh`, `border-radius: 50%`. Fill `radial-gradient(circle at 60% 0%, #7BD66A 0%, #2E9A5B 14%, #14605A 34%, #0B2F4A 62%, #071A30 100%)`. Atmosphere: `box-shadow: 0 0 60dp 10dp rgba(127,216,255,32%), inset 0 6dp 30dp 0 rgba(185,242,124,35%)`. Only the top arc is on screen: a curved green horizon lit from behind at the right |
-| `bd-ship` | `ship.png`, 220dp x 220dp, centred at (72%, 34%), rotated -18 degrees (nose up and to the left, as if arriving). Bob recipe, plus `rotate(-20deg)` to `rotate(-16deg)` over 7s |
+| `bd-ship` | `ship.png`, 220dp x 220dp, centred at (72%, 34%), rotated -18 degrees (nose up and to the left, as if arriving). Bob recipe, plus `rotate(-20deg)` to `rotate(-16deg)` over 9s |
 | `bd-flame` | Under the ship's tail: 36dp x 70dp, `radial-gradient(ellipse at 50% 0%, #FFF3B0 0%, #FFB13B 35%, rgba(242,92,59,0%) 75%)`. `scaleY(0.8)` to `scaleY(1.15)` over 0.18s, linear, alternate infinite |
 | `bd-spark` r, y, b | Three 10dp circles (`#E8392B`, `#FFD23F`, `#2F7BEA`), each with a glow `0 0 10dp 2dp` of its own colour at 60%. They trail behind the ship at 60dp, 92dp and 124dp along its tail direction. Each has the bob recipe with a phase offset of 0.4s, 0.8s and 1.2s. They read as three little lights following the ship |
 
@@ -1012,7 +1015,7 @@ Notify only. The action opens `https://github.com/owallzz/moonsprout/releases/la
 | `available` | A pill button, 36dp tall, padding `0 16dp 0 8dp`. Fill `linear-gradient(180deg, #FFE27A, #FFD23F)`, text `--color-ink` in Fredoka 600 16dp: "Update available: v0.4.0". A 24dp orb at the left holds a `psychiatry` sprout icon in `--color-leaf-deep`; an `open_in_new` icon (16dp) sits at the right |
 | `failed` | "Couldn't check for updates" in `--color-muted`, 15dp. It fades out after 6s. No toast and no modal |
 
-On first appearing, the pill uses the sprout-in recipe with `--ease-bloom` (0.5s), once. Its orb icon then has the leaf-sway loop. Focus order: reachable with Right from the menu or from "Change", and with Down from Quit when no "Change" link is shown (with one, Down from Quit goes to "Change", which sits directly under the column; Left from the pill goes back to it). On 16:9 and wider windows the pill sits in the version row, level with the disc line, so the bottom row reads "Change ... pill" in focus order.
+On first appearing, the pill uses the sprout-in recipe (0.42s `back-out`), once. `elastic-out` was tried and wobbled the small pill several times before it settled. Its orb icon then has the leaf-sway loop. Focus order: reachable with Right from the menu or from "Change", and with Down from Quit when no "Change" link is shown (with one, Down from Quit goes to "Change", which sits directly under the column; Left from the pill goes back to it). On 16:9 and wider windows the pill sits in the version row, level with the disc line, so the bottom row reads "Change ... pill" in focus order.
 
 ### 6.8 Entrance
 
@@ -1022,18 +1025,19 @@ t = 0 is the first frame after `open` is set (`M:port/launcher/prelaunch.cpp:146
 |---|---|---|
 | 0 to 600 | `body` | `filter: opacity(0)` to `opacity(1)`, 0.6s `cubic-out` (Dusklight: 1s after 0.2s, `rml/prelaunch.rcss:16-17`) |
 | 0 to 800 | `prelaunch-gradient`, `prelaunch-vignette` | opacity 0 to 1, `sine-in-out` |
-| 150 to 570 | eyebrow and wordmark | `translateY(16dp)` to 0, 0.42s `back-out`; opacity 0.3s `cubic-out` |
-| 450 to 870 | wordmark leaf layer | sprout in (scale 0 to 1, origin at the stem base), 0.42s `back-out`; then the leaf-sway loop |
-| 300 + 70n, lasting 320 | menu button n (0 = Play) | `translateX(-20dp)` to 0, 0.32s `back-out`; opacity 0.24s `cubic-out` |
-| 650 to 950 | `disc-info` | `translateY(10dp)` to 0, 0.3s `cubic-out`, with opacity |
-| 720 to 1020 | `version-info`, prompts | same |
-| 1020 | all menu buttons | add `anim-done`; Play takes focus |
+| 100 to 700 | eyebrow and wordmark | `translateY(18dp)` to 0, 0.6s `quintic-out`; opacity 0.4s `quadratic-out` |
+| 420 to 920 | wordmark leaf layer | sprout in (scale 0 to 1, origin at the stem base), 0.5s `back-out`; then the leaf-sway loop |
+| 240 + 60n, lasting 500 | menu button n (0 = Play) | `translateX(-24dp)` to 0, 0.5s `quintic-out`; opacity 0.3s `quadratic-out` |
+| 580 to 1030 | `disc-info` | `translateY(10dp)` to 0, 0.45s `quintic-out`; opacity 0.35s `quadratic-out` |
+| 640 to 1090 | `version-info`, prompts | same |
+| 1100 | all menu buttons | add `anim-done`; Play takes focus |
 
 Implementation:
 
 - Keep the `.intro-item` and `.delay-N` classes (`rml/prelaunch.rcss:405-442`) with the delays above.
-- Because the `back-out` rule from section 4.1 applies, opacity and transform need separate entries in the `transition` list: `transition: opacity 0.24s 0.3s cubic-out, transform 0.32s 0.3s back-out;`.
-- Input is accepted from t = 0. Any confirm press before 1020 ms snaps the entrance to its end state by adding the class `intro-skip`, which sets all transitions to 0s.
+- The parts glide in on a long ease-out rather than overshooting: only the leaf, which grows, keeps `back-out`. Each fade is shorter than its move, so a part is fully bright while it is still settling. Opacity and transform have separate entries in the `transition` list: `transition: opacity 0.3s 0.24s quadratic-out, transform 0.5s 0.24s quintic-out;`.
+- `kEntranceSeconds` in `prelaunch.cpp` must not end before the last move: dropping `.intro-item` removes the transitions, which would snap anything still moving.
+- Input is accepted from t = 0. Any confirm press before 1100 ms snaps the entrance to its end state by adding the class `intro-skip`, which sets all transitions to 0s.
 - When the document is recreated after a disc is chosen (`show_prelaunch`, `M:port/launcher/launcher.cpp:99-106`), it starts with `intro-skip` and with the backdrop opaque, so the screen does not replay the entrance or flash.
 
 ### 6.9 From backdrop to live scene
@@ -1094,6 +1098,8 @@ the still backdrop's ship takes off on its own nominal times instead: `ignite` 2
 | `handoff` +150 to +1750 | `launch-flash` | opacity 1 to 0, 1.6s `quadratic-in` (`kRevealMs`); the letterbox bars stay above it and slide out, over the title section's own fade-in from black, so the two read as one move |
 | `handoff` (about 17660) | input | Game input is unblocked as the menu hands over (`sync_input_block`), so the title answers during the dissolve |
 | `handoff` +1750 (about 19400) | document | `hide(true)` |
+
+Play's press, spring and pluck and its halo's flare are keyframe animations, which RmlUi refuses to start on a property that a transition is still moving (`Could not animate property ...`): a press released less than 0.2 s before, or the halo still fading in, used to make Play vanish with no animation at all. `launch-full` therefore only stops those transitions (Play held at `scale(1)`, the halo at 0.6), and `launch-go`, set by `prelaunch.cpp` one frame later, starts the keyframes.
 
 Fallbacks:
 
