@@ -12,6 +12,7 @@
 #include "restart.hpp"
 #include "scene_bridge.hpp"
 #include "settings.hpp"
+#include "speedrun.hpp"
 #include "texture_packs.hpp"
 #include "video.hpp"
 
@@ -607,6 +608,7 @@ void set_multiplayer_handoff(const std::string& json) {
 
 void on_disc_opened(const std::string& discPath) {
     texture_packs::on_disc_opened(discPath);
+    speedrun::on_game_boot(); // the game boots next: Vanilla Rules mode, set seed
 }
 
 std::string startup_disc() {
@@ -756,6 +758,7 @@ bool log_fps() {
 }
 
 void shutdown() {
+    speedrun::shutdown(); // the LiveSplit connection
     borealis::config::Registry::global().flush();
     if (sInitialized) {
         ui::shutdown();

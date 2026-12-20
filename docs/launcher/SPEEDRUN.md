@@ -38,3 +38,86 @@ Settings > Interface > Clear Personal Best forgets it.
 ```json
 { "version": 1, "best": { "total": 5025300, "splits": { "Day 1": 812400, "Debt repaid": 5025300 } } }
 ```
+
+Each kind of run keeps a best of its own: `speedrun.json` for normal runs,
+`speedrun-vanilla.json` under Vanilla Rules, and `speedrun-seed-<seed in 8 hex digits>.json` for a
+set seed (for example `speedrun-seed-1A2B3C4D.json`). Clear Personal Best clears the one in use.
+
+# The rest of the speedrun kit
+
+Settings > Interface > Speedrun also has the tools below. Each is off by default; with all of them
+off the game plays exactly as on the GameCube.
+
+| Piece | Where |
+|---|---|
+| Seed text, derivation | `port/launcher/seed.{hpp,cpp}` (shared with a future randomizer), tested by `tests/speedrun_test.cpp` |
+| Cave seed hook | `p2_game_cave_seed` (`port/game/run_state.cpp`), called on the `createRandomMap` line of `src/plugProjectKandoU/baseGameSection.cpp`; host side `p2_host_cave_seed` (`speedrun.cpp`); `p2_rng_seed_thread` (`port/sdk/msl_compat.c`) |
+| Vanilla Rules lock | `speedrun_overlay()` / `lock_speedrun_mode()` (`port/launcher/settings.cpp`), entered by `speedrun::on_game_boot` |
+| Vanilla Rules saves | `p2_host_card_setup` (`speedrun.cpp`), called before `CARDInit` in `src/sysGCU/memoryCard.cpp`; the Save Manager shows the same folder |
+| LiveSplit commands | `port/launcher/livesplit_core.{hpp,cpp}` (pure, tested); connection thread in `livesplit.{hpp,cpp}` |
+| Original HUD | `port/launcher/video.cpp` (`apply_aspect`) |
+
+## Set seed
+
+`interface.speedrunSeed`. With a seed set, every cave sublevel's layout (its rooms, treasures and
+enemies as the generator places them) comes from that seed, so a route can be practised or raced on
+the same caves. Story mode only; challenge mode, versus and online games are never seeded (the
+setting is forced off online, `Net::Forced` with an empty value).
+
+- **Seed text**: `0x` and up to eight hex digits (`0x1A2B3C4D`), digits only for a decimal number
+  up to 4294967295 (eight digits included: `12345678` is decimal), eight hex digits with at least
+  one letter without `0x` (`1A2B3C4D`), or any other text (hashed with FNV-1a 32, so words work).
+  Spaces around it are ignored; empty is off. The log shows the seed as `0x1A2B3C4D`, the form to
+  share; the personal best file name has the same eight digits without `0x`.
+- **Per sublevel**: `seed::derive(seed, "cave:" + <caveinfo file>, <sublevel index>)`, so each
+  sublevel of each cave has a stream of its own and the order caves are visited in does not
+  matter. The log shows each one: `speedrun: set seed: tutorial_1.txt sublevel 1 seed 0x...`.
+- **How**: the game generates a sublevel inside its load, on the DVD thread, whose `rand()` draws
+  normally come from the shared OTHER stream (`p2_net.h`). `p2_rng_seed_thread` gives that thread a
+  stream of its own starting at the sublevel's seed for the generation; without a seed the hook
+  puts the thread back on OTHER, so nothing else changes. Online sessions do not need it: their
+  DVD hand-off already keeps those draws on SIM.
+
+## Vanilla Rules
+
+`interface.speedrunVanilla`, applied when the game boots (a restart in game; on the start menu it
+applies at Play, or by a short relaunch once the game has booted behind the menu). Offline only.
+
+- **Settings**: a `speedrun mode` overlay (priority 500, above the command line and the environment,
+  below netplay) locks every `Net::Synced` setting to its default (all of `cheat.*` today, and any
+  gameplay setting marked Synced later, with no change to this code), plus Fast Forward off and no
+  set seed. Locked rows say "Locked by Vanilla Rules speedrun mode."
+- **Saves**: the memory card lives in `<user data>/speedrun/` (`speedrun/USA/Card A/` for the GCI
+  folder, `speedrun/MemoryCardA.USA.raw` for a card image), so a run starts from its own file
+  select and never overwrites a normal save. The Save Manager shows that folder while the mode is
+  on.
+- **Personal best**: `speedrun-vanilla.json`.
+
+## LiveSplit
+
+`interface.speedrunLiveSplit` and `interface.speedrunLiveSplitAddress` (default
+`localhost:16834`; `host`, `host:port` and `[ipv6]:port` work). Needs the Speedrun Timer on. In
+LiveSplit: right-click > Control > Start TCP Server, and compare against Game Time.
+
+The port sends LiveSplit Server's text commands, one per line:
+
+| When | Commands |
+|---|---|
+| a run starts | `reset`, `starttimer`, `initgametime`, `pausegametime`, `setgametime H:MM:SS.fff` |
+| while it runs | `setgametime` every 250 ms of run time |
+| a split (the finish too) | `setgametime <split time>`, `split` |
+| abandoned before the finish | `reset` |
+
+Game Time is the port's run clock, the same time as the in-game pill (loads count, time the port
+holds the game does not); LiveSplit's Real Time is its own clock. A finished run stays up in
+LiveSplit until the next run starts. The connection runs on a thread of its own and is retried
+every 3 seconds (a connect gives up after 1.5 s); after it (re)connects the run in progress is sent
+again from its start, so LiveSplit catches up (Real Time then counts from the reconnect; a run that
+already finished is not sent again). A connection LiveSplit closes is noticed within a second. The
+Speedrun section's LiveSplit Status row shows the connection.
+
+## Original HUD
+
+`interface.speedrunOriginalHud` keeps the HUD in its original centred 4:3 place whatever HUD Layout
+says (HUD Layout is greyed out while it is on). For capture and route tools that read the screen,
+such as CaveGen layouts, also set Video > Aspect Ratio to Original (4:3).

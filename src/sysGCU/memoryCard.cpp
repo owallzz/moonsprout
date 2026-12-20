@@ -163,7 +163,7 @@ bool MemoryCardMgr::cardFormat(ECardSlot slot)
 void MemoryCardMgr::init()
 {
 #if TARGET_PC
-	CARDSetLoadType((CARDFileType)gP2Config.cardFileType); CARDInit("GPVE", "01"); // Aurora needs the game/maker code for its save files; backend.cardFileType picks GCI folder or card image
+	CARDSetLoadType((CARDFileType)gP2Config.cardFileType); p2_host_card_setup(); CARDInit("GPVE", "01"); // Aurora needs the game/maker code for its save files; backend.cardFileType picks GCI folder or card image
 #else
 	CARDInit();
 #endif

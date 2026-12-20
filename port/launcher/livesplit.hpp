@@ -7,7 +7,9 @@
 
 #include "speedrun_core.hpp"
 
+#include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace mppm::speedrun::livesplit {
 
@@ -21,8 +23,5 @@ Status status();
 std::string address();
 
 void shutdown();
-
-// "host:port", "host" (port 16834) or "" (localhost:16834). False when the text is not usable.
-bool parse_address(std::string_view text, std::string& host, uint16_t& port);
 
 } // namespace mppm::speedrun::livesplit

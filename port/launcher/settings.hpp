@@ -251,6 +251,11 @@ struct Settings {
         Var<HudMaxAspect> hudMaxAspect;
         Var<bool> speedrunTimer;                  // speedrun.hpp: off by default
         Var<bool> speedrunCaveSplits;             // also split on every cave sublevel
+        Var<std::string> speedrunSeed;            // set seed for cave layouts; "" = off (seed.hpp)
+        Var<bool> speedrunVanilla;                // Vanilla Rules mode: locks gameplay settings, own saves
+        Var<bool> speedrunLiveSplit;              // feed LiveSplit Server (livesplit.hpp)
+        Var<std::string> speedrunLiveSplitAddress; // host:port of LiveSplit Server
+        Var<bool> speedrunOriginalHud;            // force the centred 4:3 HUD
         Var<bool> advancedSettings;
         Var<bool> presetChosen;                   // hidden: the first-run preset was answered
         Var<std::string> lastSeenVersion;         // hidden: for the "what's new" notice
@@ -352,6 +357,14 @@ borealis::config::Overlay& cvar_overlay();
 borealis::config::Overlay& env_overlay();
 // Netplay overlay (priority 1000, locks its vars). Filled by net_lock_settings (SETTINGS 14).
 borealis::config::Overlay& net_overlay();
+
+// Vanilla Rules speedrun mode (interface.speedrunVanilla, docs/launcher/SPEEDRUN.md): priority 500,
+// locks its vars, below the netplay overlay. Filled by lock_speedrun_mode.
+borealis::config::Overlay& speedrun_overlay();
+// Locks every Net::Synced var to its default, game.fastForward off and interface.speedrunSeed empty.
+// speedrun::on_game_boot calls it when the mode is on as the game boots.
+void lock_speedrun_mode();
+bool speedrun_mode_locked();
 
 // Applies "key=value" overrides into cvar_overlay(). Unknown keys and bad values are reported on
 // stderr and skipped. Returns the number applied.

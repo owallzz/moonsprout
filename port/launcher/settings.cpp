@@ -203,6 +203,11 @@ std::vector<Meta> build_meta() {
         meta(s.interface.hudMaxAspect),
         meta(s.interface.speedrunTimer),
         meta(s.interface.speedrunCaveSplits),
+        meta(s.interface.speedrunSeed, {.net = X, .netValue = ""}),
+        meta(s.interface.speedrunVanilla, {.apply = RS}),
+        meta(s.interface.speedrunLiveSplit),
+        meta(s.interface.speedrunLiveSplitAddress),
+        meta(s.interface.speedrunOriginalHud),
         meta(s.interface.advancedSettings),
         meta(s.interface.presetChosen),
         meta(s.interface.lastSeenVersion),
@@ -351,6 +356,11 @@ Settings::Settings()
           .hudMaxAspect{"interface.hudMaxAspect", HudMaxAspect::Ratio16x9},
           .speedrunTimer{"interface.speedrunTimer", false},
           .speedrunCaveSplits{"interface.speedrunCaveSplits", false},
+          .speedrunSeed{"interface.speedrunSeed", ""},
+          .speedrunVanilla{"interface.speedrunVanilla", false},
+          .speedrunLiveSplit{"interface.speedrunLiveSplit", false},
+          .speedrunLiveSplitAddress{"interface.speedrunLiveSplitAddress", "localhost:16834"},
+          .speedrunOriginalHud{"interface.speedrunOriginalHud", false},
           .advancedSettings{"interface.advancedSettings", false},
           .presetChosen{"interface.presetChosen", false},
           .lastSeenVersion{"interface.lastSeenVersion", ""},
@@ -388,8 +398,8 @@ MenuApply menu_apply(const Meta& m) {
     // Overrides of the Apply default (live_options_design 3.5).
     const VarBase* const kLive[] = {&s.video.msaa, &s.interface.liveBackground, &s.interface.sceneArea,
         &s.interface.sceneTime, &s.interface.sceneMusic};
-    const VarBase* const kAtBoot[] = {&s.backend.discPath, &s.backend.cardFileType, &s.audio.enabled,
-        &s.audio.outputDevice, &s.tools.audioDumpPath};
+    const VarBase* const kAtBoot[] = {&s.backend.discPath, &s.backend.cardFileType, &s.interface.speedrunVanilla,
+        &s.audio.enabled, &s.audio.outputDevice, &s.tools.audioDumpPath};
     if (std::ranges::find(kLive, m.var) != std::end(kLive)) {
         return MenuApply::Live;
     }
@@ -462,6 +472,29 @@ Overlay& env_overlay() {
 Overlay& net_overlay() {
     static Overlay sOverlay{"netplay", {.priority = 1000, .releaseOnUserSet = false}};
     return sOverlay;
+}
+
+Overlay& speedrun_overlay() {
+    static Overlay sOverlay{"speedrun mode", {.priority = 500, .releaseOnUserSet = false}};
+    return sOverlay;
+}
+
+void lock_speedrun_mode() {
+    auto& s = settings();
+    speedrun_overlay().clear();
+    // Every Synced var is part of the simulation (the cheats today, gameplay options later), so the
+    // GameCube rules are their defaults; new Synced vars are covered without a change here.
+    for (const Meta& m : settings_meta()) {
+        if (m.net == Net::Synced) {
+            m.setOverlayDefault(speedrun_overlay(), *m.var);
+        }
+    }
+    speedrun_overlay().set(s.game.fastForward, false);
+    speedrun_overlay().set(s.interface.speedrunSeed, std::string{});
+}
+
+bool speedrun_mode_locked() {
+    return !speedrun_overlay().empty();
 }
 
 int apply_cvar_overrides(std::span<const std::string> assignments) {

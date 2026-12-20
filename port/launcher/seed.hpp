@@ -4,8 +4,9 @@
 // code with no game or UI dependency, tested by tests/speedrun_test.cpp.
 //
 // A seed is a 32-bit value. The text form is what a player types and shares:
-//   "0x1A2B3C4D" or "1A2B3C4D"  eight hex digits, taken as they are
-//   "12345"                      a decimal number up to 4294967295
+//   "0x1A2B3C4D"                 0x and up to eight hex digits: the form format() writes, to share
+//   "1A2B3C4D"                   eight hex digits with a letter among them, taken as they are
+//   "12345"                      digits only: a decimal number up to 4294967295 ("12345678" too)
 //   anything else ("moon")       hashed (FNV-1a 32 over the trimmed text), so words work as seeds
 // Leading and trailing spaces are ignored; empty text means "no seed".
 //
