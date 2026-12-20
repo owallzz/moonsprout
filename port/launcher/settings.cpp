@@ -167,6 +167,7 @@ std::vector<Meta> build_meta() {
         meta(s.audio.outputMode),
         meta(s.audio.muteInBackground),
         meta(s.audio.menuSounds),
+        meta(s.audio.reverb),
         meta(s.audio.enabled, {.apply = RS, .env = "MPPM_AUDIO"}),
         meta(s.audio.outputDevice, {.apply = RS}),
         // GAMEPLAY
@@ -307,6 +308,7 @@ Settings::Settings()
           .outputMode{"audio.outputMode", SoundOutput::Stereo},
           .muteInBackground{"audio.muteInBackground", false},
           .menuSounds{"audio.menuSounds", true},
+          .reverb{"audio.reverb", true},
           .enabled{"audio.enabled", true},
           .outputDevice{"audio.outputDevice", ""},
       }
@@ -645,6 +647,7 @@ void bind_game_config() {
     const auto audioDebug = [&s] { p2_audio_set_debug(s.tools.audioDebug.get(), s.tools.audioVoiceLog.get()); };
     mirror(s.tools.audioDebug, audioDebug);
     mirror(s.tools.audioVoiceLog, audioDebug);
+    mirror(s.audio.reverb, [](bool v) { p2_audio_set_effects(v ? 1 : 0); });
     mirror(s.tools.audioDumpPath, [](const std::string& v) { p2_audio_set_dump_path(v.c_str()); });
     mirror(s.tools.schedDebug, [](bool v) { p2_sched_set_debug(v); });
 }

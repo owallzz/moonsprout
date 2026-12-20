@@ -615,6 +615,7 @@ Z), and the C-stick steers the Pikmin group, so there is nothing to invert. The 
 | Sound Output | `audio.outputMode` | enum | `stereo` | `stereo`, `mono` | RT | L | v1.1 |
 | Mute in Background | `audio.muteInBackground` | bool | `false` | | RT | L | v1 |
 | Menu Sounds | `audio.menuSounds` | bool | `true` | | RT | L | v1 |
+| Reverb and Filters | `audio.reverb` | bool | `true` | | RT | L | v1.1 |
 | Enable Audio | `audio.enabled` | bool | `true` | | RS | L | v1, Adv |
 | Output Device | `audio.outputDevice` | string | `""` (system default) | | RS | L | later |
 
@@ -643,6 +644,10 @@ Z), and the C-stick steers the Pikmin group, so there is nothing to invert. The 
 - Hook: on `SDL_EVENT_WINDOW_FOCUS_LOST / _GAINED` in `launcher::handle_event`, call
   `p2_audio_set_master_gain(0)` / restore. Always muted while Aurora is paused
   (`AURORA_PAUSED`, `event.h:25`), whatever this setting says.
+
+**Reverb and Filters**
+- Help: "The echo of caves and indoor areas, and the filters some sounds use, as on the GameCube. Turn off for the dry sound of older builds."
+- Hook: `p2_audio_set_effects` (`port/audio/audio.cpp`): the four FX lines the game configures per scene and the per-voice FIR/IIR filters (`port/audio/dsp_fx.h`). Off leaves oscillator voices playing.
 
 **Menu Sounds**
 - Help: "Play sounds when you move through mppm's menus."

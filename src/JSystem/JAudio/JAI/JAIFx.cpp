@@ -28,6 +28,20 @@ void JAInter::Fx::init()
 		for (u8 i = 0; i < getSceneMax(); i++) {
 			// Very questionable, but it works
 			setScenePointer(i, (reinterpret_cast<u8*>(initOnCodeFxScene) + PC_SWITCH(BE_READ(int, (u8*)init + 0x14 + i * 4), *(int*)((u8*)(&init->mScenePointerOffsets + i)))));
+#if TARGET_PC
+			// The scene's four FX line configs are big-endian file data that JASDsp::setFXLine
+			// reads natively (and indexes SEND_TABLE with): swap them to host order, once.
+			for (int line = 0; line < 4; line++) {
+				JASDsp::FxlineConfig_& cfg = mFxconfigTable[i][line];
+				p2_swap(cfg._02);
+				p2_swap(cfg._04);
+				p2_swap(cfg._06);
+				p2_swap(cfg._08);
+				p2_swap(cfg._0A);
+				p2_swap(cfg.mBufferCount);
+				p2_swap_array(cfg._10, 8);
+			}
+#endif
 		}
 		for (u8 i = 0; i < 4; i++) {
 			if (getBufferSizeMax(i) != 0) {
