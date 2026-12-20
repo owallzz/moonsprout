@@ -37,6 +37,7 @@
 
 extern "C" int p2_game_main();       // src/sysBootupU/sysBootup.cpp
 extern "C" void p2_os_thread_init(); // port/sdk/os_thread.cpp
+extern "C" void p2_host_timer_init(); // port/sdk/host_timer.cpp
 extern "C" void p2_host_block_begin();
 extern "C" void p2_host_block_end();
 extern "C" void p2_os_shutdown();    // port/sdk/os_thread.cpp
@@ -1085,6 +1086,9 @@ int main(int argc, char** argv)
 	// Keep the default SIGINT/SIGTERM behaviour: SDL would turn them into a quit event that a stuck
 	// game loop never reads.
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	// 1 ms timer resolution on Windows for the whole run (the retrace timer and the audio threads
+	// sleep with the standard library); released by the OS when the process exits.
+	p2_host_timer_init();
 	p2_net_init(argc, argv); // online harness flags and environment (M5.1a); no-op without them
 	p2_mods_init(argc, argv); // data-mod flags and environment (M5.2); no file access
 	mppm::probe::init(late_sample_margin_us());
