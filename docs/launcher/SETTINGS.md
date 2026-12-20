@@ -449,7 +449,10 @@ since phase 3)
   pauses and two-player games keep their original 30 pictures a second, and the HUD still changes
   30 times a second." The Experimental badge for rates above 60 sits on the Frame Rate row.
 - Supported rate: 60 FPS. When the cap is within 5 Hz of twice the section's tick rate (60 FPS,
-  or Match Display on a 59.94 / 60 Hz screen) a 30 Hz tick gets one in-between picture, and that
+  or Match Display on a 59.94 / 60 Hz screen) every tick's own picture is shown and the tick gets one
+  in-between picture, scheduled at the tick's midpoint on the retrace grid (`present_due` restarts
+  the present schedule there, not one interval after the tick's present, which dropped the
+  in-between whenever the tick drew slowly). That
   picture is drawn at exactly `alpha = 0.5` whenever its wall-time alpha falls in 0.25-0.75. Every
   picture then moves the game by the same half step, so wake-up and present jitter cannot make the
   motion uneven; a picture outside that window (a hitch) uses its wall-time alpha. Faster rates
