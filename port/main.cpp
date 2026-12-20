@@ -1090,9 +1090,11 @@ static bool launcherFrame()
 // shipped initial_pipeline_cache.db it merges in) on a background thread from start-up. A draw
 // whose pipeline is not built yet waits for it (port/launcher/video.cpp), which froze the title and
 // scene changes for up to seconds on a cold cache, and the audio repeated its last buffer meanwhile.
-// So the game does not start until the warm-up is done; the overlay's "Preparing N shaders" pill
-// shows the progress. Only the first run after an install or a driver change takes long: later runs
-// rebuild from the GPU driver's own cache. MPPM_SHADER_WARMUP=0 skips the wait (diagnostics).
+// The warm-up now runs on several workers and a draw that waits builds its own pipeline at once
+// (Aurora patch 0011), so the start menu and the title show while the warm-up continues behind
+// them, with the overlay's "Preparing N shaders" pill as its progress. MPPM_SHADER_WARMUP=1
+// restores the old behaviour: hold the start of the game, and the start menu, on a black screen
+// until every known pipeline is built.
 // Aurora's pipeline thread updates the counters through std::atomic_ref (gfx/pipeline_cache.cpp),
 // so they are read atomically too. aurora_get_stats() only hands out a const view of a non-const
 // object, so the const_cast is safe.
@@ -1108,7 +1110,7 @@ static uint32_t load_pipeline_stat(const uint32_t& stat)
 static void wait_for_shader_warmup()
 {
 	const char* env = std::getenv("MPPM_SHADER_WARMUP");
-	if ((env != nullptr && std::strcmp(env, "0") == 0) || p2_net_headless() != 0) {
+	if (env == nullptr || env[0] == '\0' || std::strcmp(env, "0") == 0 || p2_net_headless() != 0) {
 		return;
 	}
 	const AuroraStats* stats = aurora_get_stats();

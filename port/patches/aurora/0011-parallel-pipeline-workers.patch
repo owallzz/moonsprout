@@ -1,5 +1,5 @@
 diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
-index cf2dd27..26fdf05 100644
+index cf2dd27..77f5bfb 100644
 --- a/lib/gfx/pipeline_cache.cpp
 +++ b/lib/gfx/pipeline_cache.cpp
 @@ -24,6 +24,8 @@
@@ -20,7 +20,50 @@ index cf2dd27..26fdf05 100644
  static std::atomic_bool g_pipelineThreadEnd = false;
  static std::condition_variable g_pipelineQueueCv;
  static std::condition_variable g_pipelineReadyCv;
-@@ -955,22 +957,36 @@ static void pipeline_cache_writer() {
+@@ -460,13 +462,23 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
+   bool createdPipeline = false;
+   uint32_t pipelineCount = 0;
+   bool queued = false;
++  std::optional<PendingPipeline> inlinePending;
+   {
+     std::scoped_lock guard{g_pipelineMutex};
+     auto pipelineIt = g_pipelines.find(runtimeKey);
+     if (pipelineIt != g_pipelines.end()) {
+       pipelineReady = true;
+     } else if (g_pendingPipelines.contains(runtimeKey)) {
+-      if (blocking && !g_hasPipelineThread) {
++      if (blocking && g_hasPipelineThread) {
++        // A draw is waiting for it now. Build it on this thread instead of queueing it behind the
++        // pipelines the workers are building: the warm-up keeps running while the menu and title
++        // draw, and a draw then waits for its own pipeline only. If a worker has already taken it,
++        // fall through and wait for that worker.
++        inlinePending = take_pending_pipeline(runtimeKey);
++      }
++      if (inlinePending) {
++        // built below, outside the lock
++      } else if (blocking && !g_hasPipelineThread) {
+         auto pending = take_pending_pipeline(runtimeKey);
+         if (pending) {
+           auto result = pending->create();
+@@ -510,6 +522,17 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
+     }
+   }
+ 
++  if (inlinePending) {
++    auto result = inlinePending->create();
++    pipelineCount = result.pipeline_count();
++    {
++      std::lock_guard lock{g_pipelineMutex};
++      g_pipelines.try_emplace(runtimeKey, std::move(result));
++    }
++    pipelineReady = true;
++    notify_pipeline_ready(true, pipelineCount);
++  }
++
+   if (createdPipeline) {
+     notify_pipeline_ready(queued, pipelineCount);
+   }
+@@ -955,22 +978,36 @@ static void pipeline_cache_writer() {
    }
  }
  
@@ -63,7 +106,7 @@ index cf2dd27..26fdf05 100644
        } else if (g_pipelineQueue.empty() && g_backgroundPipelineQueue.empty()) {
          return;
        }
-@@ -987,7 +1003,6 @@ static void pipeline_worker() {
+@@ -987,7 +1024,6 @@ static void pipeline_worker() {
        std::lock_guard lock{g_pipelineMutex};
        g_pipelines.try_emplace(pending.hash, std::move(result));
        g_pendingPipelines.erase(pending.hash);
@@ -71,7 +114,7 @@ index cf2dd27..26fdf05 100644
      }
      if (!g_hasPipelineThread) {
        g_pipelinesPerFrame += std::max(1u, pipelineCount);
-@@ -1153,7 +1168,12 @@ void initialize_pipeline_cache() {
+@@ -1153,7 +1189,12 @@ void initialize_pipeline_cache() {
      g_hasPipelineThread = false;
    } else {
      g_hasPipelineThread = true;
@@ -85,7 +128,7 @@ index cf2dd27..26fdf05 100644
    }
  
    const size_t loadedCount = load_pipeline_cache();
-@@ -1172,7 +1192,10 @@ void shutdown_pipeline_cache() {
+@@ -1172,7 +1213,10 @@ void shutdown_pipeline_cache() {
      g_pipelineThreadEnd = true;
      g_pipelineQueueCv.notify_all();
      g_pipelineReadyCv.notify_all();
