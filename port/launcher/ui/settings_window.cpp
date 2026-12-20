@@ -624,6 +624,8 @@ bool var_modified(const VarBase& var) {
     check(static_cast<FpsCounter*>(nullptr));
     check(static_cast<SoundOutput*>(nullptr));
     check(static_cast<TitleSeason*>(nullptr));
+    check(static_cast<CutsceneSkip*>(nullptr));
+    check(static_cast<CaveSaves*>(nullptr));
     check(static_cast<GlassEffects*>(nullptr));
     check(static_cast<SceneArea*>(nullptr));
     check(static_cast<SceneTime*>(nullptr));
@@ -2004,6 +2006,26 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
         });
     rows.toggle(s.game.pauseInBackground,
         {.label = "Pause in Background", .help = "Pause the game when you switch to another window."});
+
+    rows.section("Story");
+    rows.choices(s.game.cutsceneSkip,
+        {{CutsceneSkip::Original, "As Original"}, {CutsceneSkip::AnyButton, "Any Button"},
+            {CutsceneSkip::Auto, "Automatically"}},
+        {
+            .label = "Skip Cutscenes",
+            .help = "As Original keeps the GameCube rules: START skips most cutscenes, and some, such as "
+                    "bringing a treasure to the ship, can't be skipped. Any Button lets START or any action "
+                    "button skip every cutscene. Automatically skips them all for you, story scenes too.",
+        });
+    rows.choices(s.game.caveSaves,
+        {{CaveSaves::EveryFloor, "Every Floor"}, {CaveSaves::EntranceOnly, "Entrance Only"},
+            {CaveSaves::Off, "Off"}},
+        {
+            .label = "Save in Caves",
+            .help = "The game saves on the way into a cave and before each new floor. Entrance Only saves "
+                    "just when you go in; Off never saves in caves, so quitting mid-cave goes back to your "
+                    "last save above ground.",
+        });
 
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,

@@ -657,6 +657,22 @@ bool MoviePlayer::update(Controller* input1, Controller* input2)
 				mTextControl->update(input1, input2);
 			}
 		}
+#if TARGET_PC
+		// host: game.cutsceneSkip. Any Button: START or any action button skips every cutscene,
+		// the never-skippable ones (treasure collection, course landings, ...) included.
+		// Automatically: the same cutscenes end as soon as they start playing. Neither skips while a
+		// cutscene waits on a message box (mSuspend), as the original does not.
+		if (gP2Config.cutsceneSkip != 0 && mDemoState == DEMOSTATE_Playing && !mStudioControl->mSuspend) {
+			const u32 skipButtons = Controller::PRESS_ABXYLRZ | Controller::PRESS_START;
+			const bool pressed    = mFlags.isSet(MVP_DoSkip)
+			                     && ((input1->getButtonDown() & skipButtons) || (input2 && (input2->getButtonDown() & skipButtons)));
+			if (gP2Config.cutsceneSkip == 2 || pressed) {
+				OSReport("mppm: cutscene %s skipped (%s)\n", mCurrentConfig->mMovieNameBuffer2,
+				         gP2Config.cutsceneSkip == 2 ? "auto" : "button");
+				skip();
+			}
+		} else
+#endif
 		if (mDemoState == DEMOSTATE_Playing && mFlags.isSet(MVP_DoSkip) && !mStudioControl->mSuspend) {
 			if (((input1->getButtonDown() & Controller::PRESS_ABXYLRZ) || (input2 && (input2->getButton() & Controller::PRESS_ABXYLRZ)))
 			    && mCurrentConfig->isSkippable()) {

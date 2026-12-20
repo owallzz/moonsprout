@@ -38,6 +38,9 @@ enum class Resampler : uint8_t { Bilinear, Area };
 enum class FpsCounter : uint8_t { Off, TopLeft, TopRight, BottomLeft, BottomRight };
 enum class SoundOutput : uint8_t { Stereo, Mono };
 enum class TitleSeason : uint8_t { Original, Spring, Summer, Autumn, Winter };
+// SETTINGS 6. The first value of each keeps the GameCube behaviour.
+enum class CutsceneSkip : uint8_t { Original, AnyButton, Auto };
+enum class CaveSaves : uint8_t { EveryFloor, EntranceOnly, Off };
 enum class GlassEffects : uint8_t { Off, Blur, Full };
 enum class SceneArea : uint8_t { Forest, Tutorial, Yakushima, Last, Season };
 enum class SceneTime : uint8_t { Morning, Day, Evening, Night, Clock };
@@ -91,6 +94,15 @@ constexpr auto config_enum_values(TitleSeason) {
         {Summer, "summer"},
         {Autumn, "autumn"},
         {Winter, "winter"}});
+}
+constexpr auto config_enum_values(CutsceneSkip) {
+    using enum CutsceneSkip;
+    return borealis::config::enum_table<CutsceneSkip>({{Original, "original"}, {AnyButton, "any-button"}, {Auto, "auto"}});
+}
+constexpr auto config_enum_values(CaveSaves) {
+    using enum CaveSaves;
+    return borealis::config::enum_table<CaveSaves>(
+        {{EveryFloor, "every-floor"}, {EntranceOnly, "entrance-only"}, {Off, "off"}});
 }
 constexpr auto config_enum_values(GlassEffects) {
     using enum GlassEffects;
@@ -218,6 +230,8 @@ struct Settings {
         Var<bool> skipBootLogos;
         Var<bool> idleDemo;
         Var<TitleSeason> titleSeason;
+        Var<CutsceneSkip> cutsceneSkip;           // original = the GameCube's skip rules
+        Var<CaveSaves> caveSaves;                 // every-floor = the GameCube's save before each sublevel
         Var<bool> fastForward;                    // later
     } game;
 
