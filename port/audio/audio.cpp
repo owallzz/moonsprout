@@ -47,6 +47,8 @@ extern "C" int p2_audio_enabled(void)
 }
 
 // Settings the mixer and AI threads read: set by the launcher (p2_host.h), read lock-free here.
+extern "C" void p2_st_ev(char k, long long a, long long b); // TEMP
+
 namespace {
 std::atomic<float> g_masterGain{1.0f};
 std::atomic<float> g_duckTarget{1.0f}; // mute in background / pause in menu; ramped in the mixer
@@ -176,6 +178,10 @@ void aiThreadMain()
 		}
 
 		// The DMA buffer holds host-order s16 pairs in right/left order; SDL wants left/right.
+		const int st_q = SDL_GetAudioStreamQueued(g_stream); // TEMP
+		static u32 st_lastGen = ~0u; // TEMP
+		const bool st_rep = gen == st_lastGen; // TEMP
+		st_lastGen = gen; // TEMP
 		const u32 count = len / 2;
 		swapped.resize(count);
 		const s16* src = reinterpret_cast<const s16*>(addr);
@@ -196,6 +202,8 @@ void aiThreadMain()
 		static u32 s_raisedGen = ~0u;
 		static auto s_raisedAt = std::chrono::steady_clock::now();
 		const auto now         = std::chrono::steady_clock::now();
+		const bool st_re = gen == s_raisedGen && now - s_raisedAt > std::chrono::milliseconds(50); // TEMP
+		p2_st_ev('A', st_q, (st_rep ? 1 : 0) | (st_re ? 2 : 0) | ((long long)len << 8)); // TEMP
 		if (gen != s_raisedGen || now - s_raisedAt > std::chrono::milliseconds(50)) {
 			s_raisedGen = gen;
 			s_raisedAt  = now;
@@ -627,6 +635,7 @@ void DsetupTable(u32 count, uptr voices, uptr, uptr, uptr)
 void DsyncFrame2(u32 subframes, uptr left, uptr right)
 {
 	g_dspFrames++;
+	p2_st_ev('F', 0, 0); // TEMP
 	s16* outL       = reinterpret_cast<s16*>(left);
 	s16* outR       = reinterpret_cast<s16*>(right);
 	const int total = (int)subframes * kSubframeSamples;

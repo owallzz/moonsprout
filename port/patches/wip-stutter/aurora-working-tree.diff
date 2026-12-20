@@ -1,0 +1,753 @@
+diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
+index 56c7aae..3ea46e0 100644
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -116,6 +116,12 @@ typedef struct {
+    * This can be set to 0 to disable allocating this region.
+    */
+   uint32_t mem2Size;
++
++  /*
++   * Leave the window hidden after initialization; the application shows it (window::show_window)
++   * once it has a first frame to present, instead of an uncleared surface while it loads.
++   */
++  bool startHidden;
+ } AuroraConfig;
+ 
+ typedef struct {
+@@ -131,10 +137,25 @@ void aurora_shutdown();
+ const AuroraEvent* aurora_update();
+ bool aurora_begin_frame();
+ void aurora_end_frame();
++/**
++ * For a frame with no GX drawing (e.g. the game is held while a menu is open): call between
++ * aurora_begin_frame and aurora_end_frame to keep the previous frame's picture instead of clearing
++ * the EFB, so it shows under the UI again. Returns false (and changes nothing) when this frame has
++ * already drawn, or when the EFB was recreated since the last frame (window resize, aspect lock,
++ * frame buffer scale): the old picture is gone, so the caller should draw a new one.
++ */
++bool aurora_preserve_frame();
+ 
+ void aurora_set_log_level(AuroraLogLevel level);
+ void aurora_set_pause_on_focus_lost(bool value);
+ void aurora_set_background_input(bool value);
++/**
++ * mppm: when true, a GX or clear draw whose pipeline is not built yet waits for it (the frame
++ * stalls) instead of being skipped for that frame. Skipped draws show as half-built pictures
++ * (missing geometry, untextured quads) while a cold pipeline cache fills; prewarmed and cached
++ * pipelines never wait. Default false (Aurora's asynchronous behaviour).
++ */
++void aurora_set_blocking_pipelines(bool value);
+ void aurora_set_resampler(AuroraSampler sampler);
+ /** Sets the clock timescale. Default 1.0f. 0.0f is paused. Range 0.0f-16.0f. */
+ void aurora_set_timescale(float scale);
+@@ -142,6 +163,14 @@ void aurora_set_timescale(float scale);
+ AuroraBackend aurora_get_backend();
+ const AuroraBackend* aurora_get_available_backends(size_t* count);
+ float aurora_get_timescale();
++/**
++ * Like aurora_end_frame, but submits the frame's commands without acquiring a surface texture or
++ * presenting: the EFB still holds the frame's picture for the next frame. For frame-rate limits
++ * that skip presents without slowing the caller.
++ */
++void aurora_end_frame_no_present();
++/** Presenting frames ended on this thread whose present the render worker has not finished. */
++uint32_t aurora_presents_in_flight();
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/include/aurora/gfx.h b/include/aurora/gfx.h
+index 94504b1..c35c05d 100644
+--- a/include/aurora/gfx.h
++++ b/include/aurora/gfx.h
+@@ -32,6 +32,14 @@ const AuroraStats* aurora_get_stats();
+ float aurora_get_fps();
+ 
+ void aurora_enable_vsync(bool enabled);
++/*
++ * Runtime picture settings. Anisotropy (clamped to 1-16) feeds the samplers built from the next
++ * frame on. MSAA is clamped to 1 or 4 (the counts every adapter supports for the frame buffer
++ * format); the new count applies at the next surface refresh, which rebuilds the frame buffers
++ * and drops the caches keyed on the old count.
++ */
++void aurora_set_texture_anisotropy(uint16_t max);
++void aurora_set_msaa(uint32_t samples);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/include/dolphin/types.h b/include/dolphin/types.h
+index 01f52f8..2b667bc 100644
+--- a/include/dolphin/types.h
++++ b/include/dolphin/types.h
+@@ -91,7 +91,7 @@ typedef int BOOL;
+ #if defined(__MWERKS__)
+ #define AT_ADDRESS(addr) : (addr)
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+-#elif defined(__GNUC__)
++#elif defined(__GNUC__) || defined(__clang__) // clang-cl too: the decomp puts the attribute after declarators
+ #define AT_ADDRESS(addr)
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+ #elif defined(_MSC_VER)
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index 9430842..9d674a4 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -1,7 +1,9 @@
++#include <atomic>
+ #include <aurora/aurora.h>
+ #include <aurora/time.hpp>
+ 
+ #ifdef AURORA_ENABLE_GX
++#include "gfx/pipeline_cache.hpp"
+ #include "gfx/resources.hpp"
+ #include "gfx/frame.hpp"
+ #include "gfx/recording.hpp"
+@@ -171,7 +173,9 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
+   AURORA_ASSERT(window::create_renderer(), "Failed to initialize SDL renderer: {}", SDL_GetError());
+ #endif
+ 
+-  window::show_window();
++  if (!config.startHidden) {
++    window::show_window();
++  }
+   thread::set_current({
+       .name = "Main thread",
+       .affinity = thread::Affinity::SharedCache,
+@@ -261,7 +265,11 @@ bool begin_frame() noexcept {
+   return true;
+ }
+ 
+-void end_frame() noexcept {
++// Presenting frames ended on the game thread whose render worker callback has not finished yet
++// (aurora_presents_in_flight).
++std::atomic<uint32_t> g_presentsInFlight{0};
++
++void end_frame(bool present = true) noexcept {
+   ZoneScoped;
+ #ifdef AURORA_ENABLE_GX
+   gx::fifo::drain();
+@@ -285,7 +293,10 @@ void end_frame() noexcept {
+   }
+ #endif
+ 
+-  gfx::end_frame([rmlBindGroup = std::move(rmlBindGroup), rmlOverlay, viewport,
++  if (present) {
++    g_presentsInFlight.fetch_add(1, std::memory_order_acq_rel);
++  }
++  gfx::end_frame([present, rmlBindGroup = std::move(rmlBindGroup), rmlOverlay, viewport,
+                   imguiDrawData = std::move(imguiDrawData)](
+                      wgpu::CommandEncoder& encoder, std::vector<gfx::AfterSubmitCallback> afterSubmitCallbacks) {
+     wgpu::Texture currentTexture;
+@@ -293,7 +304,7 @@ void end_frame() noexcept {
+     auto surfaceStatus = wgpu::SurfaceGetCurrentTextureStatus::Error;
+     {
+       window::SurfaceLock surfaceLock;
+-      if (window::is_presentable() && g_surface) {
++      if (present && window::is_presentable() && g_surface) {
+         ZoneScopedN("Acquire texture");
+         wgpu::SurfaceTexture surfaceTexture;
+         g_surface.GetCurrentTexture(&surfaceTexture);
+@@ -335,8 +346,24 @@ void end_frame() noexcept {
+         set_present_viewport(pass, viewport, webgpu::g_graphicsConfig.surfaceConfiguration.width,
+                              webgpu::g_graphicsConfig.surfaceConfiguration.height);
+ 
++        // mppm: the UI frame covers the whole surface (the scene is already inside it when it is
++        // not an overlay).
++        const gfx::Viewport surfaceViewport{
++            .left = 0.f,
++            .top = 0.f,
++            .width = static_cast<float>(webgpu::g_graphicsConfig.surfaceConfiguration.width),
++            .height = static_cast<float>(webgpu::g_graphicsConfig.surfaceConfiguration.height),
++            .znear = 0.f,
++            .zfar = 1.f,
++        };
++        if (rmlBindGroup && !rmlOverlay) {
++          set_present_viewport(pass, surfaceViewport, webgpu::g_graphicsConfig.surfaceConfiguration.width,
++                               webgpu::g_graphicsConfig.surfaceConfiguration.height);
++        }
+         pass.Draw(3);
+         if (rmlBindGroup && rmlOverlay) {
++          set_present_viewport(pass, surfaceViewport, webgpu::g_graphicsConfig.surfaceConfiguration.width,
++                               webgpu::g_graphicsConfig.surfaceConfiguration.height);
+           pass.SetPipeline(webgpu::g_CopyPremultipliedAlphaPipeline);
+           pass.SetBindGroup(0, rmlBindGroup, 0, nullptr);
+           pass.Draw(3);
+@@ -363,7 +390,7 @@ void end_frame() noexcept {
+         imgui::render(pass, imguiDrawData);
+         pass.End();
+       }
+-    } else {
++    } else if (present) {
+       Log.info("Skipping present; window not presentable");
+     }
+     webgpu::gpu_prof::frame_end(encoder);
+@@ -389,7 +416,7 @@ void end_frame() noexcept {
+         Log.warn("Surface present failed");
+         webgpu::release_surface();
+       }
+-    } else if (g_surface) {
++    } else if (present && g_surface) {
+       switch (surfaceStatus) {
+       case wgpu::SurfaceGetCurrentTextureStatus::Timeout:
+         Log.warn("Surface texture acquisition timed out");
+@@ -422,6 +449,9 @@ void end_frame() noexcept {
+       }
+     }
+     gfx::after_submit();
++    if (present) {
++      g_presentsInFlight.fetch_sub(1, std::memory_order_acq_rel);
++    }
+ 
+     TracyPlotConfig("aurora: lastVertSize", tracy::PlotFormatType::Memory, false, true, 0);
+     TracyPlotConfig("aurora: lastUniformSize", tracy::PlotFormatType::Memory, false, true, 0);
+@@ -454,6 +484,14 @@ void aurora_shutdown() { aurora::shutdown(); }
+ const AuroraEvent* aurora_update() { return aurora::update(); }
+ bool aurora_begin_frame() { return aurora::begin_frame(); }
+ void aurora_end_frame() { aurora::end_frame(); }
++bool aurora_preserve_frame() {
++#ifdef AURORA_ENABLE_GX
++  aurora::gx::fifo::drain();
++  return aurora::gfx::preserve_efb();
++#else
++  return false;
++#endif
++}
+ AuroraBackend aurora_get_backend() { return aurora::g_config.desiredBackend; }
+ const AuroraBackend* aurora_get_available_backends(size_t* count) {
+   if (count != nullptr) {
+@@ -463,6 +501,13 @@ const AuroraBackend* aurora_get_available_backends(size_t* count) {
+ }
+ void aurora_set_log_level(AuroraLogLevel level) { aurora::g_config.logLevel = level; }
+ void aurora_set_pause_on_focus_lost(bool value) { aurora::g_config.pauseOnFocusLost = value; }
++void aurora_set_blocking_pipelines(bool value) {
++#ifdef AURORA_ENABLE_GX
++  aurora::gfx::set_blocking_draw_pipelines(value);
++#else
++  (void)value;
++#endif
++}
+ void aurora_set_background_input(bool value) {
+   aurora::g_config.allowJoystickBackgroundEvents = value;
+   aurora::window::set_background_input(value);
+@@ -476,3 +521,5 @@ void aurora_set_resampler(AuroraSampler sampler) {
+ }
+ void aurora_set_timescale(float scale) { aurora::time::set_scale(scale); }
+ float aurora_get_timescale() { return aurora::time::scale(); }
++void aurora_end_frame_no_present() { aurora::end_frame(false); }
++uint32_t aurora_presents_in_flight() { return aurora::g_presentsInFlight.load(std::memory_order_acquire); }
+diff --git a/lib/dolphin/dvd/dvd.cpp b/lib/dolphin/dvd/dvd.cpp
+index 94481a4..67d5802 100644
+--- a/lib/dolphin/dvd/dvd.cpp
++++ b/lib/dolphin/dvd/dvd.cpp
+@@ -1,3 +1,4 @@
++#include <chrono> // TEMP
+ #include <aurora/dvd.h>
+ #include <dolphin/dvd.h>
+ 
+@@ -1150,6 +1151,7 @@ BOOL DVDChangeDir(const char* dirName) {
+   return TRUE;
+ }
+ 
++extern "C" void p2_st_ev(char k, long long a, long long b); // TEMP
+ BOOL DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, DVDCallback callback, s32 prio) {
+   ASSERTMSGLINE(0x2C7, fileInfo, "DVDReadAsync(): null pointer is specified to file info address  ");
+   ASSERTMSGLINE(0x2C8, addr, "DVDReadAsync(): null pointer is specified to addr  ");
+@@ -1159,6 +1161,7 @@ BOOL DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
+   ASSERTMSGLINE(0x2DB, (0 <= offset + length) && (offset + length < static_cast<s32>(fileInfo->length) + DVD_MIN_TRANSFER_SIZE),
+                 "DVDReadAsync(): specified area is out of the file  ");
+ 
++  p2_st_ev('d', length, prio); // TEMP
+   fileInfo->callback = callback;
+   DVDReadAbsAsyncPrio(&fileInfo->cb, addr, length, offset, cbForReadAsync, prio);
+   return TRUE;
+@@ -1168,7 +1171,9 @@ s32 DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32 p
+   if (!DVDReadAsyncPrio(fileInfo, addr, length, offset, nullptr, prio)) {
+     return DVD_RESULT_FATAL_ERROR;
+   }
++  const auto st_t0 = std::chrono::steady_clock::now(); // TEMP
+   s_worker.wait(&fileInfo->cb);
++  p2_st_ev('Y', std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - st_t0).count(), length); // TEMP
+   const s32 state = atomic_load_acquire(fileInfo->cb.state);
+   if (state == DVD_STATE_END) {
+     return static_cast<s32>(atomic_load_relaxed(fileInfo->cb.transferredSize));
+diff --git a/lib/dolphin/vi/vi.cpp b/lib/dolphin/vi/vi.cpp
+index 4c8dddc..22e4ce6 100644
+--- a/lib/dolphin/vi/vi.cpp
++++ b/lib/dolphin/vi/vi.cpp
+@@ -52,4 +52,8 @@ void VISetWindowSize(uint32_t width, uint32_t height) { aurora::window::set_wind
+ void VISetWindowPosition(uint32_t x, uint32_t y) { aurora::window::set_window_position(x, y); }
+ void VICenterWindow() { aurora::window::center_window(); }
+ void VISetFrameBufferScale(float scale) { aurora::window::set_frame_buffer_scale(scale); }
++void VILockAspectRatio(int width, int height) {
++  aurora::window::set_frame_buffer_locked_aspect(width > 0 && height > 0 ? static_cast<float>(width) / height : 0.f);
++}
++void VIUnlockAspectRatio() { aurora::window::set_frame_buffer_locked_aspect(0.f); }
+ }
+diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
+index 4dc6337..4252d34 100644
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -1,3 +1,4 @@
++#include <chrono> // TEMP
+ #include "pipeline_cache.hpp"
+ 
+ #include "clear.hpp"
+@@ -450,6 +451,7 @@ static void remember_pipeline_config(ShaderType type, const Config& config, uint
+   }
+ }
+ 
++extern "C" void p2_st_ev(char k, long long a, long long b); // TEMP
+ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallback&& cb,
+                                       PipelinePriority priority = PipelinePriority::Normal) {
+   ZoneScoped;
+@@ -519,8 +521,10 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
+   }
+ 
+   if (blocking && !pipelineReady) {
++    const auto st_t0 = std::chrono::steady_clock::now(); // TEMP
+     std::unique_lock lock{g_pipelineMutex};
+     g_pipelineReadyCv.wait(lock, [=] { return g_pipelines.contains(runtimeKey) || g_pipelineThreadEnd; });
++    p2_st_ev('W', std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - st_t0).count(), 0); // TEMP
+   }
+   return runtimeKey;
+ }
+@@ -1087,14 +1091,23 @@ static void stop_pipeline_cache_writer() {
+   g_pipelineCacheWriteQueue.clear();
+ }
+ 
++// mppm: draws wait for their pipeline instead of being skipped (aurora_set_blocking_pipelines).
++static std::atomic_bool g_blockingDrawPipelines{false};
++
++void set_blocking_draw_pipelines(bool value) noexcept { g_blockingDrawPipelines.store(value, std::memory_order_relaxed); }
++
++static PipelinePriority draw_pipeline_priority() noexcept {
++  return g_blockingDrawPipelines.load(std::memory_order_relaxed) ? PipelinePriority::Blocking : PipelinePriority::Normal;
++}
++
+ PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout) {
+   remember_pipeline_config(ShaderType::Clear, config, current_frame(), true);
+-  return resolve_pipeline(ShaderType::Clear, config, layout, PipelinePriority::Normal);
++  return resolve_pipeline(ShaderType::Clear, config, layout, draw_pipeline_priority());
+ }
+ 
+ PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout) {
+   remember_pipeline_config(ShaderType::GX, config, current_frame(), true);
+-  return resolve_pipeline(ShaderType::GX, config, layout, PipelinePriority::Normal);
++  return resolve_pipeline(ShaderType::GX, config, layout, draw_pipeline_priority());
+ }
+ 
+ #ifdef AURORA_ENABLE_RMLUI
+diff --git a/lib/gfx/pipeline_cache.hpp b/lib/gfx/pipeline_cache.hpp
+index 0801a22..e0ac683 100644
+--- a/lib/gfx/pipeline_cache.hpp
++++ b/lib/gfx/pipeline_cache.hpp
+@@ -38,6 +38,7 @@ void end_pipeline_frame();
+ void rebuild_pipeline_cache();
+ 
+ PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout);
++void set_blocking_draw_pipelines(bool value) noexcept;
+ PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout);
+ PipelineRef find_pipeline(const rmlui::PipelineConfig& config);
+ 
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index 9d1df79..4a42b94 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -1155,6 +1155,28 @@ PipelineRef pipeline_ref(const rmlui::PipelineConfig& config) {
+ }
+ #endif
+ 
++// EFB generation of the last finished frame: a preserved frame can only load the previous picture
++// from the same textures (a recreated EFB starts undefined, shown as black).
++static uint32_t g_finishedEfbGeneration = UINT32_MAX;
++
++bool preserve_efb() noexcept {
++  if (!g_recorder.active() || g_recorder.inOffscreen || g_recorder.currentRenderPass != 0) {
++    return false;
++  }
++  if (g_finishedEfbGeneration != webgpu::g_frameBufferGeneration) {
++    return false;
++  }
++  auto& pass = current_render_passes()[0];
++  if (pass.hasDraws) {
++    return false;
++  }
++  for (uint32_t i = 0; i < pass.colorAttachmentCount; ++i) {
++    pass.colorAttachments[i].clear = false; // loadOp stays Undefined: encoded as Load
++  }
++  pass.clearDepth = false;
++  return true;
++}
++
+ void finish() {
+   ZoneScoped;
+   if (!g_recorder.active()) {
+@@ -1169,6 +1191,7 @@ void finish() {
+     enqueue_pass(frame, g_recorder.currentRenderPass);
+     g_recorder.currentRenderPass = UINT32_MAX;
+   }
++  g_finishedEfbGeneration = webgpu::g_frameBufferGeneration;
+ }
+ 
+ Range push_verts(const uint8_t* data, size_t length, size_t alignment) {
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+index c1b4a7d..d8c3533 100644
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -51,6 +51,9 @@ struct ColorPassDescriptor {
+ };
+ 
+ void finish();
++// The first EFB pass of the frame loads the previous contents instead of clearing them, if nothing
++// has been drawn yet this frame. Returns whether it applied.
++bool preserve_efb() noexcept;
+ void begin_color_pass(const ColorPassDescriptor& desc);
+ void end_color_pass();
+ void queue_texture_copy(wgpu::TexelCopyTextureInfo src, wgpu::TexelCopyTextureInfo dst, wgpu::Extent3D size);
+diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
+index 9dfbdac..d23e3ee 100644
+--- a/lib/gx/shader.cpp
++++ b/lib/gx/shader.cpp
+@@ -411,8 +411,32 @@ std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_view sca
+ }
+ 
+ std::string tev_alpha_op(GXTevOp op, std::string_view bias, std::string_view scale, bool clamp, std::string_view a,
+-                         std::string_view b, std::string_view c, std::string_view d) {
+-  std::string expr = tev_op(op, bias, scale, a, b, c, d, "0.0"sv);
++                         std::string_view b, std::string_view c, std::string_view d, std::string_view colorA,
++                         std::string_view colorB) {
++  std::string expr;
++  switch (op) {
++  // In the alpha combiner the R8/GR16/BGR24 compares look at the stage's colour A/B inputs;
++  // only the A8 modes (op 14/15) compare the alpha inputs.
++  case GX_TEV_COMP_R8_GT:
++  case GX_TEV_COMP_R8_EQ:
++  case GX_TEV_COMP_GR16_GT:
++  case GX_TEV_COMP_GR16_EQ:
++  case GX_TEV_COMP_BGR24_GT:
++  case GX_TEV_COMP_BGR24_EQ: {
++    std::string full = tev_op(op, bias, scale, colorA, colorB, "1.0"sv, "0.0"sv, "0.0"sv);
++    expr = fmt::format("({0}) * {1} + {2}", full, c, d);
++    break;
++  }
++  case GX_TEV_COMP_A8_GT:
++    expr = fmt::format("select(0.0, {2}, round({0} * 255.0) > round({1} * 255.0)) + {3}", a, b, c, d);
++    break;
++  case GX_TEV_COMP_A8_EQ:
++    expr = fmt::format("select(0.0, {2}, round({0} * 255.0) == round({1} * 255.0)) + {3}", a, b, c, d);
++    break;
++  default:
++    expr = tev_op(op, bias, scale, a, b, c, d, "0.0"sv);
++    break;
++  }
+   return clamp ? fmt::format("clamp({}, 0.0, 1.0)", expr) : fmt::format("clamp({}, -4.0, 4.0)", expr);
+ }
+ 
+@@ -1091,10 +1115,14 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+         return fmt::format("tev_overflow_vec3f({})", value);
+       };
+       std::string_view outReg = regName[stage.colorOp.outReg];
++      // Latch this stage's colour A/B inputs: alpha compare ops read them, and they must not see
++      // the colour result written below.
++      fragmentFn += fmt::format("\n    // TEV stage {2}\n    let tevColorA{2} = {0};\n    let tevColorB{2} = {1};",
++                                color_arg(stage.colorPass.a), color_arg(stage.colorPass.b), idx);
+       std::string op = tev_color_op(stage.colorOp.op, tev_bias(stage.colorOp.bias), tev_scale(stage.colorOp.scale),
+-                                    stage.colorOp.clamp, color_arg(stage.colorPass.a), color_arg(stage.colorPass.b),
++                                    stage.colorOp.clamp, fmt::format("tevColorA{}", idx), fmt::format("tevColorB{}", idx),
+                                     color_arg(stage.colorPass.c), color_arg_reg(stage.colorPass.d, idx, config, stage));
+-      fragmentFn += fmt::format("\n    // TEV stage {2}\n    {0} = vec4f({1}, {0}.a);", outReg, op, idx);
++      fragmentFn += fmt::format("\n    {0} = vec4f({1}, {0}.a);", outReg, op);
+       colorNormalized[stage.colorOp.outReg] = stage.colorOp.clamp;
+     }
+     {
+@@ -1108,7 +1136,8 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+       std::string_view outReg = regName[stage.alphaOp.outReg];
+       std::string op = tev_alpha_op(stage.alphaOp.op, tev_bias(stage.alphaOp.bias), tev_scale(stage.alphaOp.scale),
+                                     stage.alphaOp.clamp, alpha_arg(stage.alphaPass.a), alpha_arg(stage.alphaPass.b),
+-                                    alpha_arg(stage.alphaPass.c), alpha_arg_reg(stage.alphaPass.d, idx, config, stage));
++                                    alpha_arg(stage.alphaPass.c), alpha_arg_reg(stage.alphaPass.d, idx, config, stage),
++                                    fmt::format("tevColorA{}", idx), fmt::format("tevColorB{}", idx));
+       fragmentFn += fmt::format("\n    {0}.a = {1};", outReg, op);
+       alphaNormalized[stage.alphaOp.outReg] = stage.alphaOp.clamp;
+     }
+diff --git a/lib/rmlui.cpp b/lib/rmlui.cpp
+index c82409d..931f037 100644
+--- a/lib/rmlui.cpp
++++ b/lib/rmlui.cpp
+@@ -47,17 +47,10 @@ WebGPURenderInterface* get_render_interface() noexcept {
+   return static_cast<WebGPURenderInterface*>(Backend::GetRenderInterface()); // NOLINT(*-pro-type-static-cast-downcast)
+ }
+ 
+-Rml::Vector2i dimensions_from_viewport(const gfx::Viewport& viewport) noexcept {
+-  return {
+-      std::max(1, static_cast<int>(std::lround(viewport.width))),
+-      std::max(1, static_cast<int>(std::lround(viewport.height))),
+-  };
+-}
+-
++// mppm: the UI covers the whole window, not just the rectangle the game picture is presented in,
++// so a pillarboxed or letterboxed picture (a locked aspect ratio) keeps the UI at the window's size.
+ Rml::Vector2i presentation_dimensions_from_window_size(const AuroraWindowSize& size) noexcept {
+-  const auto viewport =
+-      webgpu::calculate_present_viewport(size.native_fb_width, size.native_fb_height, size.fb_width, size.fb_height);
+-  return dimensions_from_viewport(viewport);
++  return {std::max(1, static_cast<int>(size.native_fb_width)), std::max(1, static_cast<int>(size.native_fb_height))};
+ }
+ 
+ void sync_context_metrics(Rml::Vector2i dimensions) noexcept {
+@@ -455,7 +448,10 @@ RecordedFrame record_frame(const webgpu::Viewport& presentViewport) noexcept {
+   }
+ 
+   ZoneScoped;
+-  const Rml::Vector2i dim = dimensions_from_viewport(presentViewport);
++  const Rml::Vector2i dim{
++      std::max(1, static_cast<int>(webgpu::g_graphicsConfig.surfaceConfiguration.width)),
++      std::max(1, static_cast<int>(webgpu::g_graphicsConfig.surfaceConfiguration.height)),
++  };
+   ensure_render_target(dim);
+   if (!s_renderTarget.view) {
+     return {};
+@@ -468,7 +464,7 @@ RecordedFrame record_frame(const webgpu::Viewport& presentViewport) noexcept {
+   auto* renderInterface = get_render_interface();
+   renderInterface->SetWindowSize(g_context->GetDimensions());
+   renderInterface->BeginFrame(s_renderTarget, webgpu::present_source(),
+-                              needsBackdrop ? BaseLayerContent::Scene : BaseLayerContent::Transparent);
++                              needsBackdrop ? BaseLayerContent::Scene : BaseLayerContent::Transparent, presentViewport);
+ 
+   Backend::BeginFrame();
+   g_context->Render();
+diff --git a/lib/rmlui/WebGPURenderInterface.cpp b/lib/rmlui/WebGPURenderInterface.cpp
+index 8901dc5..b5601aa 100644
+--- a/lib/rmlui/WebGPURenderInterface.cpp
++++ b/lib/rmlui/WebGPURenderInterface.cpp
+@@ -867,8 +867,15 @@ void WebGPURenderInterface::EnsureFrameRenderingStarted() {
+   }
+ 
+   const auto seedBindGroup = texture_bind_group_ref(m_frameSeedView);
++  // The scene may cover only part of the frame (pillarbox or letterbox): it is drawn into that
++  // rectangle and the rest stays the cleared black. The area resampler works in frame pixels, so a
++  // partial scene uses the bilinear path.
++  const bool partialScene = m_sceneViewport.width > 0.f && m_sceneViewport.height > 0.f &&
++                            !(m_sceneViewport.left == 0.f && m_sceneViewport.top == 0.f &&
++                              m_sceneViewport.width == static_cast<float>(m_frameSize.width) &&
++                              m_sceneViewport.height == static_cast<float>(m_frameSize.height));
+   const auto seedUniformRange = gfx::push_uniform(SeedResampleUniformBlock{
+-      .samplerMode = sampler_mode(),
++      .samplerMode = partialScene ? 0u : sampler_mode(),
+       .frameWidth = static_cast<float>(m_frameSize.width),
+       .frameHeight = static_cast<float>(m_frameSize.height),
+   });
+@@ -876,12 +883,18 @@ void WebGPURenderInterface::EnsureFrameRenderingStarted() {
+   if (m_layers[0].multisampleView) {
+     BeginLayerPass(0, wgpu::LoadOp::Clear, "RmlUi base layer seed pass", true);
+     ApplyFullFrameScissor();
++    if (partialScene) {
++      gfx::set_viewport(m_sceneViewport);
++    }
+     DrawFullscreenTexture(seedBindGroup, seed_resample_pipeline(m_renderTargetFormat, LayerSampleCount, true),
+                           uniform_bind_group_ref(), seedUniformRange);
+     BeginLayerPass(0, wgpu::LoadOp::Load, "RmlUi base layer pass");
+   } else {
+     BeginRenderTargetPass(m_layers[0].view, wgpu::LoadOp::Clear, "RmlUi game frame copy pass");
+     ApplyFullFrameScissor();
++    if (partialScene) {
++      gfx::set_viewport(m_sceneViewport);
++    }
+     DrawFullscreenTexture(seedBindGroup, seed_resample_pipeline(m_renderTargetFormat, 1, false),
+                           uniform_bind_group_ref(), seedUniformRange);
+     BeginLayerPass(0, wgpu::LoadOp::Load, "RmlUi base layer pass", true);
+@@ -1238,8 +1251,9 @@ size_t WebGPURenderInterface::RenderFilters(Rml::Span<const Rml::CompiledFilterH
+ 
+ void WebGPURenderInterface::BeginFrame(const webgpu::TextureWithSampler& target,
+                                        const webgpu::TextureWithSampler& sceneTarget,
+-                                       BaseLayerContent baseLayerContent) {
++                                       BaseLayerContent baseLayerContent, const gfx::Viewport& sceneViewport) {
+   m_frameSeedView = sceneTarget.view;
++  m_sceneViewport = sceneViewport;
+   m_frameSize = target.size;
+   m_viewport = {
+       .left = 0.f,
+diff --git a/lib/rmlui/WebGPURenderInterface.hpp b/lib/rmlui/WebGPURenderInterface.hpp
+index b24ec60..2629f6b 100644
+--- a/lib/rmlui/WebGPURenderInterface.hpp
++++ b/lib/rmlui/WebGPURenderInterface.hpp
+@@ -16,7 +16,7 @@ namespace aurora::rmlui {
+ 
+ struct MaskSnapshot;
+ 
+-inline constexpr bool EnableMsaa = false;
++inline constexpr bool EnableMsaa = true;
+ inline constexpr uint32_t LayerSampleCount = EnableMsaa ? 4 : 1;
+ inline constexpr uint32_t MaxBlurRadius = 3;
+ inline constexpr size_t MaxGradientStops = 16;
+@@ -131,6 +131,8 @@ private:
+   wgpu::Extent3D m_clipMaskStencilSize{};
+   wgpu::Extent3D m_frameSize{};
+   gfx::Viewport m_viewport{};
++  // Where the scene sits in the frame (mppm: the UI covers the whole window, the scene may not).
++  gfx::Viewport m_sceneViewport{};
+ 
+   Rml::TextureHandle m_nullTexture = 0;
+   Rml::CompiledGeometryHandle m_clipResetGeometry = 0;
+@@ -219,7 +221,7 @@ public:
+   void ReleaseShader(Rml::CompiledShaderHandle shader) override;
+ 
+   void BeginFrame(const webgpu::TextureWithSampler& target, const webgpu::TextureWithSampler& scene_target,
+-                  BaseLayerContent baseLayerContent);
++                  BaseLayerContent baseLayerContent, const gfx::Viewport& sceneViewport);
+   bool EndFrame();
+   void SetWindowSize(const Rml::Vector2i& window_size) { m_windowSize = window_size; }
+   void SetRenderTargetFormat(wgpu::TextureFormat render_target_format) { m_renderTargetFormat = render_target_format; }
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index b3ae6cd..19c6e34 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -32,6 +32,9 @@
+ 
+ namespace aurora::gx {
+ void clear_copy_texture_cache() noexcept;
++namespace texture {
++void invalidate_bindings() noexcept;
++} // namespace texture
+ } // namespace aurora::gx
+ namespace aurora::gfx {
+ void clear_offscreen_cache();
+@@ -46,9 +49,12 @@ wgpu::Surface g_surface;
+ wgpu::BackendType g_backendType;
+ GraphicsConfig g_graphicsConfig;
+ TextureWithSampler g_frameBuffer;
++uint32_t g_frameBufferGeneration = 0;
+ TextureWithSampler g_frameBufferResolved;
+ TextureWithSampler g_depthBuffer;
+ TextureWithSampler g_normalBuffer;
++// aurora_set_msaa: the sample count the next refresh_surface switches to (0 = no change asked).
++static std::atomic<uint32_t> g_pendingMsaa{0};
+ 
+ // EFB -> XFB copy pipeline
+ static wgpu::BindGroupLayout g_CopyBindGroupLayout;
+@@ -1143,6 +1149,7 @@ static void resize_swapchain_internal(uint32_t width, uint32_t height, uint32_t
+     g_surface.Configure(&surfaceConfiguration);
+   }
+   g_frameBuffer = create_render_texture(width, height, true);
++  ++g_frameBufferGeneration;
+   g_frameBufferResolved = create_render_texture(width, height, false);
+   g_depthBuffer = create_depth_texture(width, height);
+   if (g_graphicsConfig.normalBuffer) {
+@@ -1177,6 +1184,19 @@ bool refresh_surface(bool recreate) {
+     nativeWidth = size.native_fb_width;
+     nativeHeight = size.native_fb_height;
+   }
++  if (const uint32_t samples = g_pendingMsaa.exchange(0, std::memory_order_acq_rel);
++      samples != 0 && samples != g_graphicsConfig.msaaSamples) {
++    Log.info("MSAA {}x -> {}x", g_graphicsConfig.msaaSamples, samples);
++    g_graphicsConfig.msaaSamples = samples;
++    // Render targets, pipelines and EFB copies keyed on the old count go; the forced resize below
++    // rebuilds the frame buffers at the new one.
++    gx::clear_copy_texture_cache();
++    gfx::clear_caches();
++    if (samples > 1 && g_graphicsConfig.normalBuffer) {
++      g_normalBuffer = {};
++      g_graphicsConfig.normalBuffer = false;
++    }
++  }
+   if (width != 0 && height != 0) {
+     resize_swapchain_internal(width, height, nativeWidth, nativeHeight, true);
+   }
+@@ -1189,6 +1209,19 @@ void resize_swapchain(uint32_t width, uint32_t height, uint32_t nativeWidth, uin
+ }
+ } // namespace aurora::webgpu
+ 
++void aurora_set_texture_anisotropy(uint16_t max) {
++  const uint16_t clamped = max < 1 ? 1 : (max > 16 ? 16 : max);
++  if (aurora::webgpu::g_graphicsConfig.textureAnisotropy != clamped) {
++    aurora::webgpu::g_graphicsConfig.textureAnisotropy = clamped;
++    aurora::gx::texture::invalidate_bindings();
++  }
++}
++
++void aurora_set_msaa(uint32_t samples) {
++  aurora::webgpu::g_pendingMsaa.store(samples >= 4 ? 4 : 1, std::memory_order_release);
++  aurora::window::push_custom_event(aurora::window::CustomEvent::RefreshSurface);
++}
++
+ void aurora_enable_vsync(const bool enabled) {
+   aurora::webgpu::g_vsyncEnabled.store(enabled, std::memory_order_release);
+   aurora::webgpu::g_graphicsConfig.surfaceConfiguration.presentMode =
+diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
+index a1ce5c0..7915082 100644
+--- a/lib/webgpu/gpu.hpp
++++ b/lib/webgpu/gpu.hpp
+@@ -48,6 +48,8 @@ extern wgpu::Surface g_surface;
+ extern wgpu::BackendType g_backendType;
+ extern GraphicsConfig g_graphicsConfig;
+ extern TextureWithSampler g_frameBuffer;
++// Bumped whenever the EFB textures are recreated (resize, aspect lock, scale, surface refresh).
++extern uint32_t g_frameBufferGeneration;
+ extern TextureWithSampler g_frameBufferResolved;
+ extern TextureWithSampler g_depthBuffer;
+ extern TextureWithSampler g_normalBuffer;
+diff --git a/lib/window.cpp b/lib/window.cpp
+index 2a4aadf..010915d 100644
+--- a/lib/window.cpp
++++ b/lib/window.cpp
+@@ -45,6 +45,8 @@ SDL_Window* g_window;
+ SDL_Renderer* g_renderer;
+ float g_frameBufferScale = 0.f;
+ bool g_frameBufferAspectFit = false;
++// VILockAspectRatio: aspect (width / height) the content framebuffer is held to, 0 = follow the window.
++float g_lockedAspect = 0.f;
+ AuroraWindowSize g_windowSize;
+ std::vector<AuroraEvent> g_events;
+ std::deque<std::string> g_eventStrings;
+@@ -454,13 +456,19 @@ AuroraWindowSize get_window_size() {
+ 
+   int fb_w = native_fb_w;
+   int fb_h = native_fb_h;
++  // A locked aspect replaces the window's shape; presentation centres the result with bars.
++  const float targetAspect =
++      g_lockedAspect > 0.f ? g_lockedAspect : static_cast<float>(fb_w) / static_cast<float>(std::max(fb_h, 1));
+   if (g_frameBufferScale > 0.f) {
+     const auto [baseW, baseH] = vi::configured_fb_size();
+-    const auto [scaledW, scaledH] =
+-        scale_frame_buffer_to_aspect(static_cast<int>(baseW), static_cast<int>(baseH), g_frameBufferScale,
+-                                     static_cast<float>(fb_w) / static_cast<float>(fb_h));
++    const auto [scaledW, scaledH] = scale_frame_buffer_to_aspect(static_cast<int>(baseW), static_cast<int>(baseH),
++                                                                 g_frameBufferScale, targetAspect);
+     fb_w = scaledW;
+     fb_h = scaledH;
++  } else if (g_lockedAspect > 0.f) {
++    const auto [fitW, fitH] = fit_frame_buffer_to_aspect(fb_w, fb_h, g_lockedAspect);
++    fb_w = fitW;
++    fb_h = fitH;
+   }
+   if (g_frameBufferAspectFit) {
+     const auto [baseW, baseH] = vi::configured_fb_size();
+@@ -578,6 +586,17 @@ void set_frame_buffer_scale(float scale) {
+   request_frame_buffer_resize();
+ }
+ 
++void set_frame_buffer_locked_aspect(float aspect) {
++  if (!(aspect > 0.f)) {
++    aspect = 0.f;
++  }
++  if (g_lockedAspect == aspect) {
++    return;
++  }
++  g_lockedAspect = aspect;
++  request_frame_buffer_resize();
++}
++
+ void set_frame_buffer_aspect_fit(bool fit) {
+   if (g_frameBufferAspectFit == fit) {
+     return;
+diff --git a/lib/window.hpp b/lib/window.hpp
+index 51257ea..215b23c 100644
+--- a/lib/window.hpp
++++ b/lib/window.hpp
+@@ -50,5 +50,6 @@ void center_window();
+ void request_frame_buffer_resize();
+ void set_frame_buffer_scale(float scale);
+ void set_frame_buffer_aspect_fit(bool fit);
++void set_frame_buffer_locked_aspect(float aspect); // 0 = unlocked
+ void set_background_input(bool value);
+ }; // namespace aurora::window

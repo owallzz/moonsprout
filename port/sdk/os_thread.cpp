@@ -16,6 +16,7 @@
 #include <dolphin/vi.h>
 
 #include "p2_host.h"
+extern "C" void p2_st_ev(char k, long long a, long long b); // TEMP stutter trace
 
 #include <algorithm>
 #include <atomic>
@@ -209,6 +210,7 @@ void sleepOnLocked(std::unique_lock<std::mutex>& lk, OSThreadQueue* queue)
 void fireRetraceLocked(std::unique_lock<std::mutex>& lk)
 {
 	const u32 count = ++g_retraceCount;
+	p2_st_ev('D', count, 0); // TEMP
 	VIRetraceCallback pre  = g_preRetrace;
 	VIRetraceCallback post = g_postRetrace;
 	lk.unlock();
@@ -333,6 +335,7 @@ void timerMain()
 		}
 		bool any = false;
 		if (clock::now() >= nextRetrace) {
+			p2_st_ev('R', std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now() - nextRetrace).count(), 0); // TEMP
 			g_retracesPending++;
 			// M5.3b phase slew: step = clamp(remaining, -1 ms, +1 ms), subtracted from the remaining
 			// correction (a concurrent p2_vi_phase_slew_set is not lost). 0 offline.
@@ -1053,3 +1056,113 @@ VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback cb)
 }
 
 } // extern "C"
+
+// ==== TEMPORARY stutter trace (measurement only, not for commit) ==================================
+// MPPM_STUTTER_TRACE=<file.csv>: events "k,t_ns,a,b" from the timer, ticks, audio, DVD, pipelines.
+namespace sttrace {
+struct Ev {
+	long long t, a, b;
+	std::atomic<char> k;
+};
+constexpr size_t kMax = size_t(1) << 22;
+Ev* g_ev = nullptr;
+std::atomic<size_t> g_n{0};
+long long nowNs()
+{
+	return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+#if defined(_WIN32)
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleW(const wchar_t*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+#endif
+void probeTimer(FILE* f, const char* tag)
+{
+	unsigned long mn = 0, mx = 0, cur = 0;
+#if defined(_WIN32)
+	using QFn = long(__stdcall*)(unsigned long*, unsigned long*, unsigned long*);
+	if (auto q = reinterpret_cast<QFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryTimerResolution"))) {
+		q(&mn, &mx, &cur);
+	}
+#endif
+	std::vector<double> s;
+	for (int i = 0; i < 40; i++) {
+		const auto a = std::chrono::steady_clock::now();
+		std::this_thread::sleep_for(std::chrono::microseconds(500));
+		s.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+	}
+	std::mutex m;
+	std::condition_variable cv;
+	std::vector<double> w;
+	for (int i = 0; i < 40; i++) {
+		std::unique_lock lk(m);
+		const auto a = std::chrono::steady_clock::now();
+		cv.wait_for(lk, std::chrono::microseconds(1000));
+		w.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+	}
+	std::sort(s.begin(), s.end());
+	std::sort(w.begin(), w.end());
+	double sm = 0, wm = 0;
+	for (double v : s) sm += v;
+	for (double v : w) wm += v;
+	std::fprintf(f, "#timer,%s,ntres_100ns_min=%lu,max=%lu,cur=%lu,sleep500us_mean=%.3f,med=%.3f,max=%.3f,cvwait1ms_mean=%.3f,med=%.3f,max=%.3f\n", tag, mn, mx, cur,
+	             sm / s.size(), s[s.size() / 2], s.back(), wm / w.size(), w[w.size() / 2], w.back());
+	std::fflush(f);
+}
+struct Init {
+	Init()
+	{
+		const char* p = std::getenv("MPPM_STUTTER_TRACE");
+		if (p == nullptr || *p == 0) {
+			return;
+		}
+		FILE* f = std::fopen(p, "w");
+		if (f == nullptr) {
+			return;
+		}
+		g_ev = new Ev[kMax]();
+		std::thread([f] {
+			size_t done = 0;
+			const long long t0 = nowNs();
+			bool p5 = false, p30 = false;
+			for (;;) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+				const size_t n = std::min(g_n.load(), kMax);
+				for (; done < n; done++) {
+					Ev& e = g_ev[done];
+					char k;
+					while ((k = e.k.load(std::memory_order_acquire)) == 0) {
+						std::this_thread::yield();
+					}
+					std::fprintf(f, "%c,%lld,%lld,%lld\n", k, e.t, e.a, e.b);
+				}
+				std::fflush(f);
+				const long long el = nowNs() - t0;
+				if (!p5 && el > 5000000000LL) {
+					p5 = true;
+					probeTimer(f, "t5s");
+				}
+				if (!p30 && el > 30000000000LL) {
+					p30 = true;
+					probeTimer(f, "t30s");
+				}
+			}
+		}).detach();
+	}
+} g_init;
+} // namespace sttrace
+
+extern "C" void p2_st_ev(char k, long long a, long long b)
+{
+	if (sttrace::g_ev == nullptr) {
+		return;
+	}
+	const size_t i = sttrace::g_n.fetch_add(1, std::memory_order_relaxed);
+	if (i >= sttrace::kMax) {
+		return;
+	}
+	sttrace::Ev& e = sttrace::g_ev[i];
+	e.t            = sttrace::nowNs();
+	e.a            = a;
+	e.b            = b;
+	e.k.store(k, std::memory_order_release);
+}

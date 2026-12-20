@@ -166,8 +166,11 @@ void maybe_log(int64_t now)
 	}
 }
 
+extern "C" void p2_st_ev(char k, long long a, long long b); // TEMP
 void count_tick(bool shown, int64_t now)
 {
+	if (const AuroraStats* st = aurora_get_stats()) { p2_st_ev('C', st->queuedPipelines, st->createdPipelines); } // TEMP
+	p2_st_ev('T', shown ? 1 : 0, s_tickStart != 0 ? now - s_tickStart : -1); // TEMP
 	const float dt = p2_game_tick_seconds();
 	for (Counters* c : { &s_win, &s_total }) {
 		c->ticks++;
@@ -734,12 +737,14 @@ extern "C" void p2_host_present()
 		if (holdTick || (headless && armed && hold_at_tick_show() && aurora_presents_in_flight() == 0)) {
 			show = true;
 		}
+		const long long st_t0 = now_ns(); // TEMP
 		if (show) {
 			aurora_end_frame();
 		} else {
 			aurora_end_frame_no_present();
 		}
 		s_frameOpen = false;
+		p2_st_ev('E', now_ns() - st_t0, show ? 1 : 0); // TEMP
 		if (mppm::probe::g_on) {
 			mppm::probe::frame_ended(show); // a sample ends when its picture has been presented
 		}
@@ -748,7 +753,7 @@ extern "C" void p2_host_present()
 			hold_at_tick();
 		}
 	}
-	beginHostFrame();
+	{ const long long st_b0 = now_ns(); beginHostFrame(); p2_st_ev('B', now_ns() - st_b0, 0); } // TEMP
 	p2_wide_update(); // the content size is stable for the whole game frame from here
 	if (headless) {
 		if (!armed) {

@@ -1,5 +1,6 @@
 #include "types.h"
 #include "GameFlow.h"
+extern "C" void p2_st_ev(char k, long long a, long long b); // TEMP
 #include "BootSection.h"
 #include "Demo.h"
 #include "Game/SingleGameSection.h"
@@ -88,7 +89,9 @@ void GameFlow::run()
 
 		setSection();
 
+		p2_st_ev('S', GameFlow::mActiveSectionFlag, 0); // TEMP
 		mSection->init();
+		p2_st_ev('S', GameFlow::mActiveSectionFlag, 1); // TEMP
 		mSection->run();
 		mSection->exit();
 
