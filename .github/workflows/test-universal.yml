@@ -16,6 +16,6 @@ jobs:
           gh release download v0.1.0-rc.5 -R "$GITHUB_REPOSITORY" -D arch -p '*-macos-arm64.zip' -p '*-macos-x86_64.zip'
           tools/release/package-macos-universal.sh 0.1.0-rc.5 arch dist
           ditto -x -k dist/*.zip check && lipo -info check/Moonsprout.app/Contents/MacOS/Moonsprout
-          codesign --verify --deep --strict check/Moonsprout.app && unzip -l dist/*.zip | grep recomplauncher
+          codesign --verify --deep --strict check/Moonsprout.app && unzip -l dist/*.zip | grep recomplauncher && cat check/Moonsprout.app/Contents/Resources/licenses/THIRD-PARTY-NOTICES.txt | tail -25
           hdiutil attach -nobrowse -mountpoint /tmp/m dist/*.dmg && ls /tmp/m && hdiutil detach /tmp/m
           ./check/Moonsprout.app/Contents/MacOS/Moonsprout --version || true
