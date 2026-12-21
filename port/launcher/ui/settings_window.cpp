@@ -1982,6 +1982,16 @@ void SettingsWindow::build_input(Rml::Element* content) {
             const std::string pad = controls::prompt_label(controls::PromptAction::Menu, 0);
             return pad.empty() ? Rml::String("F1") : Rml::String(fmt::format("F1 / {}", pad));
         }));
+
+    rows.section("Mouse");
+    rows.toggle(s.input.pointerAim,
+        {
+            .label = "Pointer Aim",
+            .help = "The throw cursor follows the mouse, like pointer controls on the Wii: point where "
+                    "you want to throw or whistle and the captain turns to face it. The stick or "
+                    "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
+                    "over the game. Online games use Classic aim for now.",
+        });
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {

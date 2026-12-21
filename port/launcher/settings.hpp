@@ -186,6 +186,7 @@ struct Settings {
         Var<bool> rumble;
         Var<bool> playerLed;
         Var<bool> backgroundInput;
+        Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;

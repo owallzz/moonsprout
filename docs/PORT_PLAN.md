@@ -69,7 +69,7 @@ The game paces itself by video retrace: `System::setFrameRate(n)` waits `n` VI r
 
 ### Default keyboard/mouse layout (M4)
 
-The mouse moves the throw cursor directly, like pointer aiming, instead of emulating the stick.
+The mouse moves the throw cursor directly, like pointer aiming, instead of emulating the stick. Shipped as Input → Mouse → **Pointer Aim** (`input.pointerAim`, off by default; SETTINGS.md 4).
 
 | Action | Input |
 |--------|-------|

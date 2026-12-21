@@ -112,3 +112,10 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		pad.button        = p2_host_menu_pad(port, pad.button, menu ? 1 : 0, connected ? 1 : 0);
 	}
 }
+
+// Pointer aim (port/game/pointer_aim.cpp): 1 while the captains are in play, with no menu or
+// cutscene over the field.
+extern "C" int p2_game_field_play(void)
+{
+	return in_field() && !field_menu_open() && !cutscene_playing() ? 1 : 0;
+}

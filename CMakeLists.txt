@@ -485,6 +485,12 @@ target_include_directories(controller_layout_test PRIVATE ${CMAKE_SOURCE_DIR}/po
 target_compile_definitions(controller_layout_test PRIVATE TARGET_PC=1) # dolphin/types.h: BOOL and friends
 target_link_libraries(controller_layout_test PRIVATE ${AURORA_SDL3_TARGET})
 
+# Pointer aim self-test (port/include/p2_pointer_aim.h: packing, window mapping, camera ray):
+# `ninja -C build-pc pointer_aim_test`, then run it.
+add_executable(pointer_aim_test EXCLUDE_FROM_ALL tests/pointer_aim_test.cpp)
+target_compile_features(pointer_aim_test PRIVATE cxx_std_20)
+target_include_directories(pointer_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+
 # Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
 # cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.
 set(MPPM_DEFAULT_SERVER_URL "https://moonsprout-lobby.fly.dev" CACHE STRING "Default lobby server URL for online play (empty = none)")
@@ -516,6 +522,8 @@ add_test(NAME speedrun_test COMMAND speedrun_test)
 set_tests_properties(speedrun_test PROPERTIES LABELS unit)
 add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
+add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
+set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)
 set_tests_properties(frame_pacer_test PROPERTIES LABELS timing)
 if (TARGET p2transport_test AND NOT WIN32)
