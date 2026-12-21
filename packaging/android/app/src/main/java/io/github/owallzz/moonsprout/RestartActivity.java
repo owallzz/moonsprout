@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
 
-import java.io.File;
 import java.util.List;
 
 /**
@@ -27,9 +26,10 @@ public final class RestartActivity extends Activity {
         int oldPid = getIntent().getIntExtra(EXTRA_PID, -1);
         if (oldPid > 0 && oldPid != Process.myPid() && isOurGameProcess(oldPid)) {
             Process.killProcess(oldPid); // normally exiting already: the game quits right after asking
-            // The new activity must not be handed to the dying process: wait until it is gone.
+            // The new activity must not be handed to the dying process: wait until the system itself
+            // no longer lists it.
             final long deadline = SystemClock.uptimeMillis() + EXIT_WAIT_MS;
-            while (new File("/proc/" + oldPid).exists() && SystemClock.uptimeMillis() < deadline) {
+            while (isOurGameProcess(oldPid) && SystemClock.uptimeMillis() < deadline) {
                 SystemClock.sleep(20);
             }
         }

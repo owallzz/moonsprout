@@ -45,6 +45,8 @@ void* pump(void*)
 		line[used] = '\0';
 		__android_log_write(ANDROID_LOG_INFO, "mppm", line);
 	}
+	close(sReadFd);
+	sReadFd = -1;
 	return nullptr;
 }
 

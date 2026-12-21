@@ -25,7 +25,8 @@ import java.util.List;
  */
 public final class MoonsproutActivity extends BorealisActivity {
     private static final String TAG = "Moonsprout";
-    // Written by port/launcher/restart.cpp just before it asks for a restart (format there).
+    // Written by port/launcher/restart.cpp into the cache directory just before it asks for a restart
+    // (format there). Not the files directory: BorealisDocumentsProvider lets the user edit that one.
     private static final String HANDOFF_FILE = "restart-handoff";
     private static final String HANDOFF_HEADER = "mppm-restart 1\n";
     // A handoff older than this was never picked up (the restart failed): an ordinary start ignores it.
@@ -50,7 +51,7 @@ public final class MoonsproutActivity extends BorealisActivity {
     }
 
     private String[] readHandoff() {
-        File file = new File(getFilesDir(), HANDOFF_FILE);
+        File file = new File(getCacheDir(), HANDOFF_FILE);
         if (!file.isFile()) {
             return null;
         }

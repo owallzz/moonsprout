@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <mutex>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace mppm::disc {
 namespace {
@@ -50,17 +52,16 @@ bool is_document(const std::string& path) {
 #endif
 }
 
-// A document has no modification time to read: its size and its location (FNV-1a), the size taken
-// from the provider at most every 2 s. Settings asks every frame, and each ask is a call into Java
-// and a binder round trip.
-std::string document_fingerprint(const std::string& path) {
+// A document has no modification time to read: its size and its location (FNV-1a). Settings asks
+// every frame, and each ask is a call into Java and a binder round trip: a result is reused for 2 s,
+// unless `fresh` (a verification result about to be stored). Failures are not kept.
+std::string document_fingerprint(const std::string& path, bool fresh) {
     static std::mutex sMutex;
     static std::string sPath;
     static std::string sFingerprint;
     static std::chrono::steady_clock::time_point sAt;
-    const auto now = std::chrono::steady_clock::now();
     std::lock_guard lk(sMutex);
-    if (path == sPath && now - sAt < std::chrono::seconds(2)) {
+    if (!fresh && path == sPath && std::chrono::steady_clock::now() - sAt < std::chrono::seconds(2)) {
         return sFingerprint;
     }
     std::string result;
@@ -73,13 +74,20 @@ std::string document_fingerprint(const std::string& path) {
             result = fmt::format("{}:doc-{:016x}", size, hash);
         }
     }
-    sPath        = path;
-    sFingerprint = result;
-    sAt          = now;
+    if (result.empty()) {
+        sPath.clear();
+    } else {
+        sPath        = path;
+        sFingerprint = result;
+        sAt          = std::chrono::steady_clock::now();
+    }
     return result;
 }
 
 } // namespace
+
+// fingerprint(), optionally past the document cache (defined below).
+std::string fingerprint_of(const std::string& path, bool fresh);
 
 const borealis::disc::Catalog& catalog() {
     static const borealis::disc::Catalog sCatalog{
@@ -144,29 +152,37 @@ const char* state_label(State state) {
 
 std::string display_name(const std::string& path) {
     if (is_document(path)) {
+        // The provider's name, asked once per location (a few kept: the start menu and Settings can
+        // show different ones). A failed ask is asked again next time.
         static std::mutex sMutex;
-        static std::string sPath;
-        static std::string sName;
+        static std::vector<std::pair<std::string, std::string>> sNames;
         std::lock_guard lk(sMutex);
-        if (path != sPath) {
-            sPath = path;
-            sName = borealis::io::display_name(path);
+        for (const auto& [location, name] : sNames) {
+            if (location == path) {
+                return name;
+            }
         }
-        if (!sName.empty()) {
-            return sName;
+        if (std::string name = borealis::io::display_name(path); !name.empty()) {
+            if (sNames.size() >= 4) {
+                sNames.erase(sNames.begin());
+            }
+            sNames.emplace_back(path, name);
+            return name;
         }
     }
-    return std::filesystem::path(path).filename().string();
+    return borealis::io::fs_path_to_string(borealis::io::fs_path_from_utf8(path).filename());
 }
 
 // ---- Remembered verification ----
 
-std::string fingerprint(const std::string& path) {
+std::string fingerprint(const std::string& path) { return fingerprint_of(path, false); }
+
+std::string fingerprint_of(const std::string& path, bool fresh) {
     if (path.empty()) {
         return {};
     }
     if (is_document(path)) {
-        return document_fingerprint(path);
+        return document_fingerprint(path, fresh);
     }
     std::error_code ec;
     const auto file = borealis::io::fs_path_from_utf8(path);
@@ -202,7 +218,7 @@ bool needs_reverification(const std::string& path) {
 
 void remember_verification(const std::string& path, DiscVerification result) {
     auto& backend = settings().backend;
-    const std::string print = result == DiscVerification::Unknown ? std::string{} : fingerprint(path);
+    const std::string print = result == DiscVerification::Unknown ? std::string{} : fingerprint_of(path, true);
     if (print.empty()) {
         result = DiscVerification::Unknown; // nothing to tie the result to
     }

@@ -235,7 +235,8 @@ void relaunch(const std::vector<std::string>& args) {
 
 // An Android app cannot exec itself: the process belongs to the system, which starts it again for an
 // activity. The arguments and the MPPM_* environment (the restart handoffs: MPPM_RESUME,
-// MPPM_MULTIPLAYER_HANDOFF, ...) go into a one-shot file in the app's private files directory,
+// MPPM_MULTIPLAYER_HANDOFF, ...) go into a one-shot file in the app's cache directory (private, not backed
+// up, and not offered by BorealisDocumentsProvider, which serves the files directory),
 // which MoonsproutActivity reads back when the next process starts. Nothing crosses in the intent:
 // the activity is exported, and arguments in an intent would be arguments any app could send.
 // MoonsproutActivity.restart() then starts a small activity in a process of its own
@@ -298,12 +299,12 @@ bool call_restart() {
 }
 
 void relaunch(const std::vector<std::string>& args) {
-    const char* filesDir = SDL_GetAndroidInternalStoragePath();
-    if (filesDir == nullptr) {
-        std::fprintf(stderr, "mppm: restart failed: no app files directory\n");
+    const char* cacheDir = SDL_GetAndroidCachePath();
+    if (cacheDir == nullptr) {
+        std::fprintf(stderr, "mppm: restart failed: no app cache directory\n");
         return;
     }
-    const std::string handoff = std::string(filesDir) + "/restart-handoff";
+    const std::string handoff = std::string(cacheDir) + "/restart-handoff";
     if (!write_handoff(handoff, args)) {
         std::fprintf(stderr, "mppm: restart failed: could not write %s: %s\n", handoff.c_str(), std::strerror(errno));
         return;
