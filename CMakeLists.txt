@@ -396,6 +396,9 @@ target_include_directories(mppm_launcher
 target_link_libraries(mppm_launcher PRIVATE borealis::config borealis::io borealis::file_select
         borealis::disc borealis::update borealis::log borealis::http aurora::core aurora::card aurora::gx aurora::pad aurora::vi
         fmt::fmt ZLIB::ZLIB) # http + zlib: texture pack download and unzip (texture_pack_install.cpp)
+if (WIN32)
+    target_link_libraries(mppm_launcher PRIVATE ws2_32) # LiveSplit Server client (livesplit.cpp)
+endif ()
 target_link_libraries(mppm PRIVATE mppm_launcher)
 # Data-mod overlay (M5.2, port/mods/): mod.json is parsed with nlohmann_json (fetched by borealis),
 # and the mods' "mppm" minimum version is compared with MPPM_VERSION_STRING.
@@ -468,7 +471,8 @@ target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
 # Speedrun timer rules self-test (docs/launcher/SPEEDRUN.md): `ninja -C build-pc speedrun_test`.
-add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp)
+add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp
+        port/launcher/seed.cpp port/launcher/livesplit_core.cpp)
 target_compile_features(speedrun_test PRIVATE cxx_std_20)
 target_include_directories(speedrun_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 
@@ -492,6 +496,12 @@ target_compile_features(controller_layout_test PRIVATE cxx_std_20)
 target_include_directories(controller_layout_test PRIVATE ${CMAKE_SOURCE_DIR}/port/launcher/include ${CMAKE_SOURCE_DIR}/extern/aurora/include)
 target_compile_definitions(controller_layout_test PRIVATE TARGET_PC=1) # dolphin/types.h: BOOL and friends
 target_link_libraries(controller_layout_test PRIVATE ${AURORA_SDL3_TARGET})
+
+# Pointer aim self-test (port/include/p2_pointer_aim.h: packing, window mapping, camera ray):
+# `ninja -C build-pc pointer_aim_test`, then run it.
+add_executable(pointer_aim_test EXCLUDE_FROM_ALL tests/pointer_aim_test.cpp)
+target_compile_features(pointer_aim_test PRIVATE cxx_std_20)
+target_include_directories(pointer_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
 
 # Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
 # cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.
@@ -526,6 +536,8 @@ add_test(NAME rando_test COMMAND rando_test)
 set_tests_properties(rando_test PROPERTIES LABELS unit)
 add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
+add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
+set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)
 set_tests_properties(frame_pacer_test PROPERTIES LABELS timing)
 if (TARGET p2transport_test AND NOT WIN32)

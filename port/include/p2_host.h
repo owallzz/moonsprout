@@ -74,6 +74,17 @@ struct P2RunState {
 	int debtPaid; // STORY_DebtPaid
 };
 extern "C" void p2_game_run_state(struct P2RunState* out);
+// Set seed (interface.speedrunSeed, docs/launcher/SPEEDRUN.md). Game side, port/game/run_state.cpp:
+// called just before a cave sublevel is generated (edit in baseGameSection.cpp, on the
+// createRandomMap line); in story mode and offline it asks the host for the sublevel's seed and seeds
+// the generating thread's rand() with it (p2_rng_seed_thread). Called again right after
+// createRandomMap with caveFile nullptr, which puts the thread back on its usual stream.
+extern "C" void p2_game_cave_seed(const char* caveFile, int floor);
+// Host side, port/launcher/speedrun.cpp: 1 and the seed of this sublevel when a set seed is on.
+extern "C" int p2_host_cave_seed(const char* caveFile, int floor, unsigned int* seed);
+// Host side, port/launcher/speedrun.cpp, from MemoryCardMgr::init before CARDInit (edit in
+// memoryCard.cpp): the Vanilla Rules speedrun mode keeps its saves in <user data>/speedrun/.
+extern "C" void p2_host_card_setup(void);
 
 // ---- Menu Buttons in the game's own menus (SETTINGS.md 4, per player) ----
 // Host side, port/launcher/controller_layout_host.cpp, once per port and frame: `buttons` (PAD_* bits
@@ -86,6 +97,17 @@ extern "C" unsigned short p2_host_menu_pad(unsigned port, unsigned short buttons
 // cutscene) is on screen.
 struct PADStatus;
 extern "C" void p2_game_pad_menu_layout(struct PADStatus* status);
+
+// ---- Mouse pointer aim (input.pointerAim; design in port/include/p2_pointer_aim.h) ----
+// Game side, port/game/pointer_aim.cpp. JUTGamePad::read, right after p2_game_pad_menu_layout: packs
+// the mouse player's cursor into that port's analogA / analogB.
+extern "C" void p2_game_pointer_aim(struct PADStatus* status);
+// Navi::makeVelocity, on every peer: true when this captain's pad carries pointer aim this tick,
+// with the cursor offset from the captain (world X and Z).
+namespace Game {
+struct Navi;
+}
+bool p2_pointer_aim_offset(Game::Navi* navi, float* offsetX, float* offsetZ);
 
 // ---- Launcher UI sounds (README 6: silent before a disc) ----
 // Game side, port/game/ui_sound.cpp: plays the game's system sound effect for a launcher cue

@@ -140,7 +140,9 @@ void apply_aspect() {
             break;
         }
     }
-    p2_wide_configure(!menu && mode == AspectRatio::Stretch, hud_layout(s.interface.hudLayout.get()),
+    // Original HUD (the speedrun kit) keeps the centred 4:3 HUD whatever HUD Layout says.
+    const int hud = hud_layout(s.interface.speedrunOriginalHud.get() ? HudLayout::Centered : s.interface.hudLayout.get());
+    p2_wide_configure(!menu && mode == AspectRatio::Stretch, hud,
         hud_max_aspect(s.interface.hudMaxAspect.get()));
 }
 
@@ -193,6 +195,7 @@ void init(SDL_Window* window) {
     sConnections.push_back(s.video.resampler.on_change(reapply));
     sConnections.push_back(s.interface.hudLayout.on_change(reapply));
     sConnections.push_back(s.interface.hudMaxAspect.on_change(reapply));
+    sConnections.push_back(s.interface.speedrunOriginalHud.on_change(reapply));
     apply();
 }
 

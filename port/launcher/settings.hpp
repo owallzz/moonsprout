@@ -38,6 +38,9 @@ enum class Resampler : uint8_t { Bilinear, Area };
 enum class FpsCounter : uint8_t { Off, TopLeft, TopRight, BottomLeft, BottomRight };
 enum class SoundOutput : uint8_t { Stereo, Mono };
 enum class TitleSeason : uint8_t { Original, Spring, Summer, Autumn, Winter };
+// SETTINGS 6. The first value of each keeps the GameCube behaviour.
+enum class CutsceneSkip : uint8_t { Original, AnyButton, Auto };
+enum class CaveSaves : uint8_t { EveryFloor, EntranceOnly, Off };
 enum class GlassEffects : uint8_t { Off, Blur, Full };
 enum class SceneArea : uint8_t { Forest, Tutorial, Yakushima, Last, Season };
 enum class SceneTime : uint8_t { Morning, Day, Evening, Night, Clock };
@@ -91,6 +94,15 @@ constexpr auto config_enum_values(TitleSeason) {
         {Summer, "summer"},
         {Autumn, "autumn"},
         {Winter, "winter"}});
+}
+constexpr auto config_enum_values(CutsceneSkip) {
+    using enum CutsceneSkip;
+    return borealis::config::enum_table<CutsceneSkip>({{Original, "original"}, {AnyButton, "any-button"}, {Auto, "auto"}});
+}
+constexpr auto config_enum_values(CaveSaves) {
+    using enum CaveSaves;
+    return borealis::config::enum_table<CaveSaves>(
+        {{EveryFloor, "every-floor"}, {EntranceOnly, "entrance-only"}, {Off, "off"}});
 }
 constexpr auto config_enum_values(GlassEffects) {
     using enum GlassEffects;
@@ -177,7 +189,7 @@ struct Settings {
         Var<FpsCounter> fpsCounter;
         Var<bool> allowCpuAdapter;                // Adv
         Var<int> msaa;                            // Exp: 1, 2, 4, 8
-        Var<bool> smoothMotion;                   // phase 2 row; was video.gameplay60 (alias)
+        Var<bool> smoothMotion;                   // normal row since phase 3; was video.gameplay60 (alias)
         Var<bool> texturePacks;                   // load <user data>/textures/<GameID>/ (texture_packs.hpp)
     } video;
 
@@ -186,6 +198,7 @@ struct Settings {
         Var<bool> rumble;
         Var<bool> playerLed;
         Var<bool> backgroundInput;
+        Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;
@@ -218,6 +231,8 @@ struct Settings {
         Var<bool> skipBootLogos;
         Var<bool> idleDemo;
         Var<TitleSeason> titleSeason;
+        Var<CutsceneSkip> cutsceneSkip;           // original = the GameCube's skip rules
+        Var<CaveSaves> caveSaves;                 // every-floor = the GameCube's save before each sublevel
         Var<bool> fastForward;                    // later
     } game;
 
@@ -251,6 +266,11 @@ struct Settings {
         Var<HudMaxAspect> hudMaxAspect;
         Var<bool> speedrunTimer;                  // speedrun.hpp: off by default
         Var<bool> speedrunCaveSplits;             // also split on every cave sublevel
+        Var<std::string> speedrunSeed;            // set seed for cave layouts; "" = off (seed.hpp)
+        Var<bool> speedrunVanilla;                // Vanilla Rules mode: locks gameplay settings, own saves
+        Var<bool> speedrunLiveSplit;              // feed LiveSplit Server (livesplit.hpp)
+        Var<std::string> speedrunLiveSplitAddress; // host:port of LiveSplit Server
+        Var<bool> speedrunOriginalHud;            // force the centred 4:3 HUD
         Var<bool> advancedSettings;
         Var<bool> presetChosen;                   // hidden: the first-run preset was answered
         Var<std::string> lastSeenVersion;         // hidden: for the "what's new" notice
@@ -362,6 +382,14 @@ borealis::config::Overlay& cvar_overlay();
 borealis::config::Overlay& env_overlay();
 // Netplay overlay (priority 1000, locks its vars). Filled by net_lock_settings (SETTINGS 14).
 borealis::config::Overlay& net_overlay();
+
+// Vanilla Rules speedrun mode (interface.speedrunVanilla, docs/launcher/SPEEDRUN.md): priority 500,
+// locks its vars, below the netplay overlay. Filled by lock_speedrun_mode.
+borealis::config::Overlay& speedrun_overlay();
+// Locks every Net::Synced var to its default, game.fastForward off and interface.speedrunSeed empty.
+// speedrun::on_game_boot calls it when the mode is on as the game boots.
+void lock_speedrun_mode();
+bool speedrun_mode_locked();
 
 // Applies "key=value" overrides into cvar_overlay(). Unknown keys and bad values are reported on
 // stderr and skipped. Returns the number applied.

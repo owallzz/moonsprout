@@ -50,6 +50,8 @@ extern "C" P2Config gP2Config = {
 	/* idleDemo */ 1,
 	/* skipBootLogos */ 0,
 	/* titleSeason */ -1,
+	/* cutsceneSkip */ 0,
+	/* caveSaves */ 0,
 	/* hideHud */ 0,
 	/* cardFileType */ CARD_GCIFOLDER,
 	/* audioEnabled */ 1,

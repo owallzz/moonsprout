@@ -268,9 +268,29 @@ bool smooth_wanted(const Policy& p, uint32_t time)
 	return p.capHz <= 0.0f || p.capHz > tickHz + 5.0;
 }
 
+// Whether the cap holds the supported 60 FPS cadence: one in-between picture per 30 Hz tick
+// (a cap from 1 Hz below to 5 Hz above twice the section's tick rate: 60 FPS, or Match Display on
+// a 59.94 / 60 Hz screen). A lower cap (55 FPS) keeps the wall-time path, which honours it; the
+// settings window's frame_rate_experimental uses the same upper bound.
+bool smooth_half_step(const Policy& p, uint32_t time)
+{
+	const double tickHz = 60000.0 / 1001.0 / static_cast<double>(time);
+	const double d      = static_cast<double>(p.capHz) - 2.0 * tickHz;
+	return time >= 2 && p.capHz > 0.0f && d >= -1.0 && d <= 5.0;
+}
+
+// The supported 60 FPS cadence's in-between slot for the running tick, set when the tick's own
+// picture is presented (present_due); 0 once that tick's one in-between has been drawn.
+int64_t s_halfSlotNs = 0;
+
 // Where the newest tick's picture sits between the two newest captures: 0 when that tick became
 // due, 1 one tick period later, linear in wall time (fps_design 7.2).
-float smooth_alpha(int64_t now, uint32_t time)
+// At the supported 60 FPS cadence the one in-between picture of a tick is drawn at exactly 0.5
+// whenever it lands in the middle half of the tick: every picture then moves the game by the same
+// half step, so the motion stays even when the pass is woken a little early or late (wall-time
+// alpha jitters with the sleep and present timing). Outside that window (a hitch) the wall time
+// wins, so a picture far from the middle still shows about the right moment.
+float smooth_alpha(const Policy& p, int64_t now, uint32_t time)
 {
 	// Test hook: MPPM_SMOOTH_ALPHA=<-8..1> draws every in-between picture at that fixed alpha
 	// (1 must look exactly like the next tick's own picture, 0 like the current one).
@@ -283,14 +303,30 @@ float smooth_alpha(int64_t now, uint32_t time)
 	}
 	const int64_t due = p2_vi_retrace_time_ns(s_dueCount);
 	const double a    = static_cast<double>(now - due) / (static_cast<double>(time) * kRetraceNs);
+	if (smooth_half_step(p, time) && a >= 0.25 && a <= 0.75) {
+		return 0.5f;
+	}
 	return static_cast<float>(std::clamp(a, 0.0, 1.0));
 }
 
 // 5.3: whether a finished tick's picture is presented. Never delays the tick beyond the bounded
-// wait for the previous present. `limit` is 2 ms before the next retrace.
-bool present_due(const Policy& p, int64_t now, int64_t limit)
+// wait for the previous present. `limit` is 2 ms before the next retrace. `halfStep`: Smooth Motion
+// is ready at the supported 60 FPS cadence (read by the caller before it blocks: it walks game
+// state, which other game threads may change while this thread is blocked).
+bool present_due(const Policy& p, int64_t now, int64_t limit, bool halfStep)
 {
-	if (s_uiTick) {
+	s_halfSlotNs = 0;
+	// The supported 60 FPS cadence: every tick's picture is shown, and the tick's one in-between
+	// slot is its midpoint on the retrace grid, half a tick after the tick became due, but never
+	// less than half a frame after this picture (a tick that drew slowly would otherwise show its
+	// in-between right behind it). Counted from this present instead (one interval after it), a
+	// tick whose draw took more than about a quarter of the tick pushed its in-between too close to
+	// the next tick, where it was dropped; at a 60.00 cap the 59.94 Hz ticks also drifted through
+	// the absolute present schedule, so the motion beat between 30 and 60 every few seconds.
+	if (halfStep) {
+		// The slot is set below, once the wait for a previous present is over (this picture is
+		// presented right after it).
+	} else if (s_uiTick) {
 		// HostFrames: the tick's new picture always takes a slot (UI frames leave room for it),
 		// and the UI frames continue one interval after it.
 		s_presentPacer.restart(at_ns(now + s_uiInterval));
@@ -299,6 +335,11 @@ bool present_due(const Policy& p, int64_t now, int64_t limit)
 	}
 	while (aurora_presents_in_flight() > 0 && now_ns() < limit) {
 		SDL_DelayNS(200000);
+	}
+	if (halfStep) {
+		const int64_t mid = p2_vi_retrace_time_ns(s_dueCount) + static_cast<int64_t>(s_tickTime) * kRetraceNs / 2;
+		s_halfSlotNs      = std::max(mid, now_ns() + p.presentNs / 2);
+		s_presentPacer.restart(at_ns(s_halfSlotNs));
 	}
 	return aurora_presents_in_flight() == 0;
 }
@@ -500,9 +541,24 @@ Step host_frame_step(uint32_t time, int64_t tickDueNs, bool& smoothLoop, int64_t
 		p2_host_block_end();
 		return Step::Continue;
 	}
-	if (tickDueNs - now > margin && s_presentPacer.due(at_ns(now), std::chrono::nanoseconds(interval))) {
+	// The supported 60 FPS cadence: one in-between per tick, at the slot present_due set (the
+	// tick's midpoint), without the pacer's early tolerance; none when that tick set no slot.
+	const bool half = smooth && smooth_half_step(p, time);
+	const bool room = tickDueNs - now > margin;
+	if (half && !room) {
+		s_halfSlotNs = 0; // no room left before the tick: this tick has no in-between
+	}
+	// The pacer's due() advances its schedule, so it is asked only when a frame can be drawn.
+	const bool due = room && (half ? s_halfSlotNs != 0 && now >= s_halfSlotNs - 250000
+	                               : s_presentPacer.due(at_ns(now), std::chrono::nanoseconds(interval)));
+	// Where the next wait ends: the next slot, or in the half-step cadence the tick once the slot
+	// is used (the pacer's schedule is not advanced there, so it would point at a passed slot).
+	const auto nextSlot = [&] {
+		return half ? (s_halfSlotNs != 0 ? at_ns(s_halfSlotNs) : at_ns(tickDueNs)) : s_presentPacer.next();
+	};
+	if (due) {
 		if (smooth) {
-			if (!s_frameOpen || !p2_game_present(smooth_alpha(now_ns(), time))) {
+			if (!s_frameOpen || !p2_game_present(smooth_alpha(p, now_ns(), time))) {
 				return Step::Break; // let the tick draw
 			}
 			if (mppm::probe::g_on) {
@@ -527,7 +583,10 @@ Step host_frame_step(uint32_t time, int64_t tickDueNs, bool& smoothLoop, int64_t
 			const int64_t took = std::min<int64_t>(done - now, 20000000);
 			s_passNs = s_passNs == 0 ? took : s_passNs + (took - s_passNs) / 8;
 		}
-		sleep_poll(std::min(s_presentPacer.next(), sleepEnd));
+		if (half) {
+			s_halfSlotNs = 0; // this tick's one in-between is drawn
+		}
+		sleep_poll(std::min(nextSlot(), sleepEnd));
 		p2_host_block_end();
 		if (smooth) {
 			smoothLoop = true;
@@ -538,7 +597,7 @@ Step host_frame_step(uint32_t time, int64_t tickDueNs, bool& smoothLoop, int64_t
 		mppm::launcher::update();
 	} else {
 		p2_host_block_begin();
-		sleep_poll(std::min(s_presentPacer.next(), sleepEnd));
+		sleep_poll(std::min(nextSlot(), sleepEnd));
 		p2_host_block_end();
 	}
 	return Step::Continue;
@@ -724,6 +783,10 @@ extern "C" void p2_host_present()
 	if (mppm::probe::g_on && s_frameOpen) {
 		mppm::probe::draw_patch(); // the first picture drawn after the update that used a press
 	}
+	// Read before blocking: p2_game_present_ready walks game state.
+	const bool smoothReady = smoothOn && p2_game_present_ready() != 0;
+	const bool halfStep    = smoothReady && smooth_half_step(policy, s_tickTime);
+	s_halfSlotNs           = 0;
 	// Other game threads may run while this thread waits on the GPU (port/sdk/os_thread.cpp).
 	p2_host_block_begin();
 	if (s_frameOpen) {
@@ -739,7 +802,7 @@ extern "C" void p2_host_present()
 			static long s_headlessPasses = 0;
 			show = s_showEvery > 0 && ++s_headlessPasses % s_showEvery == 0 && aurora_presents_in_flight() == 0;
 		} else {
-			show = (freeRun || present_due(policy, now, limit)) && !(s_smoothOnly && smoothOn && p2_game_present_ready());
+			show = (freeRun || present_due(policy, now, limit, halfStep)) && !(s_smoothOnly && smoothReady);
 		}
 		const bool holdTick = armed && hold_at_tick_due();
 		if (holdTick || (headless && armed && hold_at_tick_show() && aurora_presents_in_flight() == 0)) {

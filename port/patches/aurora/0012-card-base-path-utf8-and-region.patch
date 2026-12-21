@@ -1,0 +1,24 @@
+diff --git a/lib/dolphin/card.cpp b/lib/dolphin/card.cpp
+index d1eb5a0..9b3f0a5 100644
+--- a/lib/dolphin/card.cpp
++++ b/lib/dolphin/card.cpp
+@@ -21,7 +21,8 @@ std::array<std::filesystem::path, 2> cardPaths;
+ constexpr uint16_t CARD_SECTOR_SIZE = 8192;
+ 
+ const char* get_card_region(const char* gameName) {
+-  if (gameName == nullptr || std::strlen(gameName) != 4) {
++  // aurora::g_gameName is a char[4] with no terminator: never read past its four bytes.
++  if (gameName == nullptr || std::memchr(gameName, '\0', 4) != nullptr) {
+     return nullptr;
+   }
+   switch (gameName[3]) {
+@@ -271,7 +272,8 @@ void CARDSetBasePath(const char* path, const s32 chan) {
+     Log.fatal("CARDSetBasePath() called after CARDInit()!");
+   }
+ 
+-  std::filesystem::path filePath(path);
++  // UTF-8, as CARDInit and aurora_card_get_path read AuroraConfig::userPath.
++  std::filesystem::path filePath = aurora::io::fs_path_from_string(path);
+ 
+   if (filePath.has_filename() && !std::filesystem::is_directory(filePath)) {
+     filePath = filePath.remove_filename();

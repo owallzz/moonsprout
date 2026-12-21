@@ -139,7 +139,7 @@ u32 JUTGamePad::read()
 	case 2:
 		PADClampCircle(mPadStatus);
 		break;
-	} PC_ONLY(p2_game_pad_menu_layout(mPadStatus); p2_net_exchange(mPadStatus); p2_story_pad(mPadStatus);)
+	} PC_ONLY(p2_game_pad_menu_layout(mPadStatus); p2_game_pointer_aim(mPadStatus); p2_net_exchange(mPadStatus); p2_story_pad(mPadStatus);)
 
 	// Initialize reset mask and iterate over all controllers
 	u32 resetMask = 0;

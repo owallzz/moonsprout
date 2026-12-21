@@ -65,11 +65,11 @@ The game paces itself by video retrace: `System::setFrameRate(n)` waits `n` VI r
 - **Rollout, three phases:**
   1. The limiter, present skipping, the setting, and the start-menu scene running at the chosen rate (it is port-owned and time-based). The field still shows 30.
   2. Smooth Motion for J3D models and the camera in field sections, as an Experimental row.
-  3. Direct-draw 3D, particles, HUD and cutscenes; then Smooth Motion becomes a normal row, default on.
+  3. Direct-draw 3D, particles and shadows; Smooth Motion becomes a normal row, default on, supported at 60 FPS (one in-between picture per tick at the half step). Rates above 60 are labelled Experimental. Cutscenes and the 2D HUD keep their original 30 pictures a second; interpolating them is later work.
 
 ### Default keyboard/mouse layout (M4)
 
-The mouse moves the throw cursor directly, like pointer aiming, instead of emulating the stick.
+The mouse moves the throw cursor directly, like pointer aiming, instead of emulating the stick. Shipped as Input → Mouse → **Pointer Aim** (`input.pointerAim`, off by default; SETTINGS.md 4).
 
 | Action | Input |
 |--------|-------|

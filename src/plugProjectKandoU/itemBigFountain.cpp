@@ -222,6 +222,10 @@ void Item::movieUserCommand(u32 command, MoviePlayer* player)
 			PSSystem::spSysIF->playSystemSe(PSSE_SY_WORK_FINISH, 0);
 		}
 
+		// host: a skip that lands before this command jumps from Close (not alive) to Wait, which
+		// never sets it alive, so the geyser can't be used. Only game.cutsceneSkip skips that early
+		// reliably; it also makes the geyser usable, as AppearState::init would have.
+		PC_ONLY(if (gP2Config.cutsceneSkip != 0) setAlive(true);)
 		mFsm->transit(this, BIGFOUNTAIN_Wait, nullptr);
 	}
 }

@@ -1,5 +1,8 @@
 #include "speedrun.hpp"
 
+#include "livesplit.hpp"
+#include "seed.hpp"
+
 #include "p2_data_dir.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
@@ -10,14 +13,18 @@
 #include <fmt/format.h>
 #include <mppm/launcher.hpp>
 #include <nlohmann/json.hpp>
+#include <dolphin/card.h>
 #include <p2_host.h>
+#include <p2_net.h>
 
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 
 namespace mppm::speedrun {
@@ -27,13 +34,29 @@ namespace fs = std::filesystem;
 
 Timer sTimer;
 bool sLoaded = false;
+std::string sBestFile;  // the personal best file sTimer.best() came from
 Ms sClock = 0;          // the run clock, ms
 uint64_t sLastNs = 0;   // SDL ticks at the previous update
 bool sLastCounted = false;
+bool sVanilla = false;  // Vanilla Rules mode entered at this boot
 
-fs::path best_path() {
+// The set seed for the DVD thread (p2_host_cave_seed): bit 32 set when a seed is on, the low 32
+// bits the seed. Written by the observer of interface.speedrunSeed (UI or game thread).
+std::atomic<uint64_t> sCaveSeed{0};
+borealis::config::Connection sSeedConnection;
+
+std::optional<seed::Seed> set_seed() {
+    return seed::parse(settings().interface.speedrunSeed.get());
+}
+
+fs::path data_path() {
     const std::string& dir = mppm::data_dir_utf8();
-    return (dir.empty() ? fs::path(".") : borealis::io::fs_path_from_utf8(dir)) / "speedrun.json";
+    return dir.empty() ? fs::path(".") : borealis::io::fs_path_from_utf8(dir);
+}
+
+// The personal best file of the run being timed (sBestFile, see has_best).
+fs::path best_path() {
+    return data_path() / borealis::io::fs_path_from_utf8(sBestFile);
 }
 
 Best load_best() {
@@ -118,8 +141,26 @@ Ms now() {
     return sClock;
 }
 
+std::string best_file_name() {
+    // Before the game boots (the start menu) the mode the next boot enters; after, the one it did.
+    const bool vanilla = sVanilla || (!launcher::game_booted() &&
+                                         settings().interface.speedrunVanilla.get() && !p2_net_active());
+    if (vanilla) {
+        return "speedrun-vanilla.json";
+    }
+    if (const auto seed = set_seed()) {
+        return fmt::format("speedrun-seed-{:08X}.json", *seed);
+    }
+    return "speedrun.json";
+}
+
 bool has_best() {
-    if (!sLoaded) {
+    // A different kind of run (the set seed changed) has a best of its own, but a run being timed
+    // keeps the one it started with, so it can never become the best of a seed it was not played on.
+    const Phase phase = sTimer.phase();
+    const bool timing = phase == Phase::Pending || phase == Phase::Running;
+    if (!sLoaded || (!timing && best_file_name() != sBestFile)) {
+        sBestFile = best_file_name();
         sTimer.set_best(load_best());
         sLoaded = true;
     }
@@ -127,11 +168,48 @@ bool has_best() {
 }
 
 bool clear_best() {
+    has_best(); // settles sBestFile: the file in use
     sTimer.set_best({});
     sLoaded = true;
     std::error_code ec;
     fs::remove(best_path(), ec);
     return !ec;
+}
+
+bool vanilla_mode() {
+    return sVanilla;
+}
+
+std::string vanilla_card_dir_utf8() {
+    const std::string& dir = mppm::data_dir_utf8();
+    if (dir.empty()) {
+        return "speedrun/";
+    }
+    return dir + (dir.back() == '/' || dir.back() == '\\' ? "" : "/") + "speedrun/";
+}
+
+void on_game_boot() {
+    if (settings().interface.speedrunVanilla.get() && !p2_net_active()) {
+        lock_speedrun_mode();
+        sVanilla = true;
+        sLoaded  = false; // the vanilla best
+        std::fprintf(stderr, "speedrun: Vanilla Rules mode: gameplay settings locked, saves in %s\n",
+            vanilla_card_dir_utf8().c_str());
+    }
+    // After the lock, so a seed Vanilla Rules switches off is never announced.
+    if (!sSeedConnection) {
+        sSeedConnection = settings().interface.speedrunSeed.observe([](const std::string& text) {
+            const auto seed = seed::parse(text);
+            sCaveSeed = seed ? (uint64_t{1} << 32 | *seed) : 0;
+            if (seed) {
+                std::fprintf(stderr, "speedrun: set seed %s for cave layouts\n", seed::format(*seed).c_str());
+            }
+        });
+    }
+}
+
+void shutdown() {
+    livesplit::shutdown();
 }
 
 void update() {
@@ -146,9 +224,10 @@ void update() {
     sLastCounted = counting();
 
     if (!enabled() || !launcher::game_booted()) {
+        livesplit::update(sTimer, sClock); // closes the connection when the timer is off
         return;
     }
-    has_best(); // loads the personal best once
+    has_best(); // loads the personal best once (again when the kind of run changes)
     sTimer.set_cave_splits(settings().interface.speedrunCaveSplits.get());
 
     P2RunState state;
@@ -160,6 +239,7 @@ void update() {
     sample.floor = state.floor;
     sample.debtPaid = state.debtPaid != 0;
     sTimer.update(sample, sClock, cheats_active());
+    livesplit::update(sTimer, sClock);
 
     if (const auto better = sTimer.take_finish()) {
         const std::string total = format_time(sTimer.elapsed(sClock));
@@ -176,3 +256,36 @@ void update() {
 }
 
 } // namespace mppm::speedrun
+
+// ---- Game -> host (p2_host.h) ----
+
+extern "C" int p2_host_cave_seed(const char* caveFile, int floor, unsigned int* out) {
+    const uint64_t packed = mppm::speedrun::sCaveSeed.load();
+    if ((packed >> 32) == 0 || caveFile == nullptr || floor < 0) {
+        return 0;
+    }
+    // One stream per cave and sublevel, so a route that visits caves in another order still gets
+    // the same layouts.
+    *out = mppm::seed::derive(static_cast<mppm::seed::Seed>(packed), std::string("cave:") + caveFile,
+        static_cast<uint32_t>(floor));
+    return 1;
+}
+
+extern "C" void p2_host_card_setup(void) {
+    if (!mppm::speedrun::vanilla_mode()) {
+        return;
+    }
+    // Its own card, so a Vanilla Rules run never starts from (or overwrites) a normal save.
+    const std::string dir = mppm::speedrun::vanilla_card_dir_utf8();
+    std::error_code ec;
+    const std::filesystem::path path = borealis::io::fs_path_from_utf8(dir);
+    std::filesystem::create_directories(path, ec);
+    if (ec) {
+        // Still pointed there: no memory card beats a run on top of the normal saves.
+        std::fprintf(stderr, "speedrun: cannot create %s: %s\n", dir.c_str(),
+            ec.message().c_str());
+    }
+    // UTF-8, with the trailing slash that marks a folder (port/patches/aurora/0012 makes Aurora read
+    // it as UTF-8, as it reads the user data path).
+    CARDSetBasePath(dir.c_str(), -1);
+}
