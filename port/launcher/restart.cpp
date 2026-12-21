@@ -45,6 +45,9 @@
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
+#elif defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
 #elif defined(__linux__)
 #include <fstream>
 #include <iterator>
@@ -62,6 +65,9 @@ namespace {
 constexpr std::string_view kPlayFlag = "--play";
 constexpr std::string_view kLauncherFlag = "--launcher";
 constexpr std::string_view kMultiplayerFlag = "--multiplayer";
+
+// main()'s arguments after the program name (remember_launch_arguments). Read on Android only.
+std::vector<std::string> sLaunchArguments;
 
 // The arguments after the program name, as the process was started.
 std::vector<std::string> original_arguments() {
@@ -85,6 +91,9 @@ std::vector<std::string> original_arguments() {
     for (int i = 1; i < argc; i++) {
         args.emplace_back(argv[i] != nullptr ? argv[i] : "");
     }
+#elif defined(__ANDROID__)
+    // /proc/self/cmdline is the zygote's app process, not ours: use the copy launcher::preinit kept.
+    args = sLaunchArguments;
 #elif defined(__linux__)
     // NUL-separated, with a trailing NUL after the last argument.
     std::ifstream file("/proc/self/cmdline", std::ios::binary);
@@ -222,6 +231,94 @@ void relaunch(const std::vector<std::string>& args) {
     std::_Exit(0);
 }
 
+#elif defined(__ANDROID__)
+
+// An Android app cannot exec itself: the process belongs to the system, which starts it again for an
+// activity. The arguments and the MPPM_* environment (the restart handoffs: MPPM_RESUME,
+// MPPM_MULTIPLAYER_HANDOFF, ...) go into a one-shot file in the app's cache directory (private, not backed
+// up, and not offered by BorealisDocumentsProvider, which serves the files directory),
+// which MoonsproutActivity reads back when the next process starts. Nothing crosses in the intent:
+// the activity is exported, and arguments in an intent would be arguments any app could send.
+// MoonsproutActivity.restart() then starts a small activity in a process of its own
+// (RestartActivity), which starts the game again once this process is gone.
+//
+// The file: a version line ("mppm-restart 1"), then one record per argument ("A" + text) and per
+// variable ("E" + NAME=VALUE), each ended by a NUL.
+bool write_handoff(const std::string& path, const std::vector<std::string>& args) {
+    std::string data = "mppm-restart 1\n";
+    for (const std::string& arg : args) {
+        data += 'A';
+        data += arg;
+        data += '\0';
+    }
+    for (char** var = environ; var != nullptr && *var != nullptr; var++) {
+        if (std::strncmp(*var, "MPPM_", 5) == 0) {
+            data += 'E';
+            data += *var;
+            data += '\0';
+        }
+    }
+    const std::string temp = path + ".tmp";
+    std::FILE* file = std::fopen(temp.c_str(), "wb");
+    if (file == nullptr) {
+        return false;
+    }
+    const bool written = std::fwrite(data.data(), 1, data.size(), file) == data.size();
+    if (std::fclose(file) != 0 || !written || std::rename(temp.c_str(), path.c_str()) != 0) {
+        std::remove(temp.c_str());
+        return false;
+    }
+    return true;
+}
+
+// Calls MoonsproutActivity.restart(). Every JNI call that can throw is checked before the next one.
+bool call_restart() {
+    auto* env      = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto* activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (env == nullptr || activity == nullptr) {
+        return false;
+    }
+    bool started = false;
+    if (env->PushLocalFrame(4) == 0) {
+        jclass activityClass = env->GetObjectClass(activity);
+        jmethodID method = activityClass != nullptr && !env->ExceptionCheck()
+                               ? env->GetMethodID(activityClass, "restart", "()Z")
+                               : nullptr;
+        if (method != nullptr && !env->ExceptionCheck()) {
+            started = env->CallBooleanMethod(activity, method) == JNI_TRUE;
+        }
+        env->PopLocalFrame(nullptr);
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        started = false;
+    }
+    env->DeleteLocalRef(activity);
+    return started;
+}
+
+void relaunch(const std::vector<std::string>& args) {
+    const char* cacheDir = SDL_GetAndroidCachePath();
+    if (cacheDir == nullptr) {
+        std::fprintf(stderr, "mppm: restart failed: no app cache directory\n");
+        return;
+    }
+    const std::string handoff = std::string(cacheDir) + "/restart-handoff";
+    if (!write_handoff(handoff, args)) {
+        std::fprintf(stderr, "mppm: restart failed: could not write %s: %s\n", handoff.c_str(), std::strerror(errno));
+        return;
+    }
+    // Everything this process still has to say reaches logcat before RestartActivity kills it.
+    std::fflush(nullptr);
+    if (!call_restart()) {
+        std::remove(handoff.c_str()); // the next ordinary start must not pick it up
+        std::fprintf(stderr, "mppm: restart failed: the activity could not start the new process\n");
+        return;
+    }
+    std::_Exit(0);
+}
+
 #else
 
 // Path of the running binary. On Linux a binary replaced by a rebuild reads as "<path> (deleted)":
@@ -300,6 +397,13 @@ void relaunch(const std::vector<std::string>& args) {
 #endif
 
 } // namespace
+
+void remember_launch_arguments(int argc, char** argv) {
+    sLaunchArguments.clear();
+    for (int i = 1; i < argc; i++) {
+        sLaunchArguments.emplace_back(argv[i] != nullptr ? argv[i] : "");
+    }
+}
 
 void request_restart(RestartTarget target) {
     const std::vector<std::string> args = restart_arguments(target);

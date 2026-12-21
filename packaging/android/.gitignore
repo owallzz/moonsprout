@@ -1,0 +1,5 @@
+.gradle/
+local.properties
+.kotlin/
+# The Gradle wrapper for Windows (the root .gitignore drops every .bat).
+!gradlew.bat

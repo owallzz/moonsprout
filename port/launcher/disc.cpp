@@ -5,10 +5,14 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <mutex>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace mppm::disc {
 namespace {
@@ -37,7 +41,53 @@ constexpr std::array kAccepted{
 // Other Pikmin 2 releases: recognised, but not playable with this build.
 constexpr std::array kRecognized{"GPVP01"sv, "GPVJ01"sv, "R92E01"sv, "R92P01"sv, "R92J01"sv};
 
+// A location that is not a file path: an Android document (content://), read through its provider.
+// Elsewhere every disc location is a path, even one that happens to contain "://".
+bool is_document(const std::string& path) {
+#if defined(__ANDROID__)
+    return path.starts_with("content://");
+#else
+    (void)path;
+    return false;
+#endif
+}
+
+// A document has no modification time to read: its size and its location (FNV-1a). Settings asks
+// every frame, and each ask is a call into Java and a binder round trip: a result is reused for 2 s,
+// unless `fresh` (a verification result about to be stored). Failures are not kept.
+std::string document_fingerprint(const std::string& path, bool fresh) {
+    static std::mutex sMutex;
+    static std::string sPath;
+    static std::string sFingerprint;
+    static std::chrono::steady_clock::time_point sAt;
+    std::lock_guard lk(sMutex);
+    if (!fresh && path == sPath && std::chrono::steady_clock::now() - sAt < std::chrono::seconds(2)) {
+        return sFingerprint;
+    }
+    std::string result;
+    if (auto opened = borealis::io::open(path); opened.status == borealis::io::Status::Ok && opened.file) {
+        if (const auto size = opened.file.size(); size > 0) { // 0: the provider could not say
+            std::uint64_t hash = 14695981039346656037ull;
+            for (const unsigned char c : path) {
+                hash = (hash ^ c) * 1099511628211ull;
+            }
+            result = fmt::format("{}:doc-{:016x}", size, hash);
+        }
+    }
+    if (result.empty()) {
+        sPath.clear();
+    } else {
+        sPath        = path;
+        sFingerprint = result;
+        sAt          = std::chrono::steady_clock::now();
+    }
+    return result;
+}
+
 } // namespace
+
+// fingerprint(), optionally past the document cache (defined below).
+std::string fingerprint_of(const std::string& path, bool fresh);
 
 const borealis::disc::Catalog& catalog() {
     static const borealis::disc::Catalog sCatalog{
@@ -52,9 +102,11 @@ Info inspect(const std::string& path) {
     if (path.empty()) {
         return info;
     }
-    std::error_code ec;
     // Gone for sure (no error asking): say so; anything else is for the reader to report.
-    if (!std::filesystem::exists(borealis::io::fs_path_from_utf8(path), ec) && !ec) {
+    std::error_code ec;
+    const bool missing = is_document(path) ? borealis::io::check(path) == borealis::io::Status::NotFound
+                                           : !std::filesystem::exists(borealis::io::fs_path_from_utf8(path), ec) && !ec;
+    if (missing) {
         info.state = State::Missing;
         return info;
     }
@@ -98,11 +150,39 @@ const char* state_label(State state) {
     return "";
 }
 
+std::string display_name(const std::string& path) {
+    if (is_document(path)) {
+        // The provider's name, asked once per location (a few kept: the start menu and Settings can
+        // show different ones). A failed ask is asked again next time.
+        static std::mutex sMutex;
+        static std::vector<std::pair<std::string, std::string>> sNames;
+        std::lock_guard lk(sMutex);
+        for (const auto& [location, name] : sNames) {
+            if (location == path) {
+                return name;
+            }
+        }
+        if (std::string name = borealis::io::display_name(path); !name.empty()) {
+            if (sNames.size() >= 4) {
+                sNames.erase(sNames.begin());
+            }
+            sNames.emplace_back(path, name);
+            return name;
+        }
+    }
+    return borealis::io::fs_path_to_string(borealis::io::fs_path_from_utf8(path).filename());
+}
+
 // ---- Remembered verification ----
 
-std::string fingerprint(const std::string& path) {
+std::string fingerprint(const std::string& path) { return fingerprint_of(path, false); }
+
+std::string fingerprint_of(const std::string& path, bool fresh) {
     if (path.empty()) {
         return {};
+    }
+    if (is_document(path)) {
+        return document_fingerprint(path, fresh);
     }
     std::error_code ec;
     const auto file = borealis::io::fs_path_from_utf8(path);
@@ -138,7 +218,7 @@ bool needs_reverification(const std::string& path) {
 
 void remember_verification(const std::string& path, DiscVerification result) {
     auto& backend = settings().backend;
-    const std::string print = result == DiscVerification::Unknown ? std::string{} : fingerprint(path);
+    const std::string print = result == DiscVerification::Unknown ? std::string{} : fingerprint_of(path, true);
     if (print.empty()) {
         result = DiscVerification::Unknown; // nothing to tie the result to
     }

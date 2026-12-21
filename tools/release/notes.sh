@@ -34,6 +34,12 @@ link "Intel only (dmg)" "Moonsprout-$version-macos-x86_64.dmg"
 link "Apple silicon only (zip, for RecompLauncher)" "Moonsprout-$version-macos-arm64.zip"
 link "Intel only (zip, for RecompLauncher)" "Moonsprout-$version-macos-x86_64.zip"
 echo
+if [ -f "$dist/Moonsprout-$version-android-arm64.apk" ]; then
+    echo "### Android (arm64, Android 10 or newer, Vulkan 1.1)"
+    link "APK" "Moonsprout-$version-android-arm64.apk"
+    echo "Touch controls for gameplay are not in yet: play with a controller."
+    echo
+fi
 if [[ "$tag" == *-* ]]; then
     echo "> [!WARNING]"
     echo "> This is a **prerelease** for testing. Expect bugs, and back up your saves (\`Settings → Prelaunch → Save Manager\`) before you play."

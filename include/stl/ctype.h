@@ -19,7 +19,13 @@ extern const unsigned char __upper_map[256];
 }
 #endif
 static inline int isprintable(int c) { return isprint(c & 0xFF); }
-#if !defined(_tolower) && !defined(__GLIBC__) // glibc declares _tolower itself
+#if defined(__BIONIC__)
+// Android's _tolower is only defined for 'A'-'Z' (it ORs in 0x20); the game passes any character,
+// so its calls go to the MSL table lookup instead.
+#undef _tolower
+#define _tolower p2_msl_tolower
+static inline int p2_msl_tolower(int c) { return (c == -1 ? -1 : (int)__lower_map[(u8)c]); }
+#elif !defined(_tolower) && !defined(__GLIBC__) // glibc declares _tolower itself
 static inline int _tolower(int c) { return (c == -1 ? -1 : (int)__lower_map[(u8)c]); }
 #endif
 #endif

@@ -1,0 +1,17 @@
+// Moonsprout for Android: the Gradle build around the native libmain.so (docs/ANDROID.md).
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'moonsprout'
+include ':app'

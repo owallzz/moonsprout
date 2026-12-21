@@ -1199,8 +1199,15 @@ static void wait_for_shader_warmup()
 // so the emulated arena is scaled up; the game sizes its heaps from the arena bounds.
 static constexpr uint32_t kMem1Size = 256 * 1024 * 1024;
 
+#if defined(__ANDROID__)
+extern "C" void mppm_android_redirect_stdio(); // port/android_stdio.cpp
+#endif
+
 int main(int argc, char** argv)
 {
+#if defined(__ANDROID__)
+	mppm_android_redirect_stdio(); // stdout and stderr to logcat
+#endif
 	// Keep the default SIGINT/SIGTERM behaviour: SDL would turn them into a quit event that a stuck
 	// game loop never reads.
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");

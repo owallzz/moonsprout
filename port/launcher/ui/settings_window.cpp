@@ -1724,7 +1724,7 @@ void SettingsWindow::build_prelaunch(Rml::Element* content) {
             if (path.empty()) {
                 return Rml::String{"(none)"};
             }
-            return Rml::String{std::filesystem::path(path).filename().string()};
+            return Rml::String{disc::display_name(path)};
         },
         &s.backend.discPath); // a disc changed after the game booted needs a restart
     rows.external_action(

@@ -22,6 +22,10 @@ enum class RestartTarget {
 // it); a --cvar whose var a choice in Settings released is dropped too. Does not return on success.
 void request_restart(RestartTarget target);
 
+// Keeps a copy of the arguments main() was given, for platforms where they cannot be read back from
+// the operating system (Android: they come from the activity's intent). Called by launcher::preinit.
+void remember_launch_arguments(int argc, char** argv);
+
 // Whether the game has booted in this process (in game, or behind the live start menu). Before
 // that, a changed disc applies on Play and is not a pending restart. Latched by note_game_booted;
 // also true whenever the start menu is closed.

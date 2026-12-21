@@ -4,6 +4,14 @@
 #include "stl/limits.h"
 #include "types.h"
 
+#if TARGET_PC && defined(__BIONIC__)
+// Android's <strings.h> makes bcopy and bzero function-like macros, which would rewrite the
+// declarations below. Include it first, so a later include cannot bring the macros back.
+#include <strings.h>
+#undef bcopy
+#undef bzero
+#endif
+
 namespace JASCalc {
 void imixcopy(const s16*, const s16*, s16*, u32);
 void bcopy(const void*, void*, u32);
