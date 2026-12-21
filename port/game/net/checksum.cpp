@@ -167,6 +167,8 @@ void hash_timers(P2NetChecksum& out)
 	h.i(gP2Config.unlockChallenge);
 	h.i(gP2Config.invincibleCaptains);
 	h.i(gP2Config.infiniteSprays);
+	h.i(gP2Config.cutsceneSkip);
+	h.i(gP2Config.caveSaves);
 	out.timers = h.mHash;
 }
 

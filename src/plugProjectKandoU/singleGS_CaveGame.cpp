@@ -565,6 +565,16 @@ void CaveState::onMovieDone(Game::SingleGameSection* game, Game::MovieConfig* co
 		return;
 	} else if (config->is("s09_holein")) {
 		moviePlayer->clearSuspendedDemo();
+#if TARGET_PC
+		// host: game.caveSaves other than every-floor goes straight to the next floor, as when the
+		// save screen below finishes (exec). Nothing else depends on the save having run.
+		if (gP2Config.caveSaves != 0) {
+			PSMCancelToPauseOffMainBgm();
+			LoadArg arg(MapEnter_CaveGeyser, false, false, game->mInCave);
+			transit(game, SGS_Load, &arg);
+			return;
+		}
+#endif
 		og::Screen::DispMemberSave disp;
 		disp.mDoSound = true;
 		PSMCancelToPauseOffMainBgm();

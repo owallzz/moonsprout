@@ -743,6 +743,8 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 |---|---|---|---|---|---|---|---|---|
 | General | Pause While Menu Is Open | `game.pauseInMenu` | bool | `true` | | RT | X (off) | v1.1 |
 | General | Pause in Background | `game.pauseInBackground` | bool | `false` | | RT | X (off) | v1 |
+| Story | Skip Cutscenes | `game.cutsceneSkip` | enum | `original` | `original`, `any-button`, `auto` | RT | S | v1.1 |
+| Story | Save in Caves | `game.caveSaves` | enum | `every-floor` | `every-floor`, `entrance-only`, `off` | RT | S | v1.1 |
 | Startup | Skip Boot Logos | `game.skipBootLogos` | bool | `true` | | NL | L | v1.1 |
 | Title Screen | Demo Movies When Idle | `game.idleDemo` | bool | `true` | | RT | L | v1.1 |
 | Title Screen | Season | `game.titleSeason` | enum | `original` | `original`, `spring`, `summer`, `autumn`, `winter` | RT (next visit) | L | v1.1 |
@@ -787,6 +789,38 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   `PC_ONLY(&& gP2Config.idleDemo)`; when off, fall into the existing `mGoToDemoTimer = 0.0f` branch
   (`:446`). Separately and unconditionally: `PC_ONLY(if (gP2Config.launcherOpen) mGoToDemoTimer =
   0.0f;)` after `:351`, fed by `launcher::prelaunch_open()` (`launcher.cpp:129`). Not part of v1.1: with the boot flow of SCENE.md 4.3 the title section never runs behind the start menu. Add it only if an in-process "Start Menu" return (section 13) is built.
+
+**Skip Cutscenes**
+- Choices: "As Original", "Any Button", "Automatically".
+- The original rules come from each cutscene's `movieConfig` flags (`MovieConfig::isSkippable`,
+  `isNeverSkippable`): flag 1 lets START or A/B/X/Y/L/R/Z skip, flag 0 START only, flag 2 nothing.
+  The USA disc marks 40 entries never-skippable, among them treasure and upgrade collection
+  (`s10_suck_treasure`, `s22_cv_suck_treasure`, `s17/s22_*_suck_equipment`), the course landings
+  (`x01_coursein_*`), the first spray scenes (`s11_*`), `s02_dayend_result` and `s13_pikmin_supply`.
+- Any Button: START or any action button skips every cutscene, flag 2 included. Automatically:
+  each cutscene is skipped on its first playing frame. Neither skips while a cutscene waits on a
+  message box (`mSuspend`), as the original does not.
+- Skipping is the game's own `MoviePlayer::skip`, whose finish step runs the rest of the stb
+  timeline (movie commands included) before `onMovieDone`, so state set by a cutscene still lands.
+- Exceptions (`pcSkipAllowed` in `moviePlayer.cpp`): `s02_dayend_result` keeps the original rules
+  (it is the backdrop of the day-end results and save, and A is that screen's own button). A
+  treasure or upgrade collection cutscene can't be skipped until the pellet has left
+  `PELSTATE_Goal`/`GoalWait`: `PelletGoalState::exec` credits it a moment in, and
+  `BaseGameSection::movieDone` kills it at the end. A skip right after the credit can leave out the appraisal screen (display
+  only: the Pokos and the Treasure Hoard entry are already in).
+- A skip that lands before `g30_appear_fountain`'s first command takes the Challenge Mode geyser
+  from Close straight to Wait, which never sets it alive (a GameCube bug too, but hard to hit
+  there). With the setting on, `ItemBigFountain::Item::movieUserCommand` sets it alive.
+- Hook: `PC_ONLY` branch before the original skip check in `MoviePlayer::update`
+  (`moviePlayer.cpp`). Synced: it changes when the simulation moves on.
+
+**Save in Caves**
+- Choices: "Every Floor" (original: the save screen after the hole-in movie on the way into a
+  cave and before each new floor), "Entrance Only", "Off".
+- Hooks: `CaveState::onMovieDone` and `GameState::onMovieDone` for `s09_holein` go straight to
+  `SGS_Load` with the `LoadArg` their save-screen branch in `exec` would use, without opening the
+  save screen. Nothing else depends on that save: the floor's state is carried in `playData`.
+- Off means quitting mid-cave returns to the last save above ground.
 
 **Season**
 - Choices: "As Original", "Spring", "Summer", "Autumn", "Winter".
