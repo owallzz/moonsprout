@@ -243,7 +243,7 @@ struct Settings {
         Var<bool> sunsetOnDayOne;
         Var<bool> invincibleCaptains;
         Var<bool> infiniteSprays;
-        Var<int> pikminLimit;                     // later: 100-200
+        Var<int> pikminLimit;                     // 100-200, latched per game section
     } cheat;
 
     // INTERFACE (SETTINGS 9.1, DESIGN 9, SCENE 12, ASPECT 4).

@@ -7,7 +7,18 @@
 #include "Game/FakePiki.h"
 #include "Game/StateMachine.h"
 
+#if TARGET_PC
+// host: cheat.pikminLimit (docs/launcher/SETTINGS.md 7). MAX_PIKI_COUNT is the cap latched when the
+// current game section was set up (100-200, port/game/piki_cap.cpp); MAX_PIKI_ARRAY sizes the fixed
+// buffers that may hold every Pikmin on the field, so it is the highest cap the setting allows.
+#define P2_MAX_PIKI_CEIL (200)
+extern "C" int gP2PikiCap;
+#define MAX_PIKI_COUNT (gP2PikiCap)
+#define MAX_PIKI_ARRAY (P2_MAX_PIKI_CEIL)
+#else
 #define MAX_PIKI_COUNT (100) // Maximum number of pikmin allowed out of the onyon/in a cave
+#define MAX_PIKI_ARRAY (MAX_PIKI_COUNT)
+#endif
 
 namespace efx {
 struct Context;

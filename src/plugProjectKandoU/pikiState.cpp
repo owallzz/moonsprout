@@ -2008,9 +2008,9 @@ bool PikiFallMeckState::becomePikihead(Piki* piki)
 {
 	bool check;
 #if defined(VERSION_PAL)
-	if (GameStat::mePikis >= 99 - GameStat::zikatuPikis) {
+	if (GameStat::mePikis >= PC_SWITCH(MAX_PIKI_COUNT - 1, 99) - GameStat::zikatuPikis) { // host: the Pikmin cap
 #else
-	if (GameStat::mePikis >= 99) {
+	if (GameStat::mePikis >= PC_SWITCH(MAX_PIKI_COUNT - 1, 99)) { // host: the Pikmin cap (cheat.pikminLimit)
 #endif
 		return false;
 	} else {

@@ -169,6 +169,9 @@ void hash_timers(P2NetChecksum& out)
 	h.i(gP2Config.infiniteSprays);
 	h.i(gP2Config.cutsceneSkip);
 	h.i(gP2Config.caveSaves);
+	if (gP2PikiCap != 100) {
+		h.i(gP2PikiCap); // cheat.pikminLimit; left out at the stock cap so the golden logs still match
+	}
 	out.timers = h.mHash;
 }
 

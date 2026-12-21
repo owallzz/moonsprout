@@ -1743,7 +1743,7 @@ void Navi::enterAllPikis()
 {
 	Iterator<Piki> iterator(pikiMgr);
 	int pikis = 0;
-	Piki* buffer[MAX_PIKI_COUNT];
+	Piki* buffer[MAX_PIKI_ARRAY];
 	CI_LOOP(iterator)
 	{
 		Piki* piki = *iterator;
@@ -1857,7 +1857,7 @@ void Navi::clearThrowDisable()
 void Navi::holeinAllPikis(Vector3f& pos)
 {
 	naviMgr->getAliveOrima(ALIVEORIMA_Active);
-	Piki* buffer[MAX_PIKI_COUNT];
+	Piki* buffer[MAX_PIKI_ARRAY];
 	int pikis = 0;
 
 	Iterator<Creature> iterator(mCPlateMgr);
@@ -1889,7 +1889,7 @@ void Navi::holeinAllPikis(Vector3f& pos)
  */
 void Navi::fountainonAllPikis(Vector3f& pos)
 {
-	Piki* buffer[MAX_PIKI_COUNT];
+	Piki* buffer[MAX_PIKI_ARRAY];
 	int pikis = 0;
 
 	Iterator<Creature> iterator(mCPlateMgr);
@@ -1921,7 +1921,7 @@ void Navi::fountainonAllPikis(Vector3f& pos)
  */
 void Navi::demowaitAllPikis()
 {
-	Piki* buffer[MAX_PIKI_COUNT];
+	Piki* buffer[MAX_PIKI_ARRAY];
 	int pikis = 0;
 
 	Iterator<Creature> iterator(mCPlateMgr);
@@ -1966,7 +1966,7 @@ bool Navi::releasePikis()
 	loozy->stimulate(act);
 
 	Iterator<Creature> iterator(mCPlateMgr);
-	Piki* buffer[MAX_PIKI_COUNT];
+	Piki* buffer[MAX_PIKI_ARRAY];
 	s32 pikis = 0;
 	CI_LOOP(iterator)
 	{

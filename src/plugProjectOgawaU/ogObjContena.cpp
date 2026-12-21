@@ -210,7 +210,7 @@ void ObjContena::doCreate(JKRArchive* arc)
 
 	mPikiPaneNum = 0;
 
-	for (int i = 0; i < MAX_PIKI_COUNT; i++) {
+	for (int i = 0; i < PC_SWITCH(100, MAX_PIKI_COUNT); i++) { // host: the layout names panes Piki_00-Piki_99, whatever the cap
 		u64 tag = MC64('Piki_00', 0x50696B695F3030) + (i % 10) + (i / 10) % 10 * 256;
 		if (!mContena->search(tag))
 			break;

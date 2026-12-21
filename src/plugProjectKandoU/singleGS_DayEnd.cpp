@@ -194,7 +194,7 @@ void DayEndState::onMovieStart(SingleGameSection* game, MovieConfig* movie, u32,
 		if (mapMgr->getDemoMatrix()) {
 			origin = mapMgr->getDemoMatrix()->mtxMult(origin);
 
-			Piki* pikiBuffer[MAX_PIKI_COUNT];
+			Piki* pikiBuffer[MAX_PIKI_ARRAY];
 			int i = 0;
 			Iterator<Piki> iterator(pikiMgr);
 			CI_LOOP(iterator)

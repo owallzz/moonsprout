@@ -22,6 +22,7 @@ typedef struct P2Config {
 	int unlockChallenge;    /* Challenge Mode on the title menu without the key (cheat.unlockChallenge) */
 	int invincibleCaptains; /* captains take no damage (cheat.invincibleCaptains) */
 	int infiniteSprays;     /* using a spray does not use it up (cheat.infiniteSprays) */
+	int pikminLimit;        /* Pikmin cap, 100-200; latched per game section by p2_game_latch_piki_cap (cheat.pikminLimit) */
 	int idleDemo;           /* title attract movies (game.idleDemo) */
 	int skipBootLogos;      /* skip the Nintendo / Dolby logos (game.skipBootLogos) */
 	int titleSeason;        /* -1 = original behaviour, 0..3 = spring, summer, autumn, winter (game.titleSeason) */

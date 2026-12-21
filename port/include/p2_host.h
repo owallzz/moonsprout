@@ -85,6 +85,17 @@ extern "C" int p2_host_cave_seed(const char* caveFile, int floor, unsigned int* 
 // Host side, port/launcher/speedrun.cpp, from MemoryCardMgr::init before CARDInit (edit in
 // memoryCard.cpp): the Vanilla Rules speedrun mode keeps its saves in <user data>/speedrun/.
 extern "C" void p2_host_card_setup(void);
+// Game side, port/game/piki_cap.cpp: copies gP2Config.pikminLimit (cheat.pikminLimit), clamped to
+// 100..P2_MAX_PIKI_CEIL, into gP2PikiCap (MAX_PIKI_COUNT in the PC build) and returns it. Called
+// once per game section, before its Pikmin managers are made, so a change applies the next time a
+// game is started from the title screen.
+extern "C" int p2_game_latch_piki_cap(void);
+// port/game/piki_cap.cpp: GeneratorCache::savePikiheads keeps at most the stock 100 sprouts per
+// area; with cachedCount already 100 the sprout (an ItemPikihead::Item*) goes to the Onion and 1 is
+// returned. GeneratorCache::loadPikiheads hands a cached sprout the cap or the pool cannot take back
+// (a Stream* at its record) to the Onion.
+extern "C" int p2_game_sprout_to_onion(void* item, int cachedCount);
+extern "C" void p2_game_cached_sprout_to_onion(void* stream);
 
 // ---- Menu Buttons in the game's own menus (SETTINGS.md 4, per player) ----
 // Host side, port/launcher/controller_layout_host.cpp, once per port and frame: `buttons` (PAD_* bits

@@ -859,7 +859,7 @@ Rules for the whole tab:
 | Time | Allow Sunset on Day 1 | `cheat.sunsetOnDayOne` | bool | `false` | | RT | S | v1 |
 | Captains | Invincible Captains | `cheat.invincibleCaptains` | bool | `false` | | RT | S | v1.1 |
 | Captains | Unlimited Sprays | `cheat.infiniteSprays` | bool | `false` | | RT | S | v1.1 |
-| Experimental | More Than 100 Pikmin | `cheat.pikminLimit` | int | `100` | 100-200 | next area | S | later |
+| Experimental | More Than 100 Pikmin | `cheat.pikminLimit` | int | `100` | 100-200, step 10 | next game from the title | S | v1.1, Exp |
 
 **Unlock Challenge Mode**
 - Help: "Offer Challenge Mode on the title menu right away, without finding the key in story mode.
@@ -890,6 +890,41 @@ Rules for the whole tab:
   spray."
 - Hook: skip the decrement in `PlayData::useDope` (`M:src/plugProjectKandoU/gamePlayData.cpp:1139-1144`).
   `hasDope` (`:1100-1104`) stays as it is, so the count on the card is never inflated.
+
+**More Than 100 Pikmin**
+- Control: stepper, 100-200 step 10. 100 reads "100 (Normal)". Experimental tier (shown with
+  advanced settings, with the Experimental note).
+- Help: "How many Pikmin can be out on the field and in caves at once. The game allows 100. A
+  change applies the next time you start a game from the title screen. With more Pikmin out, busy
+  areas can run slower."
+- Hook: `MAX_PIKI_COUNT` (`M:include/Game/Piki.h`) reads `gP2PikiCap` in the PC build. The value
+  is latched by `p2_game_latch_piki_cap()` (`M:port/game/piki_cap.cpp`, clamps
+  `gP2Config.pikminLimit` to 100-200) once per game section (story, VS, Challenge), at
+  `baseGameSection.cpp:2107` (`BaseGameSection::setupFixMemory_dvdload`), before `PikiMgr`'s
+  `ModelMgr` is made. That pool lives as long as the section, so the cap cannot change until the
+  section ends; every per-area pool (`pikiMgr->alloc`, the sprouts, each captain's `CPlate`, also
+  in the Piklopedia, which runs inside the story section and does not latch again) reads the same
+  value, so the pools and the spawn checks (`PikiMgr::birth`, `ItemPikihead::Mgr::birth`) agree.
+  `CPlate::getSlot` (`gameCPlate.cpp:175`) tests `mSlotLimit` instead of 100. Stack buffers that
+  hold every Pikmin are sized `MAX_PIKI_ARRAY` (200). The onion menu (`ogObjContena.cpp:213`)
+  keeps its 100 squad icons (the layout has `Piki_00`-`Piki_99`); the counters show the real
+  numbers. The radar's point pool (`RADAR_MAX_OBJECTS`, `M:include/Radar.h`) and the pause map's
+  icon list (`MAX_RADAR_COUNT`, `M:include/og/newScreen/SMenu.h`) grow by 100 in the PC build:
+  a full radar pool drops new points, and a dropped treasure stayed in the treasure count. The bury
+  limits (`InteractBury::actPiki`, `interactPiki.cpp:385`; `PikiFallMeckState::becomePikihead`,
+  `pikiState.cpp:2013`) test `MAX_PIKI_COUNT - 1` sprouts instead of 99. VS battles keep the
+  stock 50 Pikmin per team (`onyonMgr.cpp:1206`), so there the setting only sizes the pools.
+- Save data: the card format does not change. Buried sprouts an area keeps between visits (the
+  generator cache, saved on the card) stay at the stock 100 per area: `GeneratorCache::savePikiheads`
+  (`gameGeneratorCache.cpp:440`) sends sprouts past 100 to the Onion with their leaf, bud or
+  flower, so the cache stays within `GENERATOR_CACHE_HEAP_SIZE` and the stock game can load it.
+  `GeneratorCache::loadPikiheads` (`:269`) sends a cached sprout that the sprout pool or the cap
+  cannot take back to the Onion as well. A cave saved with more Pikmin than the cap at load lets
+  the rest fall back into the Onions (`SingleGameSection::createFallPikmins`); Bulbmin that do
+  not fit are left behind (`singleGameSection.cpp:985`), as when leaving a cave.
+- Online: the cap joins the net checksum (`port/game/net/checksum.cpp`) only when it is not 100,
+  so the golden logs are unchanged at the default.
+- GameCube build: unchanged (`MAX_PIKI_COUNT` stays the constant 100).
 
 Left out on purpose: adding Pokos and granting Exploration Kit items (both rewrite story progress
 flags), debug shortcuts in `gGameConfig` (`M:include/Game/GameConfig.h:66-70`).

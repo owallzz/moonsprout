@@ -593,7 +593,7 @@ void PikiMgr::killDayEndPikmins(PikiContainer& container)
 {
 	container.clear();
 
-	Piki* killList[MAX_PIKI_COUNT]; // pikis that end up here are set to die
+	Piki* killList[MAX_PIKI_ARRAY]; // pikis that end up here are set to die
 	int deathCount = 0;             // number of pikis set to die
 
 	Iterator<Piki> iterator(this);
@@ -652,7 +652,7 @@ void PikiMgr::killDayEndPikmins(PikiContainer& container)
  */
 void PikiMgr::killAllPikmins()
 {
-	Piki* killList[MAX_PIKI_COUNT];
+	Piki* killList[MAX_PIKI_ARRAY];
 	int deathCount = 0;
 
 	Iterator<Piki> iterator(this);
@@ -676,7 +676,7 @@ void PikiMgr::killAllPikmins()
  */
 void PikiMgr::caveSaveFormationPikmins(bool doKill)
 {
-	Piki* squadList[MAX_PIKI_COUNT];
+	Piki* squadList[MAX_PIKI_ARRAY];
 	int squadCount = 0;
 	Iterator<Piki> iterator(this);
 	CI_LOOP(iterator)
@@ -712,7 +712,7 @@ void PikiMgr::caveSaveFormationPikmins(bool doKill)
  */
 void PikiMgr::caveSaveAllPikmins(bool doKill, bool isExitingCave)
 {
-	Piki* saveList[MAX_PIKI_COUNT];
+	Piki* saveList[MAX_PIKI_ARRAY];
 	int saveCount = 0;
 
 	Iterator<Piki> iterator(this);
@@ -752,7 +752,7 @@ void PikiMgr::saveAllPikmins(PikiContainer& container)
 {
 	container.clear();
 
-	Piki* saveList[MAX_PIKI_COUNT];
+	Piki* saveList[MAX_PIKI_ARRAY];
 	int saveCount = 0;
 
 	Iterator<Piki> iterator(this);

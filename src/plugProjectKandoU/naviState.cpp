@@ -2727,7 +2727,7 @@ void NaviContainerState::exec(Navi* navi)
  */
 void NaviContainerState::enterPikis(Navi* navi, int maxPikis)
 {
-	Piki* pikis[MAX_PIKI_COUNT];
+	Piki* pikis[MAX_PIKI_ARRAY];
 	int pikiNum = 0;
 	Iterator<Creature> iterator(navi->mCPlateMgr);
 

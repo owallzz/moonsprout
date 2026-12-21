@@ -266,7 +266,7 @@ void GeneratorCache::loadPikiheads()
 	CourseCache* cache = mCurrentCache;
 	RamStream input(cache->getOffsetBuffer(mHeapBuffer, cache->mCreatureSize), cache->mPikiheadSize);
 	for (int i = 0; i < mCurrentCache->mPikiheadCount; i++) {
-		ItemPikihead::Item* piki = ItemPikihead::mgr->birth();
+		ItemPikihead::Item* piki = ItemPikihead::mgr->birth(); PC_ONLY(if (!piki) { p2_game_cached_sprout_to_onion(&input); continue; }) // host: over the Pikmin cap
 		ItemPikihead::InitArg arg;
 		arg.mIsAlreadyBuried = true;
 		piki->init(&arg);
@@ -437,7 +437,7 @@ void GeneratorCache::savePikiheads()
 	CI_LOOP(iterator)
 	{
 		ItemPikihead::Item* obj = *iterator;
-		if (obj->isAlive() && obj->needSave()) {
+		if (obj->isAlive() && obj->needSave() PC_ONLY(&& !p2_game_sprout_to_onion(obj, mCurrentCache->mPikiheadCount))) { // host: cache keeps the stock 100
 			int size = output.mPosition;
 			obj->cacheSave(output);
 			int otherSize = output.mPosition - size;
