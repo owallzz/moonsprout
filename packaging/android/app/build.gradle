@@ -1,0 +1,45 @@
+// Native code is built by CMake first (docs/ANDROID.md); this module stages libmain.so, libc++,
+// the launcher resources and the shader seed into an APK through Borealis' shared Gradle script.
+plugins {
+    id 'com.android.application'
+}
+
+def repoDir = rootProject.projectDir.parentFile.parentFile
+def borealisDir = new File(repoDir, 'extern/borealis')
+// The CMake build folder; -PmppmBuildDir=... picks another one.
+def nativeBuildDir = providers.gradleProperty('mppmBuildDir')
+    .map { new File(it) }
+    .orElse(new File(repoDir, 'build/android-arm64'))
+    .get()
+
+ext.borealisAndroid = [
+    borealisDir: borealisDir,
+    propertiesFile: new File(nativeBuildDir, 'borealis-android.properties'),
+    namespace: 'io.github.owallzz.moonsprout',
+    applicationId: 'io.github.owallzz.moonsprout',
+    abis: ['arm64-v8a'], // Dawn ships prebuilt for android-aarch64 only
+    ndkVersion: providers.environmentVariable('ANDROID_NDK_VERSION').getOrElse('30.0.16248370'),
+    assets: [
+        // Loaded relative to SDL_GetBasePath() ("./"), which SDL resolves inside the APK's assets.
+        [from: new File(repoDir, 'port/launcher/res'), into: 'res'],
+        [from: new File(repoDir, 'packaging/shaders'), includes: ['initial_pipeline_cache.db']],
+    ],
+    proguardRules: file('proguard-rules.pro'),
+]
+
+apply from: new File(borealisDir, 'platforms/android/gradle/borealis-application.gradle')
+
+// Launcher icons from the shared artwork (port/launcher/res/img), one per density bucket.
+def generatedResDir = layout.buildDirectory.dir('generated/res/moonsprout')
+def iconImg = new File(repoDir, 'port/launcher/res/img')
+def stageIcons = tasks.register('stageMoonsproutIcons', Sync) {
+    [mdpi: 48, hdpi: 64, xhdpi: 128, xxhdpi: 128, xxxhdpi: 256].each { density, size ->
+        from(new File(iconImg, "icon-${size}.png")) {
+            rename { 'ic_launcher.png' }
+            into "mipmap-${density}"
+        }
+    }
+    into(generatedResDir)
+}
+android.sourceSets.main.res.srcDirs += [generatedResDir]
+tasks.named('preBuild').configure { dependsOn(stageIcons) }

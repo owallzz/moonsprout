@@ -68,6 +68,22 @@ if (APPLE AND NOT MPPM_USE_HOMEBREW_PACKAGES)
     set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
 endif ()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
+if (ANDROID AND COMMAND corrosion_set_env_vars AND TARGET _cargo-build_nod)
+    # nod (Rust) builds its compression libraries with the cc crate, which calls the NDK's clang
+    # with an unversioned --target=aarch64-linux-android that bionic's headers reject. Give it the
+    # API level CMake builds for. (Corrosion keeps its Rust target triple out of this scope.)
+    set(_mppm_rust_triples arm64-v8a aarch64-linux-android x86_64 x86_64-linux-android)
+    list(FIND _mppm_rust_triples "${ANDROID_ABI}" _mppm_abi_index)
+    if (_mppm_abi_index LESS 0)
+        message(FATAL_ERROR "No Rust target triple for ANDROID_ABI=${ANDROID_ABI} (Dawn ships arm64-v8a)")
+    endif ()
+    math(EXPR _mppm_abi_index "${_mppm_abi_index} + 1")
+    list(GET _mppm_rust_triples ${_mppm_abi_index} _mppm_rust_triple)
+    string(REPLACE "-" "_" _mppm_rust_env "${_mppm_rust_triple}")
+    corrosion_set_env_vars(nod
+            "CFLAGS_${_mppm_rust_env}=--target=${_mppm_rust_triple}${ANDROID_NATIVE_API_LEVEL}"
+            "CXXFLAGS_${_mppm_rust_env}=--target=${_mppm_rust_triple}${ANDROID_NATIVE_API_LEVEL}")
+endif ()
 if (APPLE)
     # aurora/lib/system_info.cpp relies on TargetConditionals.h being included transitively (newer SDKs only).
     target_compile_options(aurora_core PRIVATE -include TargetConditionals.h)
@@ -292,6 +308,10 @@ list(JOIN _p2_syms "\n" _p2_syms)
 file(WRITE ${CMAKE_BINARY_DIR}/p2_new_syms.tmp "${_p2_syms}\n")
 configure_file(${CMAKE_BINARY_DIR}/p2_new_syms.tmp ${CMAKE_BINARY_DIR}/p2_new_syms.txt COPYONLY) # rewritten only on a change
 # macOS has no objcopy: Homebrew's llvm provides llvm-objcopy, found here (CI passes the runner's llvm@18).
+# A cross toolchain (the Android NDK) names its own objcopy; the host's may not read the target's objects.
+if (CMAKE_CROSSCOMPILING AND CMAKE_OBJCOPY AND NOT P2_OBJCOPY)
+    set(P2_OBJCOPY ${CMAKE_OBJCOPY} CACHE FILEPATH "objcopy for the game archive")
+endif ()
 find_program(P2_OBJCOPY NAMES llvm-objcopy objcopy HINTS /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin REQUIRED)
 # The rename runs only when the archive is linked again: make one game object depend on the list,
 # so editing cmake/p2_new_syms.txt.in re-creates the archive and renames it with the new list.
@@ -335,11 +355,22 @@ else ()
     add_custom_target(p2libm_check COMMAND ${CMAKE_COMMAND} -E echo "MPPM_VENDORED_LIBM=OFF: game math uses the system libm (A/B build, not deterministic between machines)" VERBATIM)
 endif ()
 
-add_executable(mppm ${PORT_SOURCES})
+# Android (docs/ANDROID.md): the program is a shared library, libmain.so, that SDL's Java activity
+# loads; packaging/android wraps it in an APK with Gradle.
+if (ANDROID)
+    add_library(mppm SHARED ${PORT_SOURCES})
+else ()
+    add_executable(mppm ${PORT_SOURCES})
+endif ()
 target_compile_definitions(mppm PRIVATE ${P2_DEFINES})
 target_include_directories(mppm PRIVATE ${P2_INCLUDES})
 target_link_libraries(mppm PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,p2game>" aurora::main ${AURORA_LIBS} p2libm Threads::Threads)
 add_dependencies(mppm p2libm_check)
+if (ANDROID)
+    # Output libmain.so with SDL_main kept, and write borealis-android.properties into the build folder
+    # for the Gradle build (packaging/android).
+    borealis_configure_android_application(mppm)
+endif ()
 
 # Version string for the launcher (port/launcher/branding.hpp): a v* tag gives "1.2.0", anything else
 # "<project version>-dev+<git describe>". Reconfigures when HEAD moves.

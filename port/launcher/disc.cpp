@@ -52,9 +52,9 @@ Info inspect(const std::string& path) {
     if (path.empty()) {
         return info;
     }
-    std::error_code ec;
-    // Gone for sure (no error asking): say so; anything else is for the reader to report.
-    if (!std::filesystem::exists(borealis::io::fs_path_from_utf8(path), ec) && !ec) {
+    // Gone for sure: say so; anything else is for the reader to report. borealis::io also answers
+    // for locations that are not paths (Android's content:// documents).
+    if (borealis::io::check(path) == borealis::io::Status::NotFound) {
         info.state = State::Missing;
         return info;
     }
@@ -103,6 +103,15 @@ const char* state_label(State state) {
 std::string fingerprint(const std::string& path) {
     if (path.empty()) {
         return {};
+    }
+    if (path.find("://") != std::string::npos) {
+        // A document location (Android's content://) has no modification time to read: its size
+        // alone, the location itself being part of the setting.
+        auto opened = borealis::io::open(path);
+        if (opened.status != borealis::io::Status::Ok || !opened.file) {
+            return {};
+        }
+        return fmt::format("{}:uri", opened.file.size());
     }
     std::error_code ec;
     const auto file = borealis::io::fs_path_from_utf8(path);

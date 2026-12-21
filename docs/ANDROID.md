@@ -1,0 +1,78 @@
+# Android
+
+Moonsprout builds for Android (arm64) on top of the Android kits that Aurora and Borealis already
+ship. This is the first step of plan milestone M7 ([PORT_PLAN.md](PORT_PLAN.md)): the game, the
+start menu and settings run with a controller; touch controls for gameplay are not done yet.
+
+## How it fits together
+
+- **Native code.** With the NDK toolchain, CMake builds the game as a shared library, `libmain.so`
+  (`CMakeLists.txt`, `if (ANDROID)`), instead of the `mppm` executable. Its entry point is still
+  `main` in `port/main.cpp`; SDL renames it `SDL_main` and its Java activity calls it.
+  `borealis_configure_android_application` writes `borealis-android.properties` into the build
+  folder for Gradle.
+- **APK.** `packaging/android` is a Gradle project. `app/build.gradle` applies Borealis' shared
+  script (`extern/borealis/platforms/android/gradle/borealis-application.gradle`), which stages
+  `libmain.so`, `libc++_shared.so`, SDL's, Aurora's and Borealis' Java sources and the assets.
+- **Activity.** `MoonsproutActivity` extends `BorealisActivity` (SDL activity, immersive mode, the
+  surface lifecycle Aurora needs, folder and file dialogs, persisted document permissions).
+  `RestartActivity` runs in its own process and starts the game again when a setting asks for a
+  restart (`port/launcher/restart.cpp`: an app cannot `exec` itself on Android).
+- **Resources.** `port/launcher/res` and `packaging/shaders/initial_pipeline_cache.db` go into the
+  APK's assets. `SDL_GetBasePath()` is `./` on Android, and `SDL_IOFromFile` reads relative paths
+  from the assets, so the launcher and Aurora's shader seed find them unchanged.
+- **Data folder.** `SDL_GetPrefPath` is the app's internal storage (settings, saves, mods, the
+  pipeline cache). The manifest registers Borealis' documents provider, so it shows up in the
+  system Files app.
+- **Disc.** "Choose disc image" opens the system document picker. The disc setting then holds a
+  `content://` URI. The app keeps read access to it across restarts, and SDL opens it as a file
+  (`port/launcher/disc.cpp` checks and fingerprints it through `borealis::io`).
+- **Graphics.** Dawn over Vulkan. Dawn's prebuilt package is arm64 only, so the APK is
+  `arm64-v8a` only. The manifest requires Vulkan 1.1.
+
+## Building
+
+Tools (Windows paths as on the development PC; any OS works):
+
+- JDK 17 or newer (`winget install Microsoft.OpenJDK.21`).
+- Android SDK command-line tools, then
+  `sdkmanager "platform-tools" "platforms/android-37.0" "ndk/30.0.16248370"`.
+  Set `ANDROID_HOME` to the SDK folder.
+- Rust's Android target for nod: `rustup target add aarch64-linux-android`.
+- CMake 3.25+ and Ninja (Visual Studio's copies work).
+
+```sh
+cmake -S . -B build/android-arm64 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/30.0.16248370/build/cmake/android.toolchain.cmake \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_shared \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DAURORA_SDL3_PROVIDER=vendor
+cmake --build build/android-arm64 --target mppm
+cd packaging/android && ./gradlew assembleDebug
+```
+
+The APK is `packaging/android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`. Install it with
+`adb install -r <apk>`. Another CMake build folder can be passed with `-PmppmBuildDir=<folder>`, and
+another NDK version with `ANDROID_NDK_VERSION`.
+
+A release APK (`assembleRelease`) needs a signing configuration, which is not set up yet.
+
+## Running and debugging
+
+- `adb logcat -s SDL SDL/APP mppm Moonsprout BorealisActivity` shows the native log. stderr is not
+  forwarded to logcat.
+- Launch arguments, such as cvars, go in the intent:
+  `adb shell am start -n io.github.owallzz.moonsprout/.MoonsproutActivity --es borealis_args "--cvar input.backgroundInput=true"`.
+- A disc copied into the app's own folder can be given directly:
+  `adb push "Pikmin 2 (USA).iso" /sdcard/Android/data/io.github.owallzz.moonsprout/files/` and then
+  pass that path in `borealis_args`.
+- Emulators need host GPU Vulkan (`emulator -avd <name> -gpu host`). An x86_64 system image runs
+  this arm64-only APK only through the emulator's ARM translation, which is slow; a real arm64
+  device is the reference.
+
+## Not done yet
+
+- Touch controls for gameplay (the menus already take taps as mouse clicks).
+- Release signing, a CI job and release assets for the APK.
+- Pausing the game and audio cleanly when the app goes to the background.
+- Online play is built in (the lobby uses Borealis' Android WebSocket client) but untested on a
+  device.

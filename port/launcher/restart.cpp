@@ -45,6 +45,9 @@
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
+#elif defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
 #elif defined(__linux__)
 #include <fstream>
 #include <iterator>
@@ -85,6 +88,9 @@ std::vector<std::string> original_arguments() {
     for (int i = 1; i < argc; i++) {
         args.emplace_back(argv[i] != nullptr ? argv[i] : "");
     }
+#elif defined(__ANDROID__)
+    // /proc/self/cmdline is the zygote's app process, not ours. The activity's launch arguments are
+    // not kept: on Android the disc and every option come from the settings file.
 #elif defined(__linux__)
     // NUL-separated, with a trailing NUL after the last argument.
     std::ifstream file("/proc/self/cmdline", std::ios::binary);
@@ -218,6 +224,54 @@ void relaunch(const std::vector<std::string>& args) {
     }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
+    std::fflush(nullptr);
+    std::_Exit(0);
+}
+
+#elif defined(__ANDROID__)
+
+// An Android app cannot exec itself: the process belongs to the system, which starts it again for an
+// activity. MoonsproutActivity.restartWithArguments hands the arguments to a small activity in a
+// process of its own (RestartActivity), which starts the game again once this process is gone.
+void relaunch(const std::vector<std::string>& args) {
+    auto* env      = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto* activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (env == nullptr || activity == nullptr) {
+        std::fprintf(stderr, "mppm: restart failed: no Android activity\n");
+        return;
+    }
+    bool started = false;
+    if (env->PushLocalFrame(static_cast<jint>(args.size()) + 8) == 0) {
+        jclass activityClass = env->GetObjectClass(activity);
+        jmethodID method     = env->GetMethodID(activityClass, "restartWithArguments", "([Ljava/lang/String;)Z");
+        jclass stringClass   = env->FindClass("java/lang/String");
+        jobjectArray array   = (method != nullptr && stringClass != nullptr)
+                                   ? env->NewObjectArray(static_cast<jsize>(args.size()), stringClass, nullptr)
+                                   : nullptr;
+        bool filled = array != nullptr;
+        for (std::size_t i = 0; filled && i < args.size(); i++) {
+            jstring value = env->NewStringUTF(args[i].c_str());
+            filled        = value != nullptr;
+            if (filled) {
+                env->SetObjectArrayElement(array, static_cast<jsize>(i), value);
+                env->DeleteLocalRef(value);
+            }
+        }
+        if (filled && !env->ExceptionCheck()) {
+            started = env->CallBooleanMethod(activity, method, array) == JNI_TRUE;
+        }
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+            started = false;
+        }
+        env->PopLocalFrame(nullptr);
+    }
+    env->DeleteLocalRef(activity);
+    if (!started) {
+        std::fprintf(stderr, "mppm: restart failed: the activity could not start the new process\n");
+        return;
+    }
     std::fflush(nullptr);
     std::_Exit(0);
 }

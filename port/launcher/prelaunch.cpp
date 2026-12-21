@@ -12,6 +12,7 @@
 
 #include <aurora/lib/window.hpp>
 #include <borealis/file_select.hpp>
+#include <borealis/io.hpp>
 #include <mppm/launcher.hpp>
 #include <p2_mods.h>
 #include "ui/input.hpp"
@@ -195,6 +196,11 @@ const char* phase_name(int phase) {
 }
 
 std::string file_name(const std::string& path) {
+    if (path.find("://") != std::string::npos) { // a document (Android content://): ask its provider
+        if (std::string name = borealis::io::display_name(path); !name.empty()) {
+            return name;
+        }
+    }
     return std::filesystem::path(path).filename().string();
 }
 
