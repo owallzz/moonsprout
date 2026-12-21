@@ -396,6 +396,9 @@ target_include_directories(mppm_launcher
 target_link_libraries(mppm_launcher PRIVATE borealis::config borealis::io borealis::file_select
         borealis::disc borealis::update borealis::log borealis::http aurora::core aurora::card aurora::gx aurora::pad aurora::vi
         fmt::fmt ZLIB::ZLIB) # http + zlib: texture pack download and unzip (texture_pack_install.cpp)
+if (WIN32)
+    target_link_libraries(mppm_launcher PRIVATE ws2_32) # LiveSplit Server client (livesplit.cpp)
+endif ()
 target_link_libraries(mppm PRIVATE mppm_launcher)
 # Data-mod overlay (M5.2, port/mods/): mod.json is parsed with nlohmann_json (fetched by borealis),
 # and the mods' "mppm" minimum version is compared with MPPM_VERSION_STRING.
@@ -468,7 +471,8 @@ target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
 # Speedrun timer rules self-test (docs/launcher/SPEEDRUN.md): `ninja -C build-pc speedrun_test`.
-add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp)
+add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp
+        port/launcher/seed.cpp port/launcher/livesplit_core.cpp)
 target_compile_features(speedrun_test PRIVATE cxx_std_20)
 target_include_directories(speedrun_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 

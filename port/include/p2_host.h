@@ -74,6 +74,17 @@ struct P2RunState {
 	int debtPaid; // STORY_DebtPaid
 };
 extern "C" void p2_game_run_state(struct P2RunState* out);
+// Set seed (interface.speedrunSeed, docs/launcher/SPEEDRUN.md). Game side, port/game/run_state.cpp:
+// called just before a cave sublevel is generated (edit in baseGameSection.cpp, on the
+// createRandomMap line); in story mode and offline it asks the host for the sublevel's seed and seeds
+// the generating thread's rand() with it (p2_rng_seed_thread). Called again right after
+// createRandomMap with caveFile nullptr, which puts the thread back on its usual stream.
+extern "C" void p2_game_cave_seed(const char* caveFile, int floor);
+// Host side, port/launcher/speedrun.cpp: 1 and the seed of this sublevel when a set seed is on.
+extern "C" int p2_host_cave_seed(const char* caveFile, int floor, unsigned int* seed);
+// Host side, port/launcher/speedrun.cpp, from MemoryCardMgr::init before CARDInit (edit in
+// memoryCard.cpp): the Vanilla Rules speedrun mode keeps its saves in <user data>/speedrun/.
+extern "C" void p2_host_card_setup(void);
 
 // ---- Menu Buttons in the game's own menus (SETTINGS.md 4, per player) ----
 // Host side, port/launcher/controller_layout_host.cpp, once per port and frame: `buttons` (PAD_* bits

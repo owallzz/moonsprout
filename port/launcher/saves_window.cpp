@@ -4,6 +4,7 @@
 #include "branding.hpp"
 #include "disc.hpp"
 #include "settings.hpp"
+#include "speedrun.hpp"
 
 #include "ui/button.hpp"
 #include "ui/format.hpp"
@@ -13,6 +14,7 @@
 #include "ui/ui.hpp"
 
 #include <aurora/card.h>
+#include <p2_net.h>
 #include <aurora/lib/window.hpp>
 #include <borealis/file_select.hpp>
 #include <borealis/io.hpp>
@@ -87,6 +89,16 @@ Storage active_storage() {
     if (!buffer.empty() && aurora_card_get_path(kGame, storage.type, 0, buffer.data(), buffer.size()) != 0) {
         buffer.resize(std::strlen(buffer.c_str()));
         storage.path = borealis::io::fs_path_from_utf8(buffer);
+    }
+    // Vanilla Rules speedrun mode keeps its own card in <user data>/speedrun/ (p2_host_card_setup):
+    // that is the one the next boot mounts. Once mounted, Aurora's own path already says so.
+    if (!storage.mounted && !storage.path.empty() && settings().interface.speedrunVanilla.get() && !p2_net_active()) {
+        const std::string& dir = mppm::data_dir_utf8();
+        const fs::path base = dir.empty() ? fs::path(".") : borealis::io::fs_path_from_utf8(dir);
+        const fs::path rel = storage.path.lexically_relative(base);
+        if (!rel.empty() && *rel.begin() != "..") {
+            storage.path = borealis::io::fs_path_from_utf8(speedrun::vanilla_card_dir_utf8()) / rel;
+        }
     }
     return storage;
 }

@@ -1021,6 +1021,12 @@ resulting `PADStatus` enters the simulation.
 | Game | HUD Width Limit | `interface.hudMaxAspect` | enum | `16:9` | `16:9`, `21:9`, `unlimited` | RT | L | with ASPECT.md phase 2 |
 | Speedrun | Speedrun Timer | `interface.speedrunTimer` | bool | `false` | | RT | L | SPEEDRUN.md |
 | Speedrun | Split on Cave Sublevels | `interface.speedrunCaveSplits` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | Set Seed | `interface.speedrunSeed` | string | `""` (off) | hex, decimal or any text (seed.hpp) | RT | X (`""`) | SPEEDRUN.md |
+| Speedrun | Vanilla Rules | `interface.speedrunVanilla` | bool | `false` | | RS (start menu: at boot) | L | SPEEDRUN.md |
+| Speedrun | LiveSplit | `interface.speedrunLiveSplit` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | LiveSplit Address | `interface.speedrunLiveSplitAddress` | string | `localhost:16834` | `host`, `host:port`, `[ipv6]:port` | RT | L | SPEEDRUN.md |
+| Speedrun | LiveSplit Status | (read-only row) | | | | | | SPEEDRUN.md |
+| Speedrun | Original HUD | `interface.speedrunOriginalHud` | bool | `false` | | RT | L | SPEEDRUN.md |
 | Speedrun | Clear Personal Best | (button) | | | | | | SPEEDRUN.md |
 | Advanced | Advanced Settings | `interface.advancedSettings` | bool | `false` | | RT | L | v1 |
 | (hidden) | | `interface.presetChosen` | bool | `false` | | | L | v1 |
@@ -1319,7 +1325,8 @@ A top bar (port of `D:src/dusk/ui/menu_bar.cpp:73-170`) with these entries, left
 Online PvP will run Pikmin 2's two-player modes with both machines simulating. Classes:
 
 - **L, local.** Presentation and input mapping. Free to differ per player. All of `video.*` except
-  `video.smoothMotion`; all of `audio.*`, `input.*`, `interface.*`, `tools.*`, `backend.*`.
+  `video.smoothMotion`; all of `audio.*`, `input.*`, `interface.*` but `interface.speedrunSeed`,
+  `tools.*`, `backend.*`.
   `video.aspectRatio` is local since M5.1b: the cull planes that decide LOD (simulation) use a
   session-constant widescreen factor while `p2_net_active()` (`p2_net_sim_k`, default 3.6, stored in
   the replay header), whatever the window's shape. Offline they still follow the window.
@@ -1329,8 +1336,9 @@ Online PvP will run Pikmin 2's two-player modes with both machines simulating. C
   `game.bluesOnlyInWater`, `game.fastPluck`, `game.taskChaining`, `game.freeCamera`). Later
   gameplay modifiers (PORT_PLAN.md P2) travel in `SessionConfig` instead.
 - **X, forced.** Fixed while online: `game.pauseInMenu = false`, `game.pauseInBackground = false`,
-  `game.fastForward = false`, `video.smoothMotion = false`. Also not settings but forced: Aurora
-  time scale 1.0 (`aurora.h:140`) and the retrace period (`os_thread.cpp:264`).
+  `game.fastForward = false`, `video.smoothMotion = false`, `interface.speedrunSeed = ""` (no set
+  seed for cave layouts, SPEEDRUN.md). Also not settings but forced: Aurora time scale 1.0
+  (`aurora.h:140`) and the retrace period (`os_thread.cpp:264`).
 
 Enforcement, with no netplay knowledge in settings code (`port/launcher/settings.hpp`, M5.1b):
 
