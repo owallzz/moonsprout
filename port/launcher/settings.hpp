@@ -199,6 +199,7 @@ struct Settings {
         Var<bool> playerLed;
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
+        Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;

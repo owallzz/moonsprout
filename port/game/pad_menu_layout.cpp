@@ -17,8 +17,10 @@
 #include "Game/VsGameSection.h"
 #include "Screen/Game2DMgr.h"
 #include "Screen/screenMgr.h"
+#include "Controller.h"
 
 #include "p2_host.h"
+#include "p2_menu_mouse.h"
 #include "p2_vtable.h"
 
 P2_VTABLE(_ZTVN4Game17SingleGameSectionE, "??_7SingleGameSection@Game@@6B@")
@@ -111,6 +113,15 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		const bool connected = pad.err == PAD_ERR_NONE;
 		pad.button        = p2_host_menu_pad(port, pad.button, menu ? 1 : 0, connected ? 1 : 0);
 	}
+	// After the remap: the mouse presses the game's own A and B (port/include/p2_menu_mouse.h), on
+	// the port that reads the menu: the player who opened a menu over the field (in 2-Player, either
+	// one), else Player 1, who drives every other screen.
+	int menuPort = 0;
+	if (field_menu_open() && Screen::gGame2DMgr->mScreenMgr->mController != nullptr) {
+		const int port = Screen::gGame2DMgr->mScreenMgr->mController->getPortNum();
+		menuPort       = port >= 0 && port < PAD_MAX_CONTROLLERS ? port : 0;
+	}
+	p2_game_menu_mouse(status, menu ? 1 : 0, menuPort);
 }
 
 // Pointer aim (port/game/pointer_aim.cpp): 1 while the captains are in play, with no menu or

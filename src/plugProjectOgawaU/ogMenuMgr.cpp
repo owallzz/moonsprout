@@ -292,6 +292,7 @@ void MenuMgr::calcPoint(Vector2f& vec1, Vector2f& vec2, f32 scale, Vector2f* out
  */
 void MenuMgr::update()
 {
+	PC_ONLY(if (mCursorState == CURSOR_Start || mCursorState == CURSOR_DelayStart) { p2_game_menu_mouse_items(mMainPanes, mTextBoxPanes, mTextBoxTakuPanes, mElementCount, mCSelectId); }) // PC: mouse in menus
 	switch (mCursorState) {
 	case CURSOR_Inactive:
 		break; // nice one ogawa

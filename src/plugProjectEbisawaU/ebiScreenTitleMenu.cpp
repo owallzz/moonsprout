@@ -282,6 +282,7 @@ bool TTitleMenu::doUpdateStateWait()
 		mObjIcon2[i].update();
 	}
 
+	PC_ONLY(p2_game_menu_mouse_items(mCategoryPanes, nullptr, nullptr, 6, mSelectID);) // PC: mouse in menus
 	mPad.update();
 	// change main menu selection
 	if (mPad.mSelectionChanged) {
