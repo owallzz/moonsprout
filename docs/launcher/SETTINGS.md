@@ -651,15 +651,18 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   `M:port/launcher/menu_mouse_host.cpp` counts clicks and wheel notches from SDL events while no
   launcher window is open and maps the pointer into the picture; game `M:port/game/menu_mouse.cpp`
   (called from `p2_game_pad_menu_layout`, after the Menu Buttons remap, before `p2_net_exchange`)
-  turns them into presses on the mouse player's port: Up / Down / Left / Right toward the hovered
+  turns them into presses on the port that reads the menu (the player who opened a menu over the field,
+  else Player 1): Up / Down / Left / Right toward the hovered
   option, one step every other read until the menu's selection is there, A for a click once it is,
   B for a right click, Up / Down for the wheel. The menu logic is unchanged and replays and online
   peers see ordinary pad presses.
 - Hover acts only while the mouse moves, so a resting pointer never fights the keys or a
   controller. A left click beside a menu's options does nothing; on screens without a list
   (message boxes, results, the Piklopedia, the world map) it is A. A walk gives up on an option the
-  menu skips or will not select. Nothing is pressed while the captains are in play. A mouse button
-  the keyboard layout binds to a pad button keeps that binding instead.
+  menu skips or will not select. Nothing is pressed while the captains are in play, and nothing in
+  online games (the lockstep input delay would make a walk overshoot). A double right click backs
+  out once, clicks made during a load or while another window has focus are dropped, and a mouse
+  button the keyboard layout binds keeps that binding instead.
 - Test hooks: `MPPM_MENU_POINTER=0` turns it off; `MPPM_MENU_MOUSE_TEST` scripts the mouse on a
   headless run (`<read>:m<fx>,<fy>` move, `l` / `r` click, `u` / `d` wheel, `b<hex>` press pad
   buttons to get somewhere; `;`-separated); `MPPM_MENU_MOUSE_LOG=1` prints the reported options and

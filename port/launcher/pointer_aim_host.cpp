@@ -40,11 +40,8 @@ const TestPoint& test_point() {
     return point;
 }
 
-} // namespace
-
-// The first port a keyboard drives (the mouse sits next to it), else Player 1. Also the menu
-// mouse's port (menu_mouse_host.cpp).
-extern "C" int p2_host_mouse_port(void) {
+// The first port a keyboard drives (the mouse sits next to it), else Player 1.
+int mouse_port() {
     for (u32 port = 0; port < PAD_MAX_CONTROLLERS; ++port) {
         u32 count = 0;
         if (PADGetKeyButtonBindings(port, &count) != nullptr && count > 0) {
@@ -53,8 +50,6 @@ extern "C" int p2_host_mouse_port(void) {
     }
     return 0;
 }
-
-namespace {
 
 // The mouse counts once it has moved inside the window since the window got focus, so a resting
 // pointer does not take the cursor away from a controller player who turned the option on.
@@ -73,7 +68,7 @@ extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
     if (const TestPoint& test = test_point(); test.set) {
         *fx   = test.x;
         *fy   = test.y;
-        *port = p2_host_mouse_port();
+        *port = mouse_port();
         return 1;
     }
     SDL_Window* window = aurora::window::get_sdl_window();
@@ -113,6 +108,6 @@ extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
     {
         return 0;
     }
-    *port = p2_host_mouse_port();
+    *port = mouse_port();
     return 1;
 }

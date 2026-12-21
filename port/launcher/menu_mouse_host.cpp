@@ -24,6 +24,7 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
 #include <array>
@@ -94,23 +95,48 @@ float sLastX  = -1.0f;
 float sLastY  = -1.0f;
 bool sEngaged = false;
 
+// When p2_host_menu_mouse last ran (SDL ticks, ms), and the gap after which queued input is dropped.
+Uint64 sLastCall              = 0;
+constexpr Uint64 kStaleMs     = 250;
+
 // Test pointer.
 unsigned sReads = 0;
 bool sTestPointer = false;
 float sTestX      = 0.0f;
 float sTestY      = 0.0f;
 
-// A mouse button the keyboard layout of `port` binds to a pad button: that binding wins, so the
-// menu mouse leaves the button alone (it would press twice).
+// A mouse button the keyboard layout of `port` binds to a pad button or axis: that binding wins, so
+// the menu mouse leaves the button alone (it would press twice).
 bool bound(int port, s32 key) {
     u32 count = 0;
-    const PADKeyButtonBinding* bindings = PADGetKeyButtonBindings(static_cast<u32>(port), &count);
-    for (u32 i = 0; bindings != nullptr && i < count; ++i) {
-        if (bindings[i].scancode == key) {
+    const PADKeyButtonBinding* buttons = PADGetKeyButtonBindings(static_cast<u32>(port), &count);
+    for (u32 i = 0; buttons != nullptr && i < count; ++i) {
+        if (buttons[i].scancode == key) {
+            return true;
+        }
+    }
+    count = 0;
+    const PADKeyAxisBinding* axes = PADGetKeyAxisBindings(static_cast<u32>(port), &count);
+    for (u32 i = 0; axes != nullptr && i < count; ++i) {
+        if (axes[i].scancode == key) {
             return true;
         }
     }
     return false;
+}
+
+// Forget the clicks and wheel counted so far, and the pointer until it moves again.
+void drop_input() {
+    sLeft    = 0;
+    sRight   = 0;
+    sWheel   = 0.0f;
+    sEngaged = false;
+    sLastX   = -1.0f;
+}
+
+bool window_focused() {
+    SDL_Window* window = aurora::window::get_sdl_window();
+    return window != nullptr && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
 bool game_has_mouse() { return !mppm::ui::any_document_visible(); }
@@ -132,8 +158,8 @@ void handle_event(const SDL_Event& event) {
     }
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (!game_has_mouse()) {
-            return; // the launcher's
+        if (!game_has_mouse() || !window_focused()) {
+            return; // the launcher's, or a click that only focuses the window
         }
         sEngaged = true; // a click counts as pointing, moved or not
         if (event.button.button == SDL_BUTTON_LEFT) {
@@ -143,18 +169,14 @@ void handle_event(const SDL_Event& event) {
         }
         break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (!game_has_mouse()) {
-            return;
+        if (!game_has_mouse() || !window_focused()) {
+            return; // the launcher's, or scrolling over the window while another app has focus
         }
         sWheel += event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-        sLeft    = 0;
-        sRight   = 0;
-        sWheel   = 0.0f;
-        sEngaged = false;
-        sLastX   = -1.0f;
+        drop_input();
         break;
     default:
         break;
@@ -163,15 +185,22 @@ void handle_event(const SDL_Event& event) {
 
 } // namespace mppm::menu_mouse
 
-extern "C" int p2_host_menu_mouse(P2MenuMouse* out) {
+extern "C" int p2_host_menu_mouse(int port, P2MenuMouse* out) {
     *out = P2MenuMouse{};
     const unsigned read = sReads++;
+    // Pad reads stop during loads; clicks made meanwhile were not aimed at what comes up next.
+    const Uint64 now   = SDL_GetTicks();
+    const bool stale   = sLastCall != 0 && now - sLastCall > kStaleMs;
+    sLastCall          = now;
     if (!mppm::settings().input.menuPointer.get()) {
-        sLeft = sRight = 0;
-        sWheel         = 0.0f;
+        drop_input();
         return 0;
     }
-    out->port = p2_host_mouse_port();
+    if (stale) {
+        sLeft  = 0;
+        sRight = 0;
+        sWheel = 0.0f;
+    }
 
     if (const TestScript& script = test_script(); script.set) {
         for (int i = 0; i < script.count; ++i) {
@@ -211,21 +240,21 @@ extern "C" int p2_host_menu_mouse(P2MenuMouse* out) {
         return 1;
     }
 
-    out->left  = bound(out->port, PAD_KEY_MOUSE_LEFT) ? 0 : sLeft;
-    out->right = bound(out->port, PAD_KEY_MOUSE_RIGHT) ? 0 : sRight;
-    out->wheel = take_wheel();
-    sLeft = sRight = 0;
-
     SDL_Window* window = aurora::window::get_sdl_window();
     if (window == nullptr || !game_has_mouse()) {
+        drop_input(); // and the pointer moved over the launcher's window is not a move in the game
         return 1;
     }
     const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
     if ((flags & SDL_WINDOW_INPUT_FOCUS) == 0 || (flags & SDL_WINDOW_MOUSE_FOCUS) == 0) {
-        sEngaged = false;
-        sLastX   = -1.0f;
+        drop_input();
         return 1;
     }
+    out->left  = bound(port, PAD_KEY_MOUSE_LEFT) ? 0 : sLeft;
+    out->right = bound(port, PAD_KEY_MOUSE_RIGHT) ? 0 : sRight;
+    out->wheel = take_wheel();
+    sLeft      = 0;
+    sRight     = 0;
     float mx = 0.0f;
     float my = 0.0f;
     SDL_GetMouseState(&mx, &my);

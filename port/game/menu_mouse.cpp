@@ -143,25 +143,32 @@ extern "C" void p2_game_menu_mouse_items(J2DPane* const* panes, J2DPane* const* 
 			std::printf("mppm: menu-mouse:   item %d rect %.1f,%.1f..%.1f,%.1f\n", i, sRects[i].x0, sRects[i].y0, sRects[i].x1,
 			            sRects[i].y1);
 		}
+		std::fflush(stdout); // a run cut off by its timeout keeps its log
 	}
 	sCount   = count;
 	sCurrent = current;
 	sStamp   = sReads;
 }
 
-extern "C" void p2_game_menu_mouse(PADStatus* status, int menu)
+extern "C" void p2_game_menu_mouse(PADStatus* status, int menu, int port)
 {
-	P2MenuMouse mouse{};
-	const bool on = p2_host_menu_mouse(&mouse) != 0;
 	const bool reported = sStamp == sReads && sCount > 0;
 	++sReads;
-	if (!on || mouse.port < 0 || mouse.port >= PAD_MAX_CONTROLLERS) {
+	// Online, local input reaches the game a few ticks late (the lockstep delay), so the walk would
+	// press again before its first step showed and overshoot; and a menu may be the other peer's.
+	const bool online = p2_net_online() != 0;
+	if (port < 0 || port >= PAD_MAX_CONTROLLERS) {
+		port = 0;
+	}
+	P2MenuMouse mouse{};
+	const bool on = p2_host_menu_mouse(port, &mouse) != 0; // called either way: it drains the clicks
+	if (!on || online) {
 		sNav.reset();
 		return;
 	}
-	if (mouse.port != sNavPort) {
+	if (port != sNavPort) {
 		sNav.reset();
-		sNavPort = mouse.port;
+		sNavPort = port;
 	}
 
 	p2menumouse::Frame f;
@@ -182,10 +189,11 @@ extern "C" void p2_game_menu_mouse(PADStatus* status, int menu)
 		}
 	}
 
-	if (mouse.testButtons != 0 && status[mouse.port].err == PAD_ERR_NONE) {
-		status[mouse.port].button |= static_cast<u16>(mouse.testButtons);
+	if (mouse.testButtons != 0 && status[port].err == PAD_ERR_NONE) {
+		status[port].button |= static_cast<u16>(mouse.testButtons);
 		if (log_on()) {
-			std::printf("mppm: menu-mouse: read %u port %d test buttons 0x%x\n", sReads, mouse.port, mouse.testButtons);
+			std::printf("mppm: menu-mouse: read %u port %d test buttons 0x%x\n", sReads, port, mouse.testButtons);
+			std::fflush(stdout); // a run cut off by its timeout keeps its log
 		}
 	}
 
@@ -193,10 +201,11 @@ extern "C" void p2_game_menu_mouse(PADStatus* status, int menu)
 	if (!out.any()) {
 		return;
 	}
-	PADStatus& pad = status[mouse.port];
+	PADStatus& pad = status[port];
 	if (pad.err != PAD_ERR_NONE) {
 		if (log_on()) {
-			std::printf("mppm: menu-mouse: read %u port %d has no pad (err %d), press dropped\n", sReads, mouse.port, pad.err);
+			std::printf("mppm: menu-mouse: read %u port %d has no pad (err %d), press dropped\n", sReads, port, pad.err);
+			std::fflush(stdout); // a run cut off by its timeout keeps its log
 		}
 		return; // nobody on that port (the game reads no buttons from it)
 	}
@@ -208,7 +217,8 @@ extern "C" void p2_game_menu_mouse(PADStatus* status, int menu)
 	}
 	press(pad, out.dir);
 	if (log_on()) {
-		std::printf("mppm: menu-mouse: read %u port %d press%s%s %s (current %d, hovered %d, items %d)\n", sReads, mouse.port,
+		std::printf("mppm: menu-mouse: read %u port %d press%s%s %s (current %d, hovered %d, items %d)\n", sReads, port,
 		            out.a ? " A" : "", out.b ? " B" : "", dir_name(out.dir), f.current, f.hovered, f.count);
+		std::fflush(stdout); // a run cut off by its timeout keeps its log
 	}
 }

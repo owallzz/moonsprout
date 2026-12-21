@@ -2,8 +2,9 @@
 // option selects it, a left click picks it, a right click backs out and the wheel moves up and
 // down. Controllers and keys work exactly as before.
 //
-// The mouse never touches a menu directly. It travels as pad input of the mouse player's port, so
-// replays and online peers see ordinary button presses:
+// The mouse never touches a menu directly. It travels as pad input of the port that reads the menu,
+// so replays see ordinary button presses (it is off in online games, whose input delay would make
+// a walk overshoot):
 //
 //   - Menus that list their options report them (p2_game_menu_mouse_items, from og::Screen::MenuMgr
 //     and the title menu): their panes' rectangles and the current selection. While the mouse moves
@@ -28,6 +29,7 @@ constexpr float kFrameW   = 608.0f; // the game's 2D frame (System fbWidth x efb
 constexpr float kFrameH   = 448.0f;
 constexpr int kStuckLimit = 3;   // presses that did not move the selection before a walk gives up
 constexpr int kClickWait  = 120; // pad reads a click waits for the walk to reach its option
+constexpr int kQuietReads = 20;  // reads the mouse is ignored after a list menu closes
 
 struct Rect {
     float x0, y0, x1, y1; // x0 <= x1, y0 <= y1, 2D units, +Y down
@@ -169,7 +171,7 @@ struct Press {
 struct Nav {
     int target    = -1; // the option the pointer asked for, until the selection gets there
     int clickWait = 0;  // > 0: press A once the selection reaches target
-    int pendingB  = 0;
+    bool pendingB = false;
     int wheel     = 0;  // notches still to press
     int stuck     = 0;
     int lastCurrent = -1; // the selection when the last direction was pressed
@@ -177,6 +179,9 @@ struct Nav {
     Dir lastDir     = Dir::None;
     bool gap        = false;
     bool pendingA   = false; // a click in a menu without options: A
+    bool hadItems   = false; // the last read had a list menu
+    int quiet       = 0;     // reads to ignore the mouse after a list menu closes
+    int bQuiet      = 0;     // reads to ignore right clicks after a B
 
     void reset() { *this = Nav{}; }
 
@@ -186,7 +191,30 @@ struct Nav {
             reset();
             return {};
         }
-        pendingB += f.right;
+        const bool items = f.count > 0 && f.rects != nullptr;
+        if (hadItems && !items) {
+            // A list menu just closed (an option was chosen, or it was backed out of): what is
+            // still queued was meant for it, and a second click of a double click must not
+            // confirm whatever opens next.
+            pendingB = false;
+            pendingA = false;
+            wheel     = 0;
+            target    = -1;
+            clickWait = 0;
+            walked    = false;
+            quiet     = kQuietReads;
+        }
+        hadItems = items;
+        if (quiet > 0) {
+            --quiet;
+            gap = false;
+            return {};
+        }
+        if (bQuiet > 0) {
+            --bQuiet; // a double right click backs out once: the second B would leave the parent too
+        } else {
+            pendingB = pendingB || f.right > 0;
+        }
         wheel += f.wheel;
         if (wheel > 3) {
             wheel = 3; // a fast spin moves a few options, not a whole list a second later
@@ -194,7 +222,6 @@ struct Nav {
             wheel = -3;
         }
 
-        const bool items = f.count > 0 && f.rects != nullptr;
         if (!items) {
             target    = -1;
             clickWait = 0;
@@ -222,9 +249,10 @@ struct Nav {
             return {};
         }
         Press out;
-        if (pendingB > 0) {
-            --pendingB;
-            out.b = true;
+        if (pendingB) {
+            pendingB = false;
+            bQuiet   = kQuietReads;
+            out.b    = true;
         } else if (pendingA) {
             pendingA = false;
             out.a    = true;
@@ -287,7 +315,8 @@ struct PADStatus;
 struct J2DPane;
 
 // Host side, port/launcher/menu_mouse_host.cpp, once per pad read. Fills the mouse state for menus
-// and returns 1 when the setting is on; 0 leaves every field 0. pointer: 1 when the window has
+// and returns 1 when the setting is on; 0 leaves every field 0. port: the pad port the presses go
+// to (a mouse button its keyboard layout binds keeps that binding instead). pointer: 1 when the window has
 // focus, no launcher window is open, the mouse is over the picture and has moved there since the
 // window got focus (then *fx, *fy are its position as a fraction of the picture, +Y down). Clicks
 // and wheel notches are counted since the last call, only while the game had the mouse.
@@ -296,10 +325,9 @@ struct P2MenuMouse {
     int moved;
     float fx, fy;
     int left, right, wheel;
-    int port; // the mouse player's pad port (the first keyboard port, else 0)
     int testButtons; // MPPM_MENU_MOUSE_TEST only: PAD_BUTTON_* bits its script presses this read
 };
-int p2_host_menu_mouse(struct P2MenuMouse* out);
+int p2_host_menu_mouse(int port, struct P2MenuMouse* out);
 
 // Game side, port/game/menu_mouse.cpp. A menu with a list of options calls this from its update
 // while its cursor is live: option i covers panes[i] and, when given, labels[i] and labels2[i] (its
@@ -309,8 +337,9 @@ void p2_game_menu_mouse_items(struct J2DPane* const* panes, struct J2DPane* cons
                               int count, int current);
 
 // Game side, from p2_game_pad_menu_layout after the Menu Buttons remap (so A is the game's A):
-// adds the mouse player's presses to `status`. menu: a menu screen is up.
-void p2_game_menu_mouse(struct PADStatus* status, int menu);
+// adds the mouse's presses to status[port], the port that reads the menu on screen. menu: a menu
+// screen is up. Off in online play: its input delay would make the walk overshoot.
+void p2_game_menu_mouse(struct PADStatus* status, int menu, int port);
 
 #ifdef __cplusplus
 }

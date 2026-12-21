@@ -198,6 +198,36 @@ static void test_unreachable()
     CHECK(!skip.step(g).any());
 }
 
+// A double right click backs out once; a click that lands as a list menu closes waits it out.
+static void test_transitions()
+{
+    Nav nav;
+    Frame f = menu_frame(kRow, 2, 0, -1);
+    f.right = 2;
+    CHECK(nav.step(f).b);
+    f.right = 0;
+    CHECK(!nav.step(f).any());
+    f.right = 1; // the second click of a double click, two reads later
+    for (int i = 0; i < 6; ++i) {
+        CHECK(!nav.step(f).b);
+        f.right = 0;
+    }
+    // The menu closes (no options reported) with a second click of a double click arriving.
+    Frame closed;
+    closed.menu    = true;
+    closed.pointer = true;
+    closed.left    = 1;
+    CHECK(!nav.step(closed).any());
+    closed.left = 0;
+    int presses = 0;
+    for (int i = 0; i < kQuietReads + 5; ++i) {
+        presses += nav.step(closed).any() ? 1 : 0;
+    }
+    CHECK(presses == 0);
+    closed.left = 1; // a later click on the new screen is A again
+    CHECK(nav.step(closed).a);
+}
+
 // Leaving the menus forgets everything; a click queued in the field never fires later.
 static void test_field_resets()
 {
@@ -226,6 +256,7 @@ int main()
     test_click_in_place_and_beside();
     test_plain_screen();
     test_unreachable();
+    test_transitions();
     test_field_resets();
     if (sFailures != 0) {
         std::printf("menu_mouse_test: %d failure(s)\n", sFailures);
