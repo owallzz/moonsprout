@@ -234,48 +234,87 @@ void relaunch(const std::vector<std::string>& args) {
 #elif defined(__ANDROID__)
 
 // An Android app cannot exec itself: the process belongs to the system, which starts it again for an
-// activity. MoonsproutActivity.restartWithArguments hands the arguments to a small activity in a
-// process of its own (RestartActivity), which starts the game again once this process is gone.
-void relaunch(const std::vector<std::string>& args) {
+// activity. The arguments and the MPPM_* environment (the restart handoffs: MPPM_RESUME,
+// MPPM_MULTIPLAYER_HANDOFF, ...) go into a one-shot file in the app's private files directory,
+// which MoonsproutActivity reads back when the next process starts. Nothing crosses in the intent:
+// the activity is exported, and arguments in an intent would be arguments any app could send.
+// MoonsproutActivity.restart() then starts a small activity in a process of its own
+// (RestartActivity), which starts the game again once this process is gone.
+//
+// The file: a version line ("mppm-restart 1"), then one record per argument ("A" + text) and per
+// variable ("E" + NAME=VALUE), each ended by a NUL.
+bool write_handoff(const std::string& path, const std::vector<std::string>& args) {
+    std::string data = "mppm-restart 1\n";
+    for (const std::string& arg : args) {
+        data += 'A';
+        data += arg;
+        data += '\0';
+    }
+    for (char** var = environ; var != nullptr && *var != nullptr; var++) {
+        if (std::strncmp(*var, "MPPM_", 5) == 0) {
+            data += 'E';
+            data += *var;
+            data += '\0';
+        }
+    }
+    const std::string temp = path + ".tmp";
+    std::FILE* file = std::fopen(temp.c_str(), "wb");
+    if (file == nullptr) {
+        return false;
+    }
+    const bool written = std::fwrite(data.data(), 1, data.size(), file) == data.size();
+    if (std::fclose(file) != 0 || !written || std::rename(temp.c_str(), path.c_str()) != 0) {
+        std::remove(temp.c_str());
+        return false;
+    }
+    return true;
+}
+
+// Calls MoonsproutActivity.restart(). Every JNI call that can throw is checked before the next one.
+bool call_restart() {
     auto* env      = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
     auto* activity = static_cast<jobject>(SDL_GetAndroidActivity());
     if (env == nullptr || activity == nullptr) {
-        std::fprintf(stderr, "mppm: restart failed: no Android activity\n");
-        return;
+        return false;
     }
     bool started = false;
-    if (env->PushLocalFrame(static_cast<jint>(args.size()) + 8) == 0) {
+    if (env->PushLocalFrame(4) == 0) {
         jclass activityClass = env->GetObjectClass(activity);
-        jmethodID method     = env->GetMethodID(activityClass, "restartWithArguments", "([Ljava/lang/String;)Z");
-        jclass stringClass   = env->FindClass("java/lang/String");
-        jobjectArray array   = (method != nullptr && stringClass != nullptr)
-                                   ? env->NewObjectArray(static_cast<jsize>(args.size()), stringClass, nullptr)
-                                   : nullptr;
-        bool filled = array != nullptr;
-        for (std::size_t i = 0; filled && i < args.size(); i++) {
-            jstring value = env->NewStringUTF(args[i].c_str());
-            filled        = value != nullptr;
-            if (filled) {
-                env->SetObjectArrayElement(array, static_cast<jsize>(i), value);
-                env->DeleteLocalRef(value);
-            }
-        }
-        if (filled && !env->ExceptionCheck()) {
-            started = env->CallBooleanMethod(activity, method, array) == JNI_TRUE;
-        }
-        if (env->ExceptionCheck()) {
-            env->ExceptionDescribe();
-            env->ExceptionClear();
-            started = false;
+        jmethodID method = activityClass != nullptr && !env->ExceptionCheck()
+                               ? env->GetMethodID(activityClass, "restart", "()Z")
+                               : nullptr;
+        if (method != nullptr && !env->ExceptionCheck()) {
+            started = env->CallBooleanMethod(activity, method) == JNI_TRUE;
         }
         env->PopLocalFrame(nullptr);
     }
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        started = false;
+    }
     env->DeleteLocalRef(activity);
-    if (!started) {
+    return started;
+}
+
+void relaunch(const std::vector<std::string>& args) {
+    const char* filesDir = SDL_GetAndroidInternalStoragePath();
+    if (filesDir == nullptr) {
+        std::fprintf(stderr, "mppm: restart failed: no app files directory\n");
+        return;
+    }
+    const std::string handoff = std::string(filesDir) + "/restart-handoff";
+    if (!write_handoff(handoff, args)) {
+        std::fprintf(stderr, "mppm: restart failed: could not write %s: %s\n", handoff.c_str(), std::strerror(errno));
+        return;
+    }
+    // Everything this process still has to say reaches logcat before RestartActivity kills it.
+    std::fflush(nullptr);
+    if (!call_restart()) {
+        std::remove(handoff.c_str()); // the next ordinary start must not pick it up
         std::fprintf(stderr, "mppm: restart failed: the activity could not start the new process\n");
         return;
     }
-    std::fflush(nullptr);
     std::_Exit(0);
 }
 

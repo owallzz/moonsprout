@@ -50,6 +50,10 @@ Info inspect(const std::string& path);
 // "Not a readable disc image", "File not found", ...
 const char* state_label(State state);
 
+// The file name to show for a disc location: the last path component, or for an Android document
+// (content://) the name its provider gives (asked once per location).
+std::string display_name(const std::string& path);
+
 // ---- Remembered verification ----
 
 // "<size>:<mtime>" of a disc file (mtime in seconds of the filesystem clock), or "" when the file

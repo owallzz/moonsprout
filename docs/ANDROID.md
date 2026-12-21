@@ -17,7 +17,8 @@ start menu and settings run with a controller; touch controls for gameplay are n
 - **Activity.** `MoonsproutActivity` extends `BorealisActivity` (SDL activity, immersive mode, the
   surface lifecycle Aurora needs, folder and file dialogs, persisted document permissions).
   `RestartActivity` runs in its own process and starts the game again when a setting asks for a
-  restart (`port/launcher/restart.cpp`: an app cannot `exec` itself on Android).
+  restart (`port/launcher/restart.cpp`: an app cannot `exec` itself on Android). The arguments and the
+  `MPPM_*` restart handoffs travel in a one-shot file in the app's private folder, not in the intent.
 - **Resources.** `port/launcher/res` and `packaging/shaders/initial_pipeline_cache.db` go into the
   APK's assets. `SDL_GetBasePath()` is `./` on Android, and `SDL_IOFromFile` reads relative paths
   from the assets, so the launcher and Aurora's shader seed find them unchanged.
@@ -51,20 +52,23 @@ cd packaging/android && ./gradlew assembleDebug
 ```
 
 The APK is `packaging/android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`. Install it with
-`adb install -r <apk>`. Another CMake build folder can be passed with `-PmppmBuildDir=<folder>`, and
+`adb install -r <apk>`. Another CMake build folder can be passed with `-PmppmBuildDir=<folder>` (relative to the repository), and
 another NDK version with `ANDROID_NDK_VERSION`.
 
 A release APK (`assembleRelease`) needs a signing configuration, which is not set up yet.
 
 ## Running and debugging
 
-- `adb logcat -s SDL SDL/APP mppm Moonsprout BorealisActivity` shows the native log. stderr is not
-  forwarded to logcat.
-- Launch arguments, such as cvars, go in the intent:
+- `adb logcat -s SDL SDL/APP mppm Moonsprout BorealisActivity` shows the native log. The game's stdout and
+  stderr go to logcat under the tag `mppm`.
+- Launch arguments, such as cvars, go in the intent. Debug builds only: in a release build the
+  activity ignores them, since any app could send it an intent:
   `adb shell am start -n io.github.owallzz.moonsprout/.MoonsproutActivity --es borealis_args "--cvar input.backgroundInput=true"`.
 - A disc copied into the app's own folder can be given directly:
-  `adb push "Pikmin 2 (USA).iso" /sdcard/Android/data/io.github.owallzz.moonsprout/files/` and then
-  pass that path in `borealis_args`.
+  `adb push "Pikmin 2 (USA).iso" /data/local/tmp/p2.iso`, then
+  `adb shell run-as io.github.owallzz.moonsprout cp /data/local/tmp/p2.iso files/`, and pass
+  `/data/user/0/io.github.owallzz.moonsprout/files/p2.iso` in `borealis_args`. (Files the shell puts in
+  `/sdcard/Android/data/...` are not readable by the app.)
 - Emulators need host GPU Vulkan (`emulator -avd <name> -gpu host`). An x86_64 system image runs
   this arm64-only APK only through the emulator's ARM translation, which is slow; a real arm64
   device is the reference.

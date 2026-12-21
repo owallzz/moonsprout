@@ -5,9 +5,11 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <mutex>
 #include <string_view>
 
 namespace mppm::disc {
@@ -37,6 +39,46 @@ constexpr std::array kAccepted{
 // Other Pikmin 2 releases: recognised, but not playable with this build.
 constexpr std::array kRecognized{"GPVP01"sv, "GPVJ01"sv, "R92E01"sv, "R92P01"sv, "R92J01"sv};
 
+// A location that is not a file path: an Android document (content://), read through its provider.
+// Elsewhere every disc location is a path, even one that happens to contain "://".
+bool is_document(const std::string& path) {
+#if defined(__ANDROID__)
+    return path.starts_with("content://");
+#else
+    (void)path;
+    return false;
+#endif
+}
+
+// A document has no modification time to read: its size and its location (FNV-1a), the size taken
+// from the provider at most every 2 s. Settings asks every frame, and each ask is a call into Java
+// and a binder round trip.
+std::string document_fingerprint(const std::string& path) {
+    static std::mutex sMutex;
+    static std::string sPath;
+    static std::string sFingerprint;
+    static std::chrono::steady_clock::time_point sAt;
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard lk(sMutex);
+    if (path == sPath && now - sAt < std::chrono::seconds(2)) {
+        return sFingerprint;
+    }
+    std::string result;
+    if (auto opened = borealis::io::open(path); opened.status == borealis::io::Status::Ok && opened.file) {
+        if (const auto size = opened.file.size(); size > 0) { // 0: the provider could not say
+            std::uint64_t hash = 14695981039346656037ull;
+            for (const unsigned char c : path) {
+                hash = (hash ^ c) * 1099511628211ull;
+            }
+            result = fmt::format("{}:doc-{:016x}", size, hash);
+        }
+    }
+    sPath        = path;
+    sFingerprint = result;
+    sAt          = now;
+    return result;
+}
+
 } // namespace
 
 const borealis::disc::Catalog& catalog() {
@@ -52,9 +94,11 @@ Info inspect(const std::string& path) {
     if (path.empty()) {
         return info;
     }
-    // Gone for sure: say so; anything else is for the reader to report. borealis::io also answers
-    // for locations that are not paths (Android's content:// documents).
-    if (borealis::io::check(path) == borealis::io::Status::NotFound) {
+    // Gone for sure (no error asking): say so; anything else is for the reader to report.
+    std::error_code ec;
+    const bool missing = is_document(path) ? borealis::io::check(path) == borealis::io::Status::NotFound
+                                           : !std::filesystem::exists(borealis::io::fs_path_from_utf8(path), ec) && !ec;
+    if (missing) {
         info.state = State::Missing;
         return info;
     }
@@ -98,20 +142,31 @@ const char* state_label(State state) {
     return "";
 }
 
+std::string display_name(const std::string& path) {
+    if (is_document(path)) {
+        static std::mutex sMutex;
+        static std::string sPath;
+        static std::string sName;
+        std::lock_guard lk(sMutex);
+        if (path != sPath) {
+            sPath = path;
+            sName = borealis::io::display_name(path);
+        }
+        if (!sName.empty()) {
+            return sName;
+        }
+    }
+    return std::filesystem::path(path).filename().string();
+}
+
 // ---- Remembered verification ----
 
 std::string fingerprint(const std::string& path) {
     if (path.empty()) {
         return {};
     }
-    if (path.find("://") != std::string::npos) {
-        // A document location (Android's content://) has no modification time to read: its size
-        // alone, the location itself being part of the setting.
-        auto opened = borealis::io::open(path);
-        if (opened.status != borealis::io::Status::Ok || !opened.file) {
-            return {};
-        }
-        return fmt::format("{}:uri", opened.file.size());
+    if (is_document(path)) {
+        return document_fingerprint(path);
     }
     std::error_code ec;
     const auto file = borealis::io::fs_path_from_utf8(path);

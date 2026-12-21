@@ -80,9 +80,16 @@ if (ANDROID AND COMMAND corrosion_set_env_vars AND TARGET _cargo-build_nod)
     math(EXPR _mppm_abi_index "${_mppm_abi_index} + 1")
     list(GET _mppm_rust_triples ${_mppm_abi_index} _mppm_rust_triple)
     string(REPLACE "-" "_" _mppm_rust_env "${_mppm_rust_triple}")
+    set(_mppm_api_level "${ANDROID_NATIVE_API_LEVEL}")
+    if (NOT _mppm_api_level)
+        set(_mppm_api_level "${CMAKE_SYSTEM_VERSION}") # CMake's own Android support, not the NDK toolchain file
+    endif ()
+    if (NOT _mppm_api_level)
+        message(FATAL_ERROR "No Android API level (ANDROID_PLATFORM / CMAKE_SYSTEM_VERSION) for the nod C flags")
+    endif ()
     corrosion_set_env_vars(nod
-            "CFLAGS_${_mppm_rust_env}=--target=${_mppm_rust_triple}${ANDROID_NATIVE_API_LEVEL}"
-            "CXXFLAGS_${_mppm_rust_env}=--target=${_mppm_rust_triple}${ANDROID_NATIVE_API_LEVEL}")
+            "CFLAGS_${_mppm_rust_env}=--target=${_mppm_rust_triple}${_mppm_api_level}"
+            "CXXFLAGS_${_mppm_rust_env}=--target=${_mppm_rust_triple}${_mppm_api_level}")
 endif ()
 if (APPLE)
     # aurora/lib/system_info.cpp relies on TargetConditionals.h being included transitively (newer SDKs only).
@@ -370,6 +377,7 @@ if (ANDROID)
     # Output libmain.so with SDL_main kept, and write borealis-android.properties into the build folder
     # for the Gradle build (packaging/android).
     borealis_configure_android_application(mppm)
+    target_link_libraries(mppm PRIVATE log) # port/android_stdio.cpp
 endif ()
 
 # Version string for the launcher (port/launcher/branding.hpp): a v* tag gives "1.2.0", anything else

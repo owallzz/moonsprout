@@ -8,7 +8,7 @@ def repoDir = rootProject.projectDir.parentFile.parentFile
 def borealisDir = new File(repoDir, 'extern/borealis')
 // The CMake build folder; -PmppmBuildDir=... picks another one.
 def nativeBuildDir = providers.gradleProperty('mppmBuildDir')
-    .map { new File(it) }
+    .map { def dir = new File(it); dir.isAbsolute() ? dir : new File(repoDir, it) } // relative: to the repo
     .orElse(new File(repoDir, 'build/android-arm64'))
     .get()
 

@@ -1,42 +1,57 @@
 package io.github.owallzz.moonsprout;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
+import android.os.SystemClock;
+
+import java.io.File;
+import java.util.List;
 
 /**
  * Restarts the game in a new process (the usual "process phoenix" pattern). Runs in the
  * ":restart" process: it makes sure the old game process is gone, starts MoonsproutActivity in a
- * fresh task with the arguments it was given, and ends its own process.
+ * fresh task (which reads its arguments from the handoff file the old process wrote), and ends
+ * its own process.
  */
 public final class RestartActivity extends Activity {
-    static final String EXTRA_RELAUNCH = "io.github.owallzz.moonsprout.RELAUNCH";
     static final String EXTRA_PID = "io.github.owallzz.moonsprout.OLD_PID";
+    // How long to wait for the old process to be gone before starting the new one anyway.
+    private static final long EXIT_WAIT_MS = 2000;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Intent intent = getIntent();
-        int oldPid = intent.getIntExtra(EXTRA_PID, -1);
-        if (oldPid > 0 && oldPid != Process.myPid()) {
-            Process.killProcess(oldPid); // normally gone already: the game exits right after asking
+        int oldPid = getIntent().getIntExtra(EXTRA_PID, -1);
+        if (oldPid > 0 && oldPid != Process.myPid() && isOurGameProcess(oldPid)) {
+            Process.killProcess(oldPid); // normally exiting already: the game quits right after asking
+            // The new activity must not be handed to the dying process: wait until it is gone.
+            final long deadline = SystemClock.uptimeMillis() + EXIT_WAIT_MS;
+            while (new File("/proc/" + oldPid).exists() && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(20);
+            }
         }
-        Intent relaunch;
-        if (Build.VERSION.SDK_INT >= 33) {
-            relaunch = intent.getParcelableExtra(EXTRA_RELAUNCH, Intent.class);
-        } else {
-            relaunch = intent.getParcelableExtra(EXTRA_RELAUNCH);
-        }
-        if (relaunch == null) {
-            relaunch = new Intent(this, MoonsproutActivity.class);
-        }
-        // Only ever our own activity, whatever the extra named.
-        relaunch.setClass(this, MoonsproutActivity.class);
+        Intent relaunch = new Intent(this, MoonsproutActivity.class);
         relaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(relaunch);
         finish();
         Runtime.getRuntime().exit(0);
+    }
+
+    // Only the app's own main process, never a pid the system has since given to something else.
+    private boolean isOurGameProcess(int pid) {
+        ActivityManager am = getSystemService(ActivityManager.class);
+        List<ActivityManager.RunningAppProcessInfo> processes = am != null ? am.getRunningAppProcesses() : null;
+        if (processes == null) {
+            return false;
+        }
+        for (ActivityManager.RunningAppProcessInfo info : processes) {
+            if (info.pid == pid) {
+                return getPackageName().equals(info.processName);
+            }
+        }
+        return false;
     }
 }
