@@ -43,3 +43,32 @@ def stageIcons = tasks.register('stageMoonsproutIcons', Sync) {
 }
 android.sourceSets.main.res.srcDirs += [generatedResDir]
 tasks.named('preBuild').configure { dependsOn(stageIcons) }
+
+// Release signing (docs/ANDROID.md "Release builds"): the keystore and its passwords come from the
+// environment, never from the repository. Without MPPM_ANDROID_KEYSTORE, assembleRelease still
+// builds, but the APK is unsigned (app-arm64-v8a-release-unsigned.apk) and cannot be installed.
+def releaseKeystore = providers.environmentVariable('MPPM_ANDROID_KEYSTORE').getOrNull()
+if (releaseKeystore) {
+    def requiredEnv = { String name ->
+        def value = providers.environmentVariable(name).getOrNull()
+        if (!value) {
+            throw new GradleException("${name} must be set when MPPM_ANDROID_KEYSTORE is")
+        }
+        value
+    }
+    android {
+        signingConfigs {
+            release {
+                storeFile = file(releaseKeystore)
+                storePassword = requiredEnv('MPPM_ANDROID_KEYSTORE_PASSWORD')
+                keyAlias = requiredEnv('MPPM_ANDROID_KEY_ALIAS')
+                keyPassword = requiredEnv('MPPM_ANDROID_KEY_PASSWORD')
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig = signingConfigs.release
+            }
+        }
+    }
+}

@@ -262,9 +262,86 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The Android APK, signed with the release key from the repository secrets
+  # (docs/ANDROID.md "Release builds"). Without the key the release is published without an APK.
+  android:
+    name: Android arm64
+    needs: meta
+    runs-on: ubuntu-24.04
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          submodules: recursive
+      - name: Check for the signing key
+        id: key
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: this release has no Android APK (docs/ANDROID.md)"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up ccache
+        if: steps.key.outputs.present == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install ninja-build ccache
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=true"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        if: steps.key.outputs.present == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-android-arm64-${{ github.run_id }}
+          restore-keys: ccache-android-arm64-
+      - name: Build
+        if: steps.key.outputs.present == 'true'
+        env:
+          MPPM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MPPM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MPPM_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export MPPM_ANDROID_KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$MPPM_ANDROID_KEYSTORE"
+          tools/release/build-android.sh release
+          rm -f "$MPPM_ANDROID_KEYSTORE"
+      - name: Check the version
+        if: steps.key.outputs.present == 'true'
+        run: grep -F "\"${{ needs.meta.outputs.version }}\"" build/android-arm64/generated/mppm_version.h
+      - name: Package
+        if: steps.key.outputs.present == 'true'
+        run: |
+          mkdir -p dist
+          apk=packaging/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$apk"
+          cp "$apk" "dist/Moonsprout-${{ needs.meta.outputs.version }}-android-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+
   publish:
     name: Publish
-    needs: [meta, linux, windows, macos, macos-universal]
+    needs: [meta, linux, windows, macos, macos-universal, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

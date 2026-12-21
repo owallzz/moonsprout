@@ -55,7 +55,35 @@ The APK is `packaging/android/app/build/outputs/apk/debug/app-arm64-v8a-debug.ap
 `adb install -r <apk>`. Another CMake build folder can be passed with `-PmppmBuildDir=<folder>` (relative to the repository), and
 another NDK version with `ANDROID_NDK_VERSION`.
 
-A release APK (`assembleRelease`) needs a signing configuration, which is not set up yet.
+`tools/release/build-android.sh debug` does all of this on Linux (it installs the NDK, the platform
+and the Rust target first); CI runs it and keeps the debug APK as an artifact.
+
+## Release builds
+
+`assembleRelease` shrinks the Java code (R8) and signs the APK when these are set:
+
+| Variable | What |
+|---|---|
+| `MPPM_ANDROID_KEYSTORE` | Path of the keystore (`.jks`) |
+| `MPPM_ANDROID_KEYSTORE_PASSWORD` | Its password |
+| `MPPM_ANDROID_KEY_ALIAS` | The key's alias in it |
+| `MPPM_ANDROID_KEY_PASSWORD` | The key's password |
+
+Without them the APK is unsigned and cannot be installed. The release workflow builds it with
+`tools/release/build-android.sh release` from four repository secrets: `ANDROID_KEYSTORE_BASE64`
+(the keystore, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+Without `ANDROID_KEYSTORE_BASE64` a release is published without the APK, with a warning.
+
+The key is the app's identity: every update must be signed with the same one, or Android refuses
+to install it over the old version. Keep the keystore and its passwords backed up outside the
+repository. To make one (once):
+
+```sh
+keytool -genkeypair -keystore moonsprout-release.jks -alias moonsprout -keyalg RSA -keysize 4096 \
+  -validity 36500 -dname "CN=Moonsprout"
+base64 -w0 moonsprout-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD   # and ANDROID_KEY_ALIAS (moonsprout), ANDROID_KEY_PASSWORD
+```
 
 ## Running and debugging
 
@@ -76,7 +104,6 @@ A release APK (`assembleRelease`) needs a signing configuration, which is not se
 ## Not done yet
 
 - Touch controls for gameplay (the menus already take taps as mouse clicks).
-- Release signing, a CI job and release assets for the APK.
 - Pausing the game and audio cleanly when the app goes to the background.
 - Online play is built in (the lobby uses Borealis' Android WebSocket client) but untested on a
   device.

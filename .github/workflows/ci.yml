@@ -238,6 +238,60 @@ jobs:
           path: ~/.sccache-ci
           key: sccache-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # The Android APK (docs/ANDROID.md), debug-signed, as a downloadable artifact. Runs on Linux: the
+  # runner image has the Android SDK; tools/release/build-android.sh adds the NDK and Rust target.
+  android:
+    name: Android arm64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install ninja-build ccache
+          {
+            echo "CCACHE_DIR=$HOME/.ccache-ci"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=1G"
+            echo "CCACHE_COMPRESS=true"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-android-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-android-arm64-
+      - name: Build
+        id: build
+        run: |
+          ccache --zero-stats
+          tools/release/build-android.sh debug
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonsprout-android-arm64-ci
+          path: packaging/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save the compiler cache
+        if: always() && steps.build.outcome != 'skipped' # see the macOS job
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache-ci
+          key: ccache-android-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+
   server:
     name: Lobby server
     runs-on: ubuntu-24.04
