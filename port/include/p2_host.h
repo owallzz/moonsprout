@@ -109,6 +109,13 @@ extern "C" unsigned short p2_host_menu_pad(unsigned port, unsigned short buttons
 struct PADStatus;
 extern "C" void p2_game_pad_menu_layout(struct PADStatus* status);
 
+// ---- Mouse in the game's menus (input.menuPointer; design in port/include/p2_menu_mouse.h) ----
+// Game side, port/game/menu_mouse.cpp: a menu's options (panes, and their text boxes) and its selection, from the menu's
+// update while its cursor is live (og::Screen::MenuMgr, ebi::Screen::TTitleMenu).
+struct J2DPane;
+extern "C" void p2_game_menu_mouse_items(struct J2DPane* const* panes, struct J2DPane* const* labels,
+                                         struct J2DPane* const* labels2, int count, int current);
+
 // ---- Mouse pointer aim (input.pointerAim; design in port/include/p2_pointer_aim.h) ----
 // Game side, port/game/pointer_aim.cpp. JUTGamePad::read, right after p2_game_pad_menu_layout: packs
 // the mouse player's cursor into that port's analogA / analogB.

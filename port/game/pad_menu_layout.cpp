@@ -19,6 +19,7 @@
 #include "Screen/screenMgr.h"
 
 #include "p2_host.h"
+#include "p2_menu_mouse.h"
 #include "p2_vtable.h"
 
 P2_VTABLE(_ZTVN4Game17SingleGameSectionE, "??_7SingleGameSection@Game@@6B@")
@@ -111,6 +112,8 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		const bool connected = pad.err == PAD_ERR_NONE;
 		pad.button        = p2_host_menu_pad(port, pad.button, menu ? 1 : 0, connected ? 1 : 0);
 	}
+	// After the remap: the mouse presses the game's own A and B (port/include/p2_menu_mouse.h).
+	p2_game_menu_mouse(status, menu ? 1 : 0);
 }
 
 // Pointer aim (port/game/pointer_aim.cpp): 1 while the captains are in play, with no menu or

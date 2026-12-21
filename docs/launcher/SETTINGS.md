@@ -566,7 +566,7 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
 | Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
-| Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | later |
+| Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | v1.1 |
 | Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
 
 **Configure Controllers**
@@ -639,12 +639,31 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 - Test hook: `MPPM_POINTER_AIM=1` turns it on, `MPPM_POINTER_AIM_TEST=fx,fy` stands in for the
   mouse (fractions of the picture) on a headless run.
 
-**Mouse in Game Menus** (planned, PORT_PLAN.md "Input and camera additions")
-- Help: "Point and click in the game's own menus. Hover picks an item, left click confirms, right
-  click goes back."
-- Hook: per-screen hit boxes in `port/input/` from J2D pane bounds; hover moves the selection and a
-  click sends A, so menu logic is unchanged and the input is an ordinary pad press for replays and
-  netplay.
+**Mouse in Game Menus**
+- Help: "Use the mouse in the game's own menus: point at an option to select it, left click to
+  choose it, right click to go back, and scroll to move up and down. A left click also moves
+  message boxes on. Controllers and keys work as before."
+- On by default. It only adds presses, so with the mouse left alone nothing changes.
+- Hook (design in `M:port/include/p2_menu_mouse.h`): menus with a list of options report it from
+  their update, `og::Screen::MenuMgr::update` (pause menus, Onion and ship menus, cave entry and
+  exit, final messages, world map info windows) and `ebi::Screen::TTitleMenu` (title menu): each
+  option's pane and text boxes become a rectangle in 2D units. Host
+  `M:port/launcher/menu_mouse_host.cpp` counts clicks and wheel notches from SDL events while no
+  launcher window is open and maps the pointer into the picture; game `M:port/game/menu_mouse.cpp`
+  (called from `p2_game_pad_menu_layout`, after the Menu Buttons remap, before `p2_net_exchange`)
+  turns them into presses on the mouse player's port: Up / Down / Left / Right toward the hovered
+  option, one step every other read until the menu's selection is there, A for a click once it is,
+  B for a right click, Up / Down for the wheel. The menu logic is unchanged and replays and online
+  peers see ordinary pad presses.
+- Hover acts only while the mouse moves, so a resting pointer never fights the keys or a
+  controller. A left click beside a menu's options does nothing; on screens without a list
+  (message boxes, results, the Piklopedia, the world map) it is A. A walk gives up on an option the
+  menu skips or will not select. Nothing is pressed while the captains are in play. A mouse button
+  the keyboard layout binds to a pad button keeps that binding instead.
+- Test hooks: `MPPM_MENU_POINTER=0` turns it off; `MPPM_MENU_MOUSE_TEST` scripts the mouse on a
+  headless run (`<read>:m<fx>,<fy>` move, `l` / `r` click, `u` / `d` wheel, `b<hex>` press pad
+  buttons to get somewhere; `;`-separated); `MPPM_MENU_MOUSE_LOG=1` prints the reported options and
+  every press.
 
 **Gyro Aiming** (planned, same section)
 - Help: "Aim the throw cursor by tilting a controller that has a gyro."

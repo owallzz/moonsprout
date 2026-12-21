@@ -130,6 +130,10 @@ struct PADStatus;
 // the picture (0..1, +Y down). *port: the mouse player's pad port (the first keyboard port, else 0).
 int p2_host_pointer_aim(float* fx, float* fy, int* port);
 
+// Host side, port/launcher/pointer_aim_host.cpp: the mouse player's pad port, the first port a
+// keyboard drives, else 0 (Player 1). Shared with the menu mouse (port/include/p2_menu_mouse.h).
+int p2_host_mouse_port(void);
+
 // Game side, port/game/pointer_aim.cpp. JUTGamePad::read, after the Menu Buttons remap and before
 // the netplay exchange: packs the mouse player's cursor into analogA / analogB while a captain of
 // theirs is in play. Leaves every port alone otherwise.

@@ -2004,6 +2004,13 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
                     "over the game. Online games use Classic aim for now.",
         });
+    rows.toggle(s.input.menuPointer,
+        {
+            .label = "Mouse in Game Menus",
+            .help = "Use the mouse in the game's own menus: point at an option to select it, left click "
+                    "to choose it, right click to go back, and scroll to move up and down. A left click "
+                    "also moves message boxes on. Controllers and keys work as before.",
+        });
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {

@@ -6,6 +6,7 @@
 #include "branding.hpp"
 #include "disc.hpp"
 #include "menu_bar.hpp"
+#include "menu_mouse_host.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
 #include "prelaunch.hpp"
@@ -366,6 +367,7 @@ void handle_event(const SDL_Event& event) {
         if (event.type >= SDL_EVENT_DROP_FILE && event.type <= SDL_EVENT_DROP_POSITION) {
             handle_drop(event);
         }
+        menu_mouse::handle_event(event); // before the UI: it checks whether a launcher window is up
         integration::handle_event(event);
         ui::handle_event(event);
     }
