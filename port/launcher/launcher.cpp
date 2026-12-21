@@ -288,6 +288,19 @@ void preinit(AuroraConfig& config, int argc, char** argv) {
     settings(); // register the vars before loading
     borealis::config::LoadOptions options;
     options.path = data_dir() / "config.json";
+    // Version 1 (FPS phase 3): video.smoothMotion now defaults to true. A file from before that
+    // chose a Frame Rate above Original kept Smooth Motion at its old default (off, so the key is
+    // absent): write that off explicitly so the update does not switch it on for them.
+    options.version = 1;
+    options.migrate = [](nlohmann::json& root, int fromVersion) {
+        if (fromVersion >= 1 || root.contains("video.smoothMotion") || root.contains("video.gameplay60")) {
+            return;
+        }
+        const auto rate = root.find("video.frameRate");
+        if (rate != root.end() && rate->is_string() && sanitize_frame_rate(rate->get<std::string>()) != "original") {
+            root["video.smoothMotion"] = false;
+        }
+    };
     const auto status = borealis::config::load(std::move(options));
     if (!status && status.code != borealis::config::ErrorCode::FileMissing) {
         // The file is kept (a bad one moves to config.json.bad); defaults apply for this run.
