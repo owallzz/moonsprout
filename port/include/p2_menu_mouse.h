@@ -199,6 +199,7 @@ struct Nav {
             pendingB = false;
             pendingA = false;
             wheel     = 0;
+            bQuiet    = 0; // quiet already covers it
             target    = -1;
             clickWait = 0;
             walked    = false;

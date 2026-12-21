@@ -350,6 +350,12 @@ bool init(const AuroraInfo& info) {
     return true;
 }
 
+void before_events() {
+    if (sInitialized) {
+        menu_mouse::before_events();
+    }
+}
+
 void handle_event(const SDL_Event& event) {
     // The frame policy follows the refresh rate of the display the window is on (fps_design 4).
     if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || event.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) {
@@ -367,7 +373,7 @@ void handle_event(const SDL_Event& event) {
         if (event.type >= SDL_EVENT_DROP_FILE && event.type <= SDL_EVENT_DROP_POSITION) {
             handle_drop(event);
         }
-        menu_mouse::handle_event(event); // before the UI: it checks whether a launcher window is up
+        menu_mouse::handle_event(event);
         integration::handle_event(event);
         ui::handle_event(event);
     }

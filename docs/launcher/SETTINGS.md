@@ -654,8 +654,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   turns them into presses on the port that reads the menu (the player who opened a menu over the field,
   else Player 1): Up / Down / Left / Right toward the hovered
   option, one step every other read until the menu's selection is there, A for a click once it is,
-  B for a right click, Up / Down for the wheel. The menu logic is unchanged and replays and online
-  peers see ordinary pad presses.
+  B for a right click, Up / Down for the wheel. The menu logic is unchanged and replays see ordinary
+  pad presses.
 - Hover acts only while the mouse moves, so a resting pointer never fights the keys or a
   controller. A left click beside a menu's options does nothing; on screens without a list
   (message boxes, results, the Piklopedia, the world map) it is A. A walk gives up on an option the

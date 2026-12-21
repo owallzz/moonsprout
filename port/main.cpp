@@ -391,6 +391,7 @@ static void pumpEvents()
 	if (s_quitRequestNs != 0 && now_ns() - s_quitRequestNs > kQuitDeferMaxNs) {
 		host_quit(0);
 	}
+	mppm::launcher::before_events();
 	for (const AuroraEvent* event = aurora_update(); event && event->type != AURORA_NONE; event++) {
 		if (event->type == AURORA_EXIT) {
 			if (!p2_net_session_active()) {

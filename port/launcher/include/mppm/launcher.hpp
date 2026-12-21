@@ -31,6 +31,10 @@ void preinit(AuroraConfig& config, int argc, char** argv);
 // After aurora_initialize: fonts, stylesheets, video state, runtime setting hooks.
 bool init(const AuroraInfo& info);
 
+// Right before aurora_update() polls SDL: Aurora hands every event to the launcher's UI first, so
+// state that must be seen as it was before this batch (is a launcher window up?) is taken here.
+void before_events();
+
 // Every SDL event Aurora reports (AURORA_SDL_EVENT).
 void handle_event(const SDL_Event& event);
 

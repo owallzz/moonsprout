@@ -141,6 +141,11 @@ bool window_focused() {
 
 bool game_has_mouse() { return !mppm::ui::any_document_visible(); }
 
+// As they were before the current batch of SDL events (before_events): a click that closes a
+// launcher window, or that focuses the game window, is not for the game.
+bool sBatchUi      = false;
+bool sBatchFocused = false;
+
 int take_wheel() {
     // Whole notches; a touchpad's fractions add up.
     const float whole = std::trunc(sWheel);
@@ -152,13 +157,21 @@ int take_wheel() {
 
 namespace mppm::menu_mouse {
 
+void before_events() {
+    sBatchUi      = !game_has_mouse();
+    sBatchFocused = window_focused();
+    if (sBatchUi) {
+        drop_input(); // and the pointer moved over the launcher's window is not a move in the game
+    }
+}
+
 void handle_event(const SDL_Event& event) {
     if (test_script().set || !settings().input.menuPointer.get()) {
         return;
     }
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (!game_has_mouse() || !window_focused()) {
+        if (sBatchUi || !game_has_mouse() || !sBatchFocused) {
             return; // the launcher's, or a click that only focuses the window
         }
         sEngaged = true; // a click counts as pointing, moved or not
@@ -169,11 +182,12 @@ void handle_event(const SDL_Event& event) {
         }
         break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (!game_has_mouse() || !window_focused()) {
+        if (sBatchUi || !game_has_mouse() || !sBatchFocused) {
             return; // the launcher's, or scrolling over the window while another app has focus
         }
         sWheel += event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
         break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         drop_input();
@@ -197,9 +211,7 @@ extern "C" int p2_host_menu_mouse(int port, P2MenuMouse* out) {
         return 0;
     }
     if (stale) {
-        sLeft  = 0;
-        sRight = 0;
-        sWheel = 0.0f;
+        drop_input(); // and where the pointer went meanwhile is not a move in a menu
     }
 
     if (const TestScript& script = test_script(); script.set) {
