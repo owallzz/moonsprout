@@ -15,6 +15,7 @@
 #include "../live_apply.hpp"
 #include "../restart.hpp"
 #include "../settings.hpp"
+#include "../livesplit.hpp"
 #include "../speedrun.hpp"
 #include "../video.hpp"
 #include "mppm/launcher.hpp"
@@ -268,21 +269,41 @@ bool backend_id_is_running(std::string_view id) {
 // refresh rate of the display the window is on when the window opened.
 constexpr int kFrameRateSteps[] = {60, 90, 120, 144, 165, 240};
 
+// The supported Smooth Motion cadence is 60 FPS (one in-between picture per 30 Hz tick); anything
+// faster is experimental: Unlimited, a number above 60, or Match Display on a screen above 60 Hz.
+static bool frame_rate_experimental(std::string_view rate, float displayHz) {
+    if (rate == "unlimited") {
+        return true;
+    }
+    if (rate == "display") {
+        // 59.94 / 60 Hz screens are the supported case: the same bound as the host's half-step
+        // cadence (smooth_half_step in port/main.cpp: up to 5 Hz above 59.94).
+        return displayHz > 60000.0f / 1001.0f + 5.0f;
+    }
+    return frame_rate_number(rate) > 60;
+}
+
 std::vector<Choice<std::string>> frame_rate_choices() {
     std::vector<Choice<std::string>> choices;
     choices.push_back({"original", "Original (30 / 60)"});
     const float hz = video::display_refresh_hz();
-    choices.push_back({"display", hz > 0.0f ? fmt::format("Match Display ({:.0f} Hz)", hz) : Rml::String{"Match Display"}});
-    for (const int n : kFrameRateSteps) {
-        choices.push_back({std::to_string(n), fmt::format("{} FPS", n)});
+    Rml::String display = "Match Display";
+    if (hz > 0.0f) {
+        display = frame_rate_experimental("display", hz) ? fmt::format("Match Display ({:.0f} Hz, Experimental)", hz)
+                                                         : fmt::format("Match Display ({:.0f} Hz)", hz);
     }
-    choices.push_back({"unlimited", "Unlimited"});
+    choices.push_back({"display", display});
+    for (const int n : kFrameRateSteps) {
+        choices.push_back({std::to_string(n), n > 60 ? fmt::format("{} FPS (Experimental)", n) : fmt::format("{} FPS", n)});
+    }
+    choices.push_back({"unlimited", "Unlimited (Experimental)"});
     // A number from the file or --cvar that the list does not offer stays visible as itself.
     const std::string& current = settings().video.frameRate.get();
     if (frame_rate_number(current) > 0 &&
         std::none_of(choices.begin(), choices.end(), [&](const auto& c) { return c.value == current; }))
     {
-        choices.push_back({current, fmt::format("{} FPS (custom)", current)});
+        choices.push_back({current, frame_rate_experimental(current, hz) ? fmt::format("{} FPS (custom, Experimental)", current)
+                                                                          : fmt::format("{} FPS (custom)", current)});
     }
     return choices;
 }
@@ -628,6 +649,8 @@ bool var_modified(const VarBase& var) {
     check(static_cast<FpsCounter*>(nullptr));
     check(static_cast<SoundOutput*>(nullptr));
     check(static_cast<TitleSeason*>(nullptr));
+    check(static_cast<CutsceneSkip*>(nullptr));
+    check(static_cast<CaveSaves*>(nullptr));
     check(static_cast<GlassEffects*>(nullptr));
     check(static_cast<SceneArea*>(nullptr));
     check(static_cast<SceneTime*>(nullptr));
@@ -656,7 +679,15 @@ struct RowSpec {
     std::function<bool()> isDisabled;      // beyond the var's lock
     Rml::String disabledNote;              // shown in the help pane while isDisabled() holds
     std::function<void(Pane&)> extraHelp;  // controls under the help text
+    // A Normal row whose current value is experimental (Frame Rate above 60): the Experimental
+    // badge and note follow it live. `experimentalNote` replaces the generic note text.
+    std::function<bool()> isExperimental;
+    Rml::String experimentalNote;
 };
+
+static bool row_experimental(const RowSpec& spec) {
+    return spec.tier == Tier::Experimental || (spec.isExperimental && spec.isExperimental());
+}
 
 struct SettingsWindow::Row {
     RowSpec spec;
@@ -698,14 +729,18 @@ Rml::String lock_reason(const VarBase& var) {
     if (!var.locked()) {
         return {};
     }
-    if (const char* env = env_override_name(var)) {
-        return fmt::format("Set by the environment variable <b>{}</b>. Remove it to change this here.", env);
-    }
+    // Highest priority first: the overlay that actually sets the value explains the lock.
     if (net_overlay().contains(var)) {
         // The lock is on while p2_net_active(): a replay or harness run, or an online match (locked
         // with the host's values at its start, SETTINGS 14 and 18).
         return mppm::online::in_game() ? "Set by the host of this online game."
                                        : "Locked while a replay or harness session runs.";
+    }
+    if (speedrun_overlay().contains(var)) {
+        return "Locked by Vanilla Rules speedrun mode.";
+    }
+    if (const char* env = env_override_name(var)) {
+        return fmt::format("Set by the environment variable <b>{}</b>. Remove it to change this here.", env);
     }
     const auto* overlay = var.overlay();
     return fmt::format("Set by {}.", overlay != nullptr ? escape(overlay->name()) : "an override");
@@ -977,8 +1012,10 @@ public:
                         fmt::format("Takes effect the next time {} starts.", product()));
                 }
             }
-            if (row.spec.tier == Tier::Experimental) {
-                rml += note_rml(kGlyphScience, "experimental", "Experimental: this may not work properly yet.");
+            if (row_experimental(row.spec)) {
+                rml += note_rml(kGlyphScience, "experimental",
+                    row.spec.experimentalNote.empty() ? Rml::String{"Experimental: this may not work properly yet."}
+                                                      : row.spec.experimentalNote);
             }
             return rml;
         });
@@ -1375,7 +1412,7 @@ void SettingsWindow::update_rows() {
                 }
             }
         }
-        if (row->spec.tier == Tier::Experimental) {
+        if (row_experimental(row->spec)) {
             mask |= kBadgeExperimental;
         }
         if (mask == row->badgeMask) {
@@ -1808,12 +1845,16 @@ void SettingsWindow::build_video(Rml::Element* content) {
             .label = "Frame Rate",
             .help = fmt::format("How many pictures {0} shows each second. Original keeps the game as on a "
                                 "GameCube: 30 in the field, 60 in menus. Higher settings make the start "
-                                "menu and {0}'s own menus smoother. In the field the game still shows 30 "
-                                "pictures a second unless Smooth Motion is on. The game's speed never "
-                                "changes.",
+                                "menu and {0}'s own menus smoother. With Smooth Motion on, the game itself "
+                                "is drawn at up to this rate: 60 FPS is fully supported, faster rates are "
+                                "experimental. The game's speed never changes.",
                 product()),
             .extraHelp =
                 [](Pane& pane) { pane.add_child<LiveRml>("help-notes", [] { return frame_rate_vsync_note(); }); },
+            .isExperimental =
+                [] { return frame_rate_experimental(settings().video.frameRate.get(), video::display_refresh_hz()); },
+            .experimentalNote = "Experimental above 60 FPS: the game may show small visual glitches or uneven "
+                                "motion. Choose 60 FPS for the supported experience.",
         },
         [choices = frame_rate_choices()] {
             // An unknown value shows as Original without rewriting the file.
@@ -1825,16 +1866,16 @@ void SettingsWindow::build_video(Rml::Element* content) {
             }
             return 0;
         });
-    // fps_design 3.3 / 7: in-between pictures in the field and caves. Experimental until the
-    // remaining parts move smoothly too (particles, shadows, HUD; fps_design 7.6, 3b-3e).
+    // fps_design 3.3 / 7: in-between pictures in the field and caves. A normal row since FPS phase 3:
+    // supported at 60 FPS (one in-between picture per tick, drawn at the half step); the Frame Rate
+    // row carries the Experimental badge for anything faster.
     rows.toggle(s.video.smoothMotion,
         {
             .label = "Smooth Motion",
-            .help = "Draws in-between pictures so the game moves at up to the Frame Rate. The game's "
-                    "speed and rules do not change. Characters and the camera move smoothly; "
-                    "particles, shadows and the HUD still change 30 times a second. Off during "
-                    "cutscenes, pauses and two-player games. May cause small visual glitches.",
-            .tier = Tier::Experimental,
+            .help = "Draws in-between pictures so the game moves at the Frame Rate instead of 30 "
+                    "pictures a second. The game's speed, rules and cutscene timing do not change. "
+                    "Cutscenes, pauses and two-player games keep their original 30 pictures a second, "
+                    "and the HUD still changes 30 times a second.",
             .isDisabled = [] { return settings().video.frameRate.get() == "original"; },
             .disabledNote = "Choose a Frame Rate above Original first.",
         });
@@ -1952,6 +1993,16 @@ void SettingsWindow::build_input(Rml::Element* content) {
             const std::string pad = controls::prompt_label(controls::PromptAction::Menu, 0);
             return pad.empty() ? Rml::String("F1") : Rml::String(fmt::format("F1 / {}", pad));
         }));
+
+    rows.section("Mouse");
+    rows.toggle(s.input.pointerAim,
+        {
+            .label = "Pointer Aim",
+            .help = "The throw cursor follows the mouse, like pointer controls on the Wii: point where "
+                    "you want to throw or whistle and the captain turns to face it. The stick or "
+                    "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
+                    "over the game. Online games use Classic aim for now.",
+        });
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {
@@ -2008,6 +2059,26 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
         });
     rows.toggle(s.game.pauseInBackground,
         {.label = "Pause in Background", .help = "Pause the game when you switch to another window."});
+
+    rows.section("Story");
+    rows.choices(s.game.cutsceneSkip,
+        {{CutsceneSkip::Original, "As Original"}, {CutsceneSkip::AnyButton, "Any Button"},
+            {CutsceneSkip::Auto, "Automatically"}},
+        {
+            .label = "Skip Cutscenes",
+            .help = "As Original keeps the GameCube rules: START skips most cutscenes, and some, such as "
+                    "bringing a treasure to the ship, can't be skipped. Any Button lets START or any action "
+                    "button skip every cutscene. Automatically skips them all for you, story scenes too.",
+        });
+    rows.choices(s.game.caveSaves,
+        {{CaveSaves::EveryFloor, "Every Floor"}, {CaveSaves::EntranceOnly, "Entrance Only"},
+            {CaveSaves::Off, "Off"}},
+        {
+            .label = "Save in Caves",
+            .help = "The game saves on the way into a cave and before each new floor. Entrance Only saves "
+                    "just when you go in; Off never saves in caves, so quitting mid-cave goes back to your "
+                    "last save above ground.",
+        });
 
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,
@@ -2238,6 +2309,8 @@ void SettingsWindow::build_interface(Rml::Element* content) {
                 .label = "HUD Layout",
                 .help = "Where the HUD sits on wide screens. At the Edges keeps each part in its corner; "
                         "Centred keeps the original 4:3 layout in the middle.",
+                .isDisabled = [&s] { return s.interface.speedrunOriginalHud.get(); },
+                .disabledNote = "Original HUD (Speedrun) keeps the HUD centred.",
             });
         rows.choices(s.interface.hudMaxAspect,
             {{HudMaxAspect::Ratio16x9, "16:9"}, {HudMaxAspect::Ratio21x9, "21:9"}, {HudMaxAspect::Unlimited, "Unlimited"}},
@@ -2263,6 +2336,72 @@ void SettingsWindow::build_interface(Rml::Element* content) {
             .isDisabled = [&s] { return !s.interface.speedrunTimer.get(); },
             .disabledNote = "Turn on Speedrun Timer first.",
         });
+    rows.text(s.interface.speedrunSeed, "Off", 32, "Off",
+        {
+            .label = "Set Seed",
+            .help = "Make every cave sublevel's layout come from this seed, so a route can be practised "
+                    "or raced on the same caves. Any number or word works; leave it empty for the game's "
+                    "own random layouts. Story mode only, and off in online games. Runs on a seed keep "
+                    "a personal best of their own.",
+        });
+    rows.toggle(s.interface.speedrunVanilla,
+        {
+            .label = "Vanilla Rules",
+            .help = "Race on the GameCube's rules: every cheat and gameplay change is locked to its "
+                    "original value, Fast Forward and Set Seed are off, and the game uses a memory card "
+                    "of its own (the speedrun folder in your data folder) so a run never touches your "
+                    "normal saves. Keeps a personal best of its own. Takes effect when the game starts.",
+        });
+    rows.toggle(s.interface.speedrunLiveSplit,
+        {
+            .label = "LiveSplit",
+            .help = "Send the timer's starts, splits and resets to LiveSplit, with the run time as its Game "
+                    "Time. In LiveSplit, right-click > Control > Start TCP Server, and compare against Game "
+                    "Time.",
+            .isDisabled = [&s] { return !s.interface.speedrunTimer.get(); },
+            .disabledNote = "Turn on Speedrun Timer first.",
+        });
+    rows.text(s.interface.speedrunLiveSplitAddress, "localhost:16834", 128, "localhost:16834",
+        {
+            .label = "LiveSplit Address",
+            .help = "Where LiveSplit's TCP server listens, as host:port. The default suits LiveSplit on this "
+                    "computer.",
+            .isDisabled = [&s] { return !s.interface.speedrunTimer.get() || !s.interface.speedrunLiveSplit.get(); },
+            .disabledNote = "Turn on LiveSplit first.",
+        });
+    rows.info(
+        {
+            .label = "LiveSplit Status",
+            .help = "Whether LiveSplit is connected. While it isn't, the connection is retried every few "
+                    "seconds and the run carries on; LiveSplit catches up when it connects.",
+        },
+        std::function<Rml::String()>([&s] {
+            if (!s.interface.speedrunTimer.get() || !s.interface.speedrunLiveSplit.get()) {
+                return Rml::String{"Off"};
+            }
+            const std::string address = speedrun::livesplit::address();
+            if (address.empty()) {
+                return Rml::String{"Address not valid"};
+            }
+            switch (speedrun::livesplit::status()) {
+            case speedrun::livesplit::Status::Connected:
+                return Rml::String{fmt::format("Connected to {}", address)};
+            case speedrun::livesplit::Status::Connecting:
+                return Rml::String{fmt::format("Connecting to {}...", address)};
+            case speedrun::livesplit::Status::Off:
+                break;
+            }
+            return Rml::String{"Waiting for the game"};
+        }));
+    if (kWideAspects) {
+        rows.toggle(s.interface.speedrunOriginalHud,
+            {
+                .label = "Original HUD",
+                .help = "Keep the HUD in its original 4:3 place in the middle, whatever HUD Layout says. For "
+                        "capture and route tools that read the screen (such as CaveGen layouts), also set "
+                        "Aspect Ratio to Original (4:3).",
+            });
+    }
     rows.add_action(
         {
             .label = "Clear Personal Best",

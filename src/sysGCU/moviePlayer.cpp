@@ -17,11 +17,42 @@
 #include "ParticleMgr.h"
 #include "utilityU.h"
 #include "nans.h"
+#if TARGET_PC
+#include "Game/BaseGameSection.h"
+#include "Game/pelletMgr.h"
+#endif
 
 static const u32 padding[]    = { 0, 0, 0 };
 static const char className[] = "moviePlayer";
 
 namespace Game {
+
+#if TARGET_PC
+// host: game.cutsceneSkip may skip this cutscene now. Two cutscenes need more than the stb replay
+// that the finish step runs on a skip:
+// - s02_dayend_result is the backdrop of the day-end results, mail and save screens
+//   (MainResultState), and its A press is the results screen's own button: it keeps the original
+//   rules, which never skip it.
+// - A treasure or upgrade carried to the ship or pod is credited by PelletGoalState::exec
+//   (InteractSuckDone) a moment into its collection cutscene, and BaseGameSection::movieDone
+//   kills it at the end. Skipping before then would lose it, so the skip waits until the pellet
+//   has left the goal states.
+static bool pcSkipAllowed(MovieConfig* config)
+{
+	if (config->is("s02_dayend_result")) {
+		return false;
+	}
+	BaseGameSection* section = gameSystem ? gameSystem->getSection() : nullptr;
+	Creature* shown          = section ? section->mDraw2DCreature : nullptr;
+	if (shown && shown->isPellet()) {
+		const int state = static_cast<Pellet*>(shown)->getStateID();
+		if (state == PELSTATE_Goal || state == PELSTATE_GoalWait) {
+			return false;
+		}
+	}
+	return true;
+}
+#endif
 
 JKRArchive* MoviePlayer::mArchive;
 MoviePlayer* moviePlayer;
@@ -657,6 +688,23 @@ bool MoviePlayer::update(Controller* input1, Controller* input2)
 				mTextControl->update(input1, input2);
 			}
 		}
+#if TARGET_PC
+		// host: game.cutsceneSkip. Any Button: START or any action button skips every cutscene,
+		// the never-skippable ones (treasure collection, course landings, ...) included.
+		// Automatically: the same cutscenes end as soon as they start playing. Neither skips while a
+		// cutscene waits on a message box (mSuspend), as the original does not, nor where
+		// pcSkipAllowed says the cutscene still has work to finish; the original rules apply then.
+		if (gP2Config.cutsceneSkip != 0 && mDemoState == DEMOSTATE_Playing && !mStudioControl->mSuspend && pcSkipAllowed(mCurrentConfig)) {
+			const u32 skipButtons = Controller::PRESS_ABXYLRZ | Controller::PRESS_START;
+			const bool pressed    = mFlags.isSet(MVP_DoSkip)
+			                     && ((input1->getButtonDown() & skipButtons) || (input2 && (input2->getButtonDown() & skipButtons)));
+			if (gP2Config.cutsceneSkip == 2 || pressed) {
+				OSReport("mppm: cutscene %s skipped (%s)\n", mCurrentConfig->mMovieNameBuffer2,
+				         gP2Config.cutsceneSkip == 2 ? "auto" : "button");
+				skip();
+			}
+		} else
+#endif
 		if (mDemoState == DEMOSTATE_Playing && mFlags.isSet(MVP_DoSkip) && !mStudioControl->mSuspend) {
 			if (((input1->getButtonDown() & Controller::PRESS_ABXYLRZ) || (input2 && (input2->getButton() & Controller::PRESS_ABXYLRZ)))
 			    && mCurrentConfig->isSkippable()) {

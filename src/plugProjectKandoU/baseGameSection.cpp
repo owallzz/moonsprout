@@ -2270,7 +2270,7 @@ void BaseGameSection::setupFloatMemory()
 		}
 		mapMgr = new RoomMapMgr(info);
 		sys->heapStatusStart("mapMgr", nullptr);
-		static_cast<RoomMapMgr*>(mapMgr)->createRandomMap(getCurrFloor(), mapunit);
+		PC_ONLY(p2_game_cave_seed(getCaveFilename(), getCurrFloor());) static_cast<RoomMapMgr*>(mapMgr)->createRandomMap(getCurrFloor(), mapunit); PC_ONLY(p2_game_cave_seed(nullptr, -1);)
 		sys->heapStatusEnd("mapMgr");
 		gameSystem->addObjectMgr(mapMgr);
 

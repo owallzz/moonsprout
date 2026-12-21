@@ -841,6 +841,16 @@ void GameState::onMovieDone(SingleGameSection* game, MovieConfig* config, u32, u
 	// After entering a cave hole
 	if (config->is("s09_holein")) {
 		moviePlayer->clearSuspendedDemo();
+#if TARGET_PC
+		// host: game.caveSaves off also leaves out the save on the way into a cave (exec's
+		// mInSaveScreen branch, without the save screen).
+		if (gP2Config.caveSaves == 2) {
+			PSMCancelToPauseOffMainBgm();
+			LoadArg arg(100, true, false, false);
+			transit(game, SGS_Load, &arg);
+			return;
+		}
+#endif
 		og::Screen::DispMemberSave disp;
 		disp.mDoSound = true;
 		PSMCancelToPauseOffMainBgm();

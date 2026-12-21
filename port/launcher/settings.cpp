@@ -156,6 +156,7 @@ std::vector<Meta> build_meta() {
         meta(s.input.rumble),
         meta(s.input.playerLed),
         meta(s.input.backgroundInput),
+        meta(s.input.pointerAim, {.env = "MPPM_POINTER_AIM"}),
         meta(s.input.p1MenuButtons),
         meta(s.input.p2MenuButtons),
         meta(s.input.p3MenuButtons),
@@ -176,6 +177,9 @@ std::vector<Meta> build_meta() {
         meta(s.game.skipBootLogos, {.apply = NL}),
         meta(s.game.idleDemo),
         meta(s.game.titleSeason),
+        // Both change when the simulation moves on (a skipped cutscene, a save screen left out).
+        meta(s.game.cutsceneSkip, {.net = S}),
+        meta(s.game.caveSaves, {.net = S}),
         meta(s.game.fastForward, {.net = X, .netValue = "false"}),
         // CHEATS: all part of the simulation.
         meta(s.cheat.unlockChallenge, {.net = S, .env = "MPPM_UNLOCK_CHALLENGE"}),
@@ -203,6 +207,11 @@ std::vector<Meta> build_meta() {
         meta(s.interface.hudMaxAspect),
         meta(s.interface.speedrunTimer),
         meta(s.interface.speedrunCaveSplits),
+        meta(s.interface.speedrunSeed, {.net = X, .netValue = ""}),
+        meta(s.interface.speedrunVanilla, {.apply = RS}),
+        meta(s.interface.speedrunLiveSplit),
+        meta(s.interface.speedrunLiveSplitAddress),
+        meta(s.interface.speedrunOriginalHud),
         meta(s.interface.advancedSettings),
         meta(s.interface.presetChosen),
         meta(s.interface.lastSeenVersion),
@@ -291,13 +300,15 @@ Settings::Settings()
           .fpsCounter{"video.fpsCounter", FpsCounter::Off},
           .allowCpuAdapter{"video.allowCpuAdapter", false},
           .msaa{"video.msaa", 1, {.min = 1, .max = 8, .sanitize = sanitize_msaa}}, // 1 or 4
-          .smoothMotion{"video.smoothMotion", false, {.aliases = {"video.gameplay60"}}},
+          // On since graduation (FPS phase 3): it only acts with a Frame Rate above Original.
+          .smoothMotion{"video.smoothMotion", true, {.aliases = {"video.gameplay60"}}},
           .texturePacks{"video.texturePacks", true},
       }
     , input{
           .rumble{"input.rumble", true},
           .playerLed{"input.playerLed", true},
           .backgroundInput{"input.backgroundInput", true},
+          .pointerAim{"input.pointerAim", false},
           .p1MenuButtons{"input.p1MenuButtons", MenuButtons::Match},
           .p2MenuButtons{"input.p2MenuButtons", MenuButtons::Match},
           .p3MenuButtons{"input.p3MenuButtons", MenuButtons::Match},
@@ -320,6 +331,8 @@ Settings::Settings()
           .skipBootLogos{"game.skipBootLogos", true},
           .idleDemo{"game.idleDemo", true},
           .titleSeason{"game.titleSeason", TitleSeason::Original},
+          .cutsceneSkip{"game.cutsceneSkip", CutsceneSkip::Original},
+          .caveSaves{"game.caveSaves", CaveSaves::EveryFloor},
           .fastForward{"game.fastForward", false},
       }
     , cheat{
@@ -351,6 +364,11 @@ Settings::Settings()
           .hudMaxAspect{"interface.hudMaxAspect", HudMaxAspect::Ratio16x9},
           .speedrunTimer{"interface.speedrunTimer", false},
           .speedrunCaveSplits{"interface.speedrunCaveSplits", false},
+          .speedrunSeed{"interface.speedrunSeed", ""},
+          .speedrunVanilla{"interface.speedrunVanilla", false},
+          .speedrunLiveSplit{"interface.speedrunLiveSplit", false},
+          .speedrunLiveSplitAddress{"interface.speedrunLiveSplitAddress", "localhost:16834"},
+          .speedrunOriginalHud{"interface.speedrunOriginalHud", false},
           .advancedSettings{"interface.advancedSettings", false},
           .presetChosen{"interface.presetChosen", false},
           .lastSeenVersion{"interface.lastSeenVersion", ""},
@@ -388,8 +406,8 @@ MenuApply menu_apply(const Meta& m) {
     // Overrides of the Apply default (live_options_design 3.5).
     const VarBase* const kLive[] = {&s.video.msaa, &s.interface.liveBackground, &s.interface.sceneArea,
         &s.interface.sceneTime, &s.interface.sceneMusic};
-    const VarBase* const kAtBoot[] = {&s.backend.discPath, &s.backend.cardFileType, &s.audio.enabled,
-        &s.audio.outputDevice, &s.tools.audioDumpPath};
+    const VarBase* const kAtBoot[] = {&s.backend.discPath, &s.backend.cardFileType, &s.interface.speedrunVanilla,
+        &s.audio.enabled, &s.audio.outputDevice, &s.tools.audioDumpPath};
     if (std::ranges::find(kLive, m.var) != std::end(kLive)) {
         return MenuApply::Live;
     }
@@ -462,6 +480,29 @@ Overlay& env_overlay() {
 Overlay& net_overlay() {
     static Overlay sOverlay{"netplay", {.priority = 1000, .releaseOnUserSet = false}};
     return sOverlay;
+}
+
+Overlay& speedrun_overlay() {
+    static Overlay sOverlay{"speedrun mode", {.priority = 500, .releaseOnUserSet = false}};
+    return sOverlay;
+}
+
+void lock_speedrun_mode() {
+    auto& s = settings();
+    speedrun_overlay().clear();
+    // Every Synced var is part of the simulation (the cheats today, gameplay options later), so the
+    // GameCube rules are their defaults; new Synced vars are covered without a change here.
+    for (const Meta& m : settings_meta()) {
+        if (m.net == Net::Synced) {
+            m.setOverlayDefault(speedrun_overlay(), *m.var);
+        }
+    }
+    speedrun_overlay().set(s.game.fastForward, false);
+    speedrun_overlay().set(s.interface.speedrunSeed, std::string{});
+}
+
+bool speedrun_mode_locked() {
+    return !speedrun_overlay().empty();
 }
 
 int apply_cvar_overrides(std::span<const std::string> assignments) {
@@ -637,6 +678,8 @@ void bind_game_config() {
     mirror(s.game.titleSeason, [](TitleSeason v) {
         gP2Config.titleSeason = v == TitleSeason::Original ? -1 : static_cast<int>(v) - 1;
     });
+    mirror(s.game.cutsceneSkip, [](CutsceneSkip v) { gP2Config.cutsceneSkip = static_cast<int>(v); });
+    mirror(s.game.caveSaves, [](CaveSaves v) { gP2Config.caveSaves = static_cast<int>(v); });
     mirror(s.interface.hideHud, [](bool v) { gP2Config.hideHud = v; });
     mirror(s.backend.cardFileType, [](CardFileType v) {
         gP2Config.cardFileType = v == CardFileType::CardImage ? CARD_RAWIMAGE : CARD_GCIFOLDER;

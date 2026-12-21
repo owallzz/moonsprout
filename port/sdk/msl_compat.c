@@ -60,6 +60,8 @@ static unsigned int s_pres  = 1;
 static unsigned int s_other = 1;
 static int s_seeded;           // a p2_msl_srand ran (written on the main thread before any split matters)
 static P2_TLS int t_mainThread; // this thread called p2_msl_srand
+static P2_TLS int t_ownStream;  // p2_rng_seed_thread: this (non-main) thread draws from t_own
+static P2_TLS unsigned int t_own;
 static int s_presDepth;         // main thread only
 static int s_drawDepth;         // main thread only
 static int s_handoff;           // atomic
@@ -208,6 +210,10 @@ __attribute__((noinline)) int p2_msl_rand(void)
 		if (counting) P2_INC(&s_cSimHandoff);
 		return (int)lcg_step(&s_sim);
 	}
+	if (t_ownStream) {
+		// A set-seed cave sublevel generated on the DVD thread (p2_rng_seed_thread).
+		return (int)lcg_step(&t_own);
+	}
 	lock_other();
 	int r = (int)lcg_step(&s_other);
 	if (counting) {
@@ -251,6 +257,16 @@ unsigned int p2_rng_state(int stream)
 }
 
 void p2_rng_set_sim(unsigned int state) { s_sim = state; }
+
+void p2_rng_seed_thread(int on, unsigned int state)
+{
+	if (t_mainThread) {
+		if (on) s_sim = state;
+		return;
+	}
+	t_ownStream = on;
+	t_own       = state;
+}
 
 void p2_rng_pres_begin(void)
 {

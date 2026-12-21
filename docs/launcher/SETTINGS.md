@@ -186,7 +186,7 @@ Complete mapping of today's switches:
 | `MPPM_SCENE_AREA`, `MPPM_SCENE_TIME` | new (SCENE.md 8.3) | `interface.sceneArea`, `interface.sceneTime` | |
 | `MPPM_FRAME_RATE` | new (fps_design 3.1) | `video.frameRate` | Same syntax as the file; sanitized |
 | `MPPM_VSYNC` | new (fps_design 3.1) | `video.vsync` | Flag; lets headless tests set VSync |
-| `MPPM_SMOOTH_MOTION` | new (fps_design 3.1) | `video.smoothMotion` | Flag; row is Experimental (FPS phase 2) |
+| `MPPM_SMOOTH_MOTION` | new (fps_design 3.1) | `video.smoothMotion` | Flag; normal row since FPS phase 3 (supported at 60 FPS) |
 | `MPPM_SCENE_TUNE`, `MPPM_SCENE_AUTOPLAY`, `MPPM_HUD_ANCHORS`, `MPPM_WIDE_TEST` | new (SCENE.md 8.3, ASPECT.md 7, 10) | (no key) | Test-only; stay raw env checks |
 
 Headless test scripts keep working unchanged: every variable they use still exists and still wins.
@@ -344,7 +344,7 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
 | Overlay | FPS Counter | `video.fpsCounter` | enum | `off` | `off`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | RT | L | v1 |
 | Advanced | Allow Software Rendering | `video.allowCpuAdapter` | bool | `false` | | RS | L | v1, Adv |
 | Experimental | Anti-Aliasing (MSAA) | `video.msaa` | int | `1` | 1, 4 | RS (live on the start menu) | L | v1, Exp |
-| Display (Experimental) | Smooth Motion | `video.smoothMotion` (alias `video.gameplay60`) | bool | `false` (`true` at graduation) | | RT | X (off) until the purity check passes, then L | key in FPS phase 1, row in phase 2 (stage 2a) |
+| Display | Smooth Motion | `video.smoothMotion` (alias `video.gameplay60`) | bool | `true` (was `false` before phase 3) | | RT | X (off) until the purity check passes, then L | key in FPS phase 1, row in phase 2 (stage 2a), normal row in phase 3 |
 
 **Fullscreen**
 - Help: "Fill the whole screen. You can also press F11 or Alt+Enter at any time."
@@ -380,17 +380,22 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
 - Choices, built when the window opens: "Original (30 / 60)", "Match Display (144 Hz)" (plain
   "Match Display" when the refresh rate is unknown), "60 FPS", "90 FPS", "120 FPS", "144 FPS",
   "165 FPS", "240 FPS", "Unlimited". A number in the file that the list does not offer is
-  appended as "N FPS (custom)".
+  appended as "N FPS (custom)". Since FPS phase 3 every choice above 60 carries "(Experimental)"
+  ("90 FPS (Experimental)", "Unlimited (Experimental)", "Match Display (144 Hz, Experimental)"
+  on a screen more than 5 Hz above 59.94, "N FPS (custom, Experimental)" for a custom number above
+  60), and while such a value is chosen the row shows the Experimental badge
+  and the note "Experimental above 60 FPS: the game may show small visual glitches or uneven
+  motion. Choose 60 FPS for the supported experience." 60 FPS, and Match Display on a 59.94 or
+  60 Hz screen, are the supported Smooth Motion rates.
   An unknown value is sanitized to Original when the file loads, and the file holds the clean
   value from the next save on.
 - Sanitizer (`sanitize_frame_rate`): trim and lower-case; `0` (or `00`…), `off`, `uncapped` become
   `unlimited`; `match`, `auto` become `display`; a whole-string integer (leading zeros ignored)
   clamps to 30-1000; anything else becomes `original`. Environment: `MPPM_FRAME_RATE` (same syntax).
-- Help (phases 1-2): "How many pictures mppm shows each second. Original keeps the game as on a
+- Help (phase 3): "How many pictures mppm shows each second. Original keeps the game as on a
   GameCube: 30 in the field, 60 in menus. Higher settings make the start menu and mppm's own
-  menus smoother. In the field the game still shows 30 pictures a second unless Smooth Motion is
-  on. The game's speed never changes." From graduation the fourth sentence becomes "With Smooth
-  Motion on, the game itself is drawn at up to this rate."
+  menus smoother. With Smooth Motion on, the game itself is drawn at up to this rate: 60 FPS is
+  fully supported, faster rates are experimental. The game's speed never changes."
 - Live note while VSync is on, the refresh rate is known and the limit is above it: "VSync is on,
   so no more than your display's N Hz is shown."
 - Meaning: the game's logic never changes rate; ticks stay on the 59.94 Hz retrace timer.
@@ -433,14 +438,37 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
   the take-off has the same timing at any rate. Every other section keeps the 59.94 Hz ticks.
 - The FPS counter counts new pictures once a game runs (`p2_host_picture_fps`), not presents.
 
-**Smooth Motion** (`video.smoothMotion`, Experimental row after Frame Rate; FPS phase 2, stage 2a)
+**Smooth Motion** (`video.smoothMotion`, row after Frame Rate; FPS phase 2 stage 2a, a normal row
+since phase 3)
 - The key replaces `video.gameplay60`, which it reads as an alias. Environment:
-  `MPPM_SMOOTH_MOTION`. Forced off online (net class X) until graduation.
-- Row (`Tier::Experimental`, so shown with Advanced Settings on), disabled with "Choose a Frame
-  Rate above Original first." while the rate is `original`. Help: "Draws in-between pictures so
-  the game moves at up to the Frame Rate. The game's speed and rules do not change. Characters
-  and the camera move smoothly; particles, shadows and the HUD still change 30 times a second.
-  Off during cutscenes, pauses and two-player games. May cause small visual glitches."
+  `MPPM_SMOOTH_MOTION`. Default `true` since phase 3: it does nothing until a Frame Rate above
+  Original is chosen. Still forced off online (net class X) until the purity check of fps_design
+  7.5 passes for lockstep play.
+- Row (`Tier::Normal`), disabled with "Choose a Frame Rate above Original first." while the rate
+  is `original`. Help: "Draws in-between pictures so the game moves at the Frame Rate instead of
+  30 pictures a second. The game's speed, rules and cutscene timing do not change. Cutscenes,
+  pauses and two-player games keep their original 30 pictures a second, and the HUD still changes
+  30 times a second." The Experimental badge for rates above 60 sits on the Frame Rate row.
+- Supported rate: 60 FPS. When the cap is from 1 Hz below to 5 Hz above twice the section's tick
+  rate (60 FPS, or Match Display on a 59.94 / 60 Hz screen; `smooth_half_step`), every tick's own
+  picture is shown and the tick gets exactly one in-between picture. `present_due` sets its slot
+  to the tick's midpoint on the retrace grid, but never less than half a frame after the tick's
+  own picture (set after the wait for any previous present, so right before that picture goes
+  out); `host_frame_step` draws it at that slot without the pacer's early tolerance, and drops it
+  for that tick when there is no longer room before the next tick.
+  (Counted from the tick's present, as before phase 3, a tick that drew slowly pushed the
+  in-between too close to the next tick and it was dropped: about 40% of ticks in a cave run.)
+  The in-between is drawn at exactly `alpha = 0.5` whenever its wall-time alpha falls in
+  0.25-0.75, so every picture moves the game by the same half step; a picture outside that window
+  (a hitch) uses its wall-time alpha. Faster rates keep the wall-time alpha and the present
+  schedule, and are experimental; a cap a little under 60 (55 FPS) keeps the wall-time path too.
+- Settings file version 1 (`launcher.cpp`, `preinit`): a version 0 file that chose a Frame Rate
+  above Original without a `video.smoothMotion` key gets `video.smoothMotion = false` written, so
+  the new default does not switch Smooth Motion on for a player who left it off.
+- Cutscenes and timing: the game's ticks never change rate (they stay on the 59.94 Hz retrace
+  timer), so unlike a speed-up hack nothing in the game, cutscenes included, runs fast or slow.
+  In-game movies (`MoviePlayer` demo active) are not interpolated: the history is dropped when one
+  starts and rebuilt from two new ticks after it ends, so camera cuts never blend.
 - What it does (fps_design 7, `port/game/present/Present.cpp`, loop in `port/main.cpp`): at the
   end of every field or cave tick the host captures the inputs of the draw matrices of every J3D
   model that entered the draw buffers (edit G4) and every camera's view. While it waits for the
@@ -454,14 +482,15 @@ Help: "Import, export, back up and delete your Pikmin 2 saves."
   one-player challenge (`VsGameSection` game state) play: not in two-player games, movies,
   pauses, freezes, fades, resets, DVD errors, save screens, or on frames that capture the pause
   backdrop or the cave radar. The history is dropped there and on every section change.
-- Still steps at 30 Hz (stage 2a): particles' world positions and animation, cylinder and joint
-  shadows (drawn at the newest tick, so up to half a tick ahead of a moving model), the HUD and
-  2D screens, life gauges, carry numbers, grass and other direct-draw shapes (at their tick
-  positions, under the smooth camera), material and texture animation, and models skinned on the
-  CPU. Pikmin leaves follow their Pikmin (they are drawn from the Pikmin's joint matrices).
+- Interpolated since stages 3b and 3c (`Present.cpp` header): J3D models, cameras, cylinder
+  shadows, life gauges, carry numbers, and each particle's position, scale and rotation. Still
+  steps at 30 Hz: material and texture animation, visibility, the HUD and 2D screens, particles
+  born this tick (they appear where they were born), flock items (bugs, weeds), buried sprouts,
+  and models skinned on the CPU (none seen in field or cave). Pikmin leaves follow their Pikmin
+  (they are drawn from the Pikmin's joint matrices).
 - Log (`tools.logFps`): `interp` counts in-between pictures, `shown` includes them, `mode smooth`
   marks a window whose ticks were reached through the Smooth Motion loop.
-- Test hooks: `MPPM_SMOOTH_ALPHA=<0..1>` fixes alpha; `MPPM_PRESENT_CHECK=1` (or `2` for every
+- Test hooks: `MPPM_SMOOTH_ALPHA=<-8..1>` fixes alpha (negative values extrapolate backwards, magnifying anything drawn at the tick's state); `MPPM_PRESENT_CHECK=1` (or `2` for every
   range) runs the purity check of fps_design 7.5 once a second and logs `mppm: present check`
   lines (stage 2 counts state that moves on with every draw; render-only and asynchronous writes
   are filtered).
@@ -536,6 +565,7 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Input While in Background | `input.backgroundInput` | bool | `true` | RT | L (X off while a menu is typing) | v1 |
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
+| Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | later |
 | Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
 
@@ -586,6 +616,29 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 - Source: `M:port/launcher/ui/input.cpp` (not configurable yet). Reserved key for later:
   `input.menuKey` (scancode name).
 
+**Pointer Aim**
+- Help: "The throw cursor follows the mouse, like pointer controls on the Wii: point where you want
+  to throw or whistle and the captain turns to face it. The stick or keys still walk. Off keeps
+  Classic stick aiming. Takes effect once the mouse moves over the game. Online games use Classic
+  aim for now."
+- Off by default: Classic aim is unchanged, and so is every replay recorded without it.
+- Hook (design in `M:port/include/p2_pointer_aim.h`): host `M:port/launcher/pointer_aim_host.cpp`
+  maps the mouse into the game's picture; game `M:port/game/pointer_aim.cpp` (called from
+  `JUTGamePad::read` after the Menu Buttons remap, before `p2_net_exchange`) casts a ray from the
+  captain's camera to the ground and packs the cursor's offset from the captain into the mouse
+  player's `PADStatus.analogA` (direction, 256 steps) and `analogB` (distance, 0 = no pointer).
+  `Navi::makeVelocity` (`M:src/plugProjectKandoU/navi.cpp`) reads them back on every peer, so the
+  setting is Local and replays (record / replay logs keep the whole `PADStatus`) see ordinary pad
+  state. Online play stays on Classic aim for now: its wire input (`mppm::session::Input`) carries
+  8 bytes a seat, without `analogA` / `analogB`. Carrying them needs a wire format bump.
+- The mouse player is the first port a keyboard drives (Player 1 when that port has no captain),
+  else Player 1. It aims only while the
+  captains are in play (no menu or cutscene), the window has focus, no launcher window is open,
+  and the mouse has moved over the picture since the window got focus. In 2-Player Battle it aims
+  inside that player's half of the screen.
+- Test hook: `MPPM_POINTER_AIM=1` turns it on, `MPPM_POINTER_AIM_TEST=fx,fy` stands in for the
+  mouse (fractions of the picture) on a headless run.
+
 **Mouse in Game Menus** (planned, PORT_PLAN.md "Input and camera additions")
 - Help: "Point and click in the game's own menus. Hover picks an item, left click confirms, right
   click goes back."
@@ -600,8 +653,7 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 
 Not offered: camera invert or sensitivity for the original camera. It is driven by buttons (L, R,
 Z), and the C-stick steers the Pikmin group, so there is nothing to invert. The opt-in Free Camera
-(section 6) brings its own options. Mouse pointer aim is part of the keyboard/mouse layout
-(PORT_PLAN.md M4) and touch controls are M7, so neither is a row here.
+(section 6) brings its own options. Touch controls are M7, so they are not a row here.
 
 ---
 
@@ -691,6 +743,8 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 |---|---|---|---|---|---|---|---|---|
 | General | Pause While Menu Is Open | `game.pauseInMenu` | bool | `true` | | RT | X (off) | v1.1 |
 | General | Pause in Background | `game.pauseInBackground` | bool | `false` | | RT | X (off) | v1 |
+| Story | Skip Cutscenes | `game.cutsceneSkip` | enum | `original` | `original`, `any-button`, `auto` | RT | S | v1.1 |
+| Story | Save in Caves | `game.caveSaves` | enum | `every-floor` | `every-floor`, `entrance-only`, `off` | RT | S | v1.1 |
 | Startup | Skip Boot Logos | `game.skipBootLogos` | bool | `true` | | NL | L | v1.1 |
 | Title Screen | Demo Movies When Idle | `game.idleDemo` | bool | `true` | | RT | L | v1.1 |
 | Title Screen | Season | `game.titleSeason` | enum | `original` | `original`, `spring`, `summer`, `autumn`, `winter` | RT (next visit) | L | v1.1 |
@@ -735,6 +789,38 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   `PC_ONLY(&& gP2Config.idleDemo)`; when off, fall into the existing `mGoToDemoTimer = 0.0f` branch
   (`:446`). Separately and unconditionally: `PC_ONLY(if (gP2Config.launcherOpen) mGoToDemoTimer =
   0.0f;)` after `:351`, fed by `launcher::prelaunch_open()` (`launcher.cpp:129`). Not part of v1.1: with the boot flow of SCENE.md 4.3 the title section never runs behind the start menu. Add it only if an in-process "Start Menu" return (section 13) is built.
+
+**Skip Cutscenes**
+- Choices: "As Original", "Any Button", "Automatically".
+- The original rules come from each cutscene's `movieConfig` flags (`MovieConfig::isSkippable`,
+  `isNeverSkippable`): flag 1 lets START or A/B/X/Y/L/R/Z skip, flag 0 START only, flag 2 nothing.
+  The USA disc marks 40 entries never-skippable, among them treasure and upgrade collection
+  (`s10_suck_treasure`, `s22_cv_suck_treasure`, `s17/s22_*_suck_equipment`), the course landings
+  (`x01_coursein_*`), the first spray scenes (`s11_*`), `s02_dayend_result` and `s13_pikmin_supply`.
+- Any Button: START or any action button skips every cutscene, flag 2 included. Automatically:
+  each cutscene is skipped on its first playing frame. Neither skips while a cutscene waits on a
+  message box (`mSuspend`), as the original does not.
+- Skipping is the game's own `MoviePlayer::skip`, whose finish step runs the rest of the stb
+  timeline (movie commands included) before `onMovieDone`, so state set by a cutscene still lands.
+- Exceptions (`pcSkipAllowed` in `moviePlayer.cpp`): `s02_dayend_result` keeps the original rules
+  (it is the backdrop of the day-end results and save, and A is that screen's own button). A
+  treasure or upgrade collection cutscene can't be skipped until the pellet has left
+  `PELSTATE_Goal`/`GoalWait`: `PelletGoalState::exec` credits it a moment in, and
+  `BaseGameSection::movieDone` kills it at the end. A skip right after the credit can leave out the appraisal screen (display
+  only: the Pokos and the Treasure Hoard entry are already in).
+- A skip that lands before `g30_appear_fountain`'s first command takes the Challenge Mode geyser
+  from Close straight to Wait, which never sets it alive (a GameCube bug too, but hard to hit
+  there). With the setting on, `ItemBigFountain::Item::movieUserCommand` sets it alive.
+- Hook: `PC_ONLY` branch before the original skip check in `MoviePlayer::update`
+  (`moviePlayer.cpp`). Synced: it changes when the simulation moves on.
+
+**Save in Caves**
+- Choices: "Every Floor" (original: the save screen after the hole-in movie on the way into a
+  cave and before each new floor), "Entrance Only", "Off".
+- Hooks: `CaveState::onMovieDone` and `GameState::onMovieDone` for `s09_holein` go straight to
+  `SGS_Load` with the `LoadArg` their save-screen branch in `exec` would use, without opening the
+  save screen. Nothing else depends on that save: the floor's state is carried in `playData`.
+- Off means quitting mid-cave returns to the last save above ground.
 
 **Season**
 - Choices: "As Original", "Spring", "Summer", "Autumn", "Winter".
@@ -970,6 +1056,12 @@ resulting `PADStatus` enters the simulation.
 | Game | HUD Width Limit | `interface.hudMaxAspect` | enum | `16:9` | `16:9`, `21:9`, `unlimited` | RT | L | with ASPECT.md phase 2 |
 | Speedrun | Speedrun Timer | `interface.speedrunTimer` | bool | `false` | | RT | L | SPEEDRUN.md |
 | Speedrun | Split on Cave Sublevels | `interface.speedrunCaveSplits` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | Set Seed | `interface.speedrunSeed` | string | `""` (off) | hex, decimal or any text (seed.hpp) | RT | X (`""`) | SPEEDRUN.md |
+| Speedrun | Vanilla Rules | `interface.speedrunVanilla` | bool | `false` | | RS (start menu: at boot) | L | SPEEDRUN.md |
+| Speedrun | LiveSplit | `interface.speedrunLiveSplit` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | LiveSplit Address | `interface.speedrunLiveSplitAddress` | string | `localhost:16834` | `host`, `host:port`, `[ipv6]:port` | RT | L | SPEEDRUN.md |
+| Speedrun | LiveSplit Status | (read-only row) | | | | | | SPEEDRUN.md |
+| Speedrun | Original HUD | `interface.speedrunOriginalHud` | bool | `false` | | RT | L | SPEEDRUN.md |
 | Speedrun | Clear Personal Best | (button) | | | | | | SPEEDRUN.md |
 | Advanced | Advanced Settings | `interface.advancedSettings` | bool | `false` | | RT | L | v1 |
 | (hidden) | | `interface.presetChosen` | bool | `false` | | | L | v1 |
@@ -1268,7 +1360,8 @@ A top bar (port of `D:src/dusk/ui/menu_bar.cpp:73-170`) with these entries, left
 Online PvP will run Pikmin 2's two-player modes with both machines simulating. Classes:
 
 - **L, local.** Presentation and input mapping. Free to differ per player. All of `video.*` except
-  `video.smoothMotion`; all of `audio.*`, `input.*`, `interface.*`, `tools.*`, `backend.*`.
+  `video.smoothMotion`; all of `audio.*`, `input.*`, `interface.*` but `interface.speedrunSeed`,
+  `tools.*`, `backend.*`.
   `video.aspectRatio` is local since M5.1b: the cull planes that decide LOD (simulation) use a
   session-constant widescreen factor while `p2_net_active()` (`p2_net_sim_k`, default 3.6, stored in
   the replay header), whatever the window's shape. Offline they still follow the window.
@@ -1278,8 +1371,9 @@ Online PvP will run Pikmin 2's two-player modes with both machines simulating. C
   `game.bluesOnlyInWater`, `game.fastPluck`, `game.taskChaining`, `game.freeCamera`). Later
   gameplay modifiers (PORT_PLAN.md P2) travel in `SessionConfig` instead.
 - **X, forced.** Fixed while online: `game.pauseInMenu = false`, `game.pauseInBackground = false`,
-  `game.fastForward = false`, `video.smoothMotion = false`. Also not settings but forced: Aurora
-  time scale 1.0 (`aurora.h:140`) and the retrace period (`os_thread.cpp:264`).
+  `game.fastForward = false`, `video.smoothMotion = false`, `interface.speedrunSeed = ""` (no set
+  seed for cave layouts, SPEEDRUN.md). Also not settings but forced: Aurora time scale 1.0
+  (`aurora.h:140`) and the retrace period (`os_thread.cpp:264`).
 
 Enforcement, with no netplay knowledge in settings code (`port/launcher/settings.hpp`, M5.1b):
 

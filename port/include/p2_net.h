@@ -210,6 +210,12 @@ enum { P2_RNG_SIM = 0, P2_RNG_PRES = 1, P2_RNG_OTHER = 2 };
 uint32_t p2_rng_mix(uint32_t x); /* lowbias32: x ^= x>>16; x *= 0x7feb352d; x ^= x>>15; x *= 0x846ca68b; x ^= x>>16 */
 unsigned int p2_rng_state(int stream);
 void p2_rng_set_sim(unsigned int state); /* p2_net_floor_begin */
+/* Set seed (docs/launcher/SPEEDRUN.md, p2_game_cave_seed): seeds the calling thread's rand(). On the
+ * main thread that is SIM (p2_rng_set_sim). On any other thread (cave generation runs on the DVD
+ * thread) on=1 gives this thread a stream of its own starting at `state`, in place of OTHER, so a
+ * sublevel's layout depends on the seed alone; on=0 puts the thread back on OTHER. Not for online
+ * sessions, whose DVD hand-off keeps those draws on SIM. */
+void p2_rng_seed_thread(int on, unsigned int state);
 /* Presentation scope (HUD, menus, the launcher scene, 2D particles). Nests. Main thread only. */
 void p2_rng_pres_begin(void);
 void p2_rng_pres_end(void);
