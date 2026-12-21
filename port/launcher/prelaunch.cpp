@@ -768,8 +768,14 @@ void Prelaunch::refresh_disc() {
             hintText += " Your disc is unchanged.";
         }
     }
-    // Drag and drop works on the pre-disc screen: say so where a disc is wanted.
-    if (!mGameRunning && !pending && hint[0] == '\0' && shown.state == disc::State::None) {
+    // Drag and drop works on the pre-disc screen: say so where a disc is wanted (not on Android, where
+    // nothing can be dropped onto the app).
+#if !defined(__ANDROID__)
+    constexpr bool kCanDropFiles = true;
+#else
+    constexpr bool kCanDropFiles = false;
+#endif
+    if (kCanDropFiles && !mGameRunning && !pending && hint[0] == '\0' && shown.state == disc::State::None) {
         hint     = "tip";
         hintText = "You can also drop a disc image onto this window.";
     }

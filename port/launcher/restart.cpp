@@ -66,6 +66,9 @@ constexpr std::string_view kPlayFlag = "--play";
 constexpr std::string_view kLauncherFlag = "--launcher";
 constexpr std::string_view kMultiplayerFlag = "--multiplayer";
 
+// main()'s arguments after the program name (remember_launch_arguments). Read on Android only.
+std::vector<std::string> sLaunchArguments;
+
 // The arguments after the program name, as the process was started.
 std::vector<std::string> original_arguments() {
     std::vector<std::string> args;
@@ -89,8 +92,8 @@ std::vector<std::string> original_arguments() {
         args.emplace_back(argv[i] != nullptr ? argv[i] : "");
     }
 #elif defined(__ANDROID__)
-    // /proc/self/cmdline is the zygote's app process, not ours. The activity's launch arguments are
-    // not kept: on Android the disc and every option come from the settings file.
+    // /proc/self/cmdline is the zygote's app process, not ours: use the copy launcher::preinit kept.
+    args = sLaunchArguments;
 #elif defined(__linux__)
     // NUL-separated, with a trailing NUL after the last argument.
     std::ifstream file("/proc/self/cmdline", std::ios::binary);
@@ -354,6 +357,13 @@ void relaunch(const std::vector<std::string>& args) {
 #endif
 
 } // namespace
+
+void remember_launch_arguments(int argc, char** argv) {
+    sLaunchArguments.clear();
+    for (int i = 1; i < argc; i++) {
+        sLaunchArguments.emplace_back(argv[i] != nullptr ? argv[i] : "");
+    }
+}
 
 void request_restart(RestartTarget target) {
     const std::vector<std::string> args = restart_arguments(target);
