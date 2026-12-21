@@ -1,4 +1,5 @@
 #include "Game/Entities/Item.h"
+#include "Game/gameGenerator.h"
 #include "Game/Piki.h"
 #include "Game/Navi.h"
 #include "Game/PikiMgr.h"
@@ -25,6 +26,9 @@
 #include "Dolphin/rand.h"
 #include "PikiAI.h"
 #include "JSystem/J3D/J3DModelLoader.h"
+#if TARGET_PC
+#include "p2_rando.h"
+#endif
 
 Game::ItemOnyon::Mgr* Game::ItemOnyon::mgr;
 static bool sVolveFlag;
@@ -1979,6 +1983,12 @@ void ItemOnyon::Mgr::generatorRead(Stream& ram, Game::GenItemParm* parm, u32 fla
 	if (flag >= '0001') {
 		onyonparm->mIsAfterBoot = !(1 - ram.readByte());
 	}
+	// PC: the randomizer's experimental Onion swap moves the wild yellow and blue Onions. Only when
+	// read from the disc: the generator cache (GeneratorCache::loadGenerators) reads back what was
+	// already swapped.
+	PC_ONLY(if (Generator::ramMode == Generator::RM_Disc) {
+		onyonparm->mOnyonIndex = p2_rando_onyon_index(onyonparm->mOnyonIndex, onyonparm->mIsAfterBoot ? 1 : 0);
+	})
 }
 
 /**

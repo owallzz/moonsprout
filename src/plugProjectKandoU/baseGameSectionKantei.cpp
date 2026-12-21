@@ -1,6 +1,8 @@
 #include "Game/pelletMgr.h"
 #include "og/Screen/DispMember.h"
 #include "Screen/Game2DMgr.h"
+#include "Screen/screenMgr.h"
+#include "utilityU.h"
 #include "PSSystem/PSSystemIF.h"
 #include "Game/gamePlayData.h"
 #include "Game/MoviePlayer.h"
@@ -284,6 +286,20 @@ void BaseGameSection::do_drawOtakaraWindow(Graphics& gfx)
 				moviePlayer->unsuspend(1, false);
 			}
 		}
+#if TARGET_PC
+		// Soft-lock fix: a treasure that reaches the pod while the "Final Floor" sign is still up opens
+		// the appraisal over it, and the sign then ends by putting the cave HUD back, closing the
+		// appraisal unfinished. update_Kantei never reports it done and the treasure cutscene waits
+		// forever. More likely with the randomizer (a treasure can start next to the pod).
+		if ((obj->getKind() == PelletType::Treasure || obj->getKind() == PelletType::Upgrade) && mTreasureGetState == 2
+		    && Screen::gGame2DMgr->mScreenMgr->getSceneType() != SCENE_KANTEI_DEMO) {
+			PSPause_StartMenuOff(); // as close_Kantei would
+			mTreasureGetState = 4;
+			if (moviePlayer) {
+				moviePlayer->unsuspend(1, false);
+			}
+		}
+#endif
 	}
 
 	switch (mTreasureGetState) {

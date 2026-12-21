@@ -2,6 +2,7 @@
 #include "mppm/controller_layout.hpp"
 #include "texture_pack_window.hpp"
 #include "p2_data_dir.hpp"
+#include "p2_rando.h"
 
 #include "config_bind.hpp"
 #include "input.hpp"
@@ -2102,6 +2103,74 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
             .label = "Season",
             .help = "The title screen changes with the seasons. Pick a favourite, or leave it to the game.",
         });
+
+    // Seeded randomizer (docs/RANDOMIZER.md). Read once when the game starts.
+    rows.section("Randomizer");
+    const auto randoOff = [] { return !settings().rando.enabled.get(); };
+    const Rml::String randoOffNote = "Turn on Randomizer to choose this.";
+    rows.toggle(s.rando.enabled,
+        {
+            .label = "Randomizer",
+            .help = "Shuffle where cave treasures are and which floor layouts the caves use, from a seed. "
+                    "Every treasure is still in the game, and the story can still be finished. Use a new "
+                    "save file for a randomized game, and keep the same seed for it.",
+        });
+    rows.text(s.rando.seed, "Random", 64, "Random",
+        {
+            .label = "Seed",
+            .help = "Any word, phrase or number. The same seed gives the same game. Left empty, the game "
+                    "picks one when it starts and saves it here.",
+            .isDisabled = randoOff,
+            .disabledNote = randoOffNote,
+        });
+    rows.toggle(s.rando.treasures,
+        {
+            .label = "Shuffle Treasures",
+            .help = "Treasures that lie on cave floors trade places between the story caves. Treasures "
+                    "that enemies hold stay with them, and Wistful Wild's treasures stay in Wistful Wild, "
+                    "so the debt can be paid as before.",
+            .isDisabled = randoOff,
+            .disabledNote = randoOffNote,
+        });
+    rows.toggle(s.rando.layouts,
+        {
+            .label = "Shuffle Cave Layouts",
+            .help = "Ordinary cave floors trade their layouts (rooms, lighting and sky). Boss and rest "
+                    "floors, holes and geysers stay where they were, and water only goes to caves that "
+                    "have water in the original game.",
+            .isDisabled = randoOff,
+            .disabledNote = randoOffNote,
+        });
+    rows.toggle(s.rando.onions,
+        {
+            .label = "Swap Onions",
+            .help = "The yellow and blue Onions trade places, and so do the wild Pikmin next to them. The "
+                    "red Onion stays in the Valley of Repose. Experimental: the blue Onion's spot in "
+                    "Awakening Wood is in a pond, so its wild Pikmin can drown as Yellow Pikmin, and the "
+                    "game may not be winnable in every case.",
+            .tier = Tier::Experimental,
+            .isDisabled = randoOff,
+            .disabledNote = randoOffNote,
+        });
+    rows.text(s.rando.permalink, "None", 40, "None",
+        {
+            .label = "Permalink",
+            .help = "Paste a permalink (MSR1-...) to play the same randomized game as someone else. It "
+                    "replaces the seed and the options above.",
+            .isDisabled = randoOff,
+            .disabledNote = randoOffNote,
+        });
+    rows.info(
+        {
+            .label = "This Game's Permalink",
+            .help = "The permalink of the game that is running. Share it so others can play the same "
+                    "game. The spoiler log, with every cave's treasures and layouts, is in the "
+                    "randomizer folder of your data folder.",
+        },
+        std::function<Rml::String()>([] {
+            const char* p = p2_rando_permalink();
+            return p != nullptr && p[0] != '\0' ? Rml::String{p} : Rml::String{"Off"};
+        }));
 }
 
 void SettingsWindow::build_cheats(Rml::Element* content) {

@@ -294,6 +294,16 @@ struct Settings {
         Var<std::string> serverUrl;               // lobby server; default MPPM_DEFAULT_SERVER_URL (CMake)
         Var<std::string> playerName;              // shown to the other players; "" = "Player"
     } online;
+
+    // GAMEPLAY > Randomizer (docs/RANDOMIZER.md). Read once at startup (port/rando/rando.cpp).
+    struct Rando {
+        Var<bool> enabled;                        // off by default
+        Var<std::string> seed;                    // "" = the game picks one at its next start and saves it here
+        Var<bool> treasures;
+        Var<bool> layouts;
+        Var<bool> onions;                         // Experimental
+        Var<std::string> permalink;               // "" = the options above; else it overrides them
+    } rando;
 };
 
 Settings& settings();

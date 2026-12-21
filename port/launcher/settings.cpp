@@ -228,6 +228,14 @@ std::vector<Meta> build_meta() {
         // ONLINE: local to each player (the host's Synced values travel in the session, not these).
         meta(s.online.serverUrl, {.env = "MPPM_SERVER_URL"}),
         meta(s.online.playerName),
+        // RANDOMIZER: read once at startup. Local: the permalink is part of the content hash
+        // (p2_mods_content_hash), so peers with other seeds do not match.
+        meta(s.rando.enabled, {.apply = RS}),
+        meta(s.rando.seed, {.apply = RS}),
+        meta(s.rando.treasures, {.apply = RS}),
+        meta(s.rando.layouts, {.apply = RS}),
+        meta(s.rando.onions, {.apply = RS}),
+        meta(s.rando.permalink, {.apply = RS}),
     };
 }
 
@@ -389,6 +397,14 @@ Settings::Settings()
           .serverUrl{"online.serverUrl", MPPM_DEFAULT_SERVER_URL,
               {.sanitize = sanitize_server_url, .aliases = {"online.server_url"}}},
           .playerName{"online.playerName", "", {.sanitize = sanitize_player_name}},
+      }
+    , rando{
+          .enabled{"rando.enabled", false},
+          .seed{"rando.seed", ""},
+          .treasures{"rando.treasures", true},
+          .layouts{"rando.layouts", true},
+          .onions{"rando.onions", false},
+          .permalink{"rando.permalink", ""},
       } {}
 
 Settings& settings() {
@@ -407,7 +423,8 @@ MenuApply menu_apply(const Meta& m) {
     const VarBase* const kLive[] = {&s.video.msaa, &s.interface.liveBackground, &s.interface.sceneArea,
         &s.interface.sceneTime, &s.interface.sceneMusic};
     const VarBase* const kAtBoot[] = {&s.backend.discPath, &s.backend.cardFileType, &s.interface.speedrunVanilla,
-        &s.audio.enabled, &s.audio.outputDevice, &s.tools.audioDumpPath};
+        &s.audio.enabled, &s.audio.outputDevice, &s.tools.audioDumpPath, &s.rando.enabled, &s.rando.seed,
+        &s.rando.treasures, &s.rando.layouts, &s.rando.onions, &s.rando.permalink}; // the randomizer is read once, before the game boots
     if (std::ranges::find(kLive, m.var) != std::end(kLive)) {
         return MenuApply::Live;
     }

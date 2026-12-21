@@ -99,6 +99,22 @@ bool hold_game();
 // tools.logFps: print the frame rate once a second (read per frame by p2_host_present).
 bool log_fps();
 
+// The Randomizer settings (GAMEPLAY > Randomizer, docs/RANDOMIZER.md), read once by
+// port/rando/rando.cpp after the start menu.
+struct RandoSettings {
+    bool enabled = false;
+    std::string seed;      // "" = pick one
+    bool treasures = true;
+    bool layouts = true;
+    bool onions = false;
+    std::string permalink; // "" = the options above
+};
+RandoSettings rando_settings();
+
+// Saves the seed the game picked for an empty rando.seed, so the next start (and the save file
+// made with it) keeps the same randomized game.
+void rando_store_seed(const std::string& seed);
+
 void shutdown();
 
 } // namespace mppm::launcher
