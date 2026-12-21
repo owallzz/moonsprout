@@ -59,7 +59,8 @@ if (releaseKeystore) {
     android {
         signingConfigs {
             release {
-                storeFile = file(releaseKeystore)
+                def keystoreFile = new File(releaseKeystore)
+                storeFile = keystoreFile.isAbsolute() ? keystoreFile : new File(repoDir, releaseKeystore) // relative: to the repo
                 storePassword = requiredEnv('MPPM_ANDROID_KEYSTORE_PASSWORD')
                 keyAlias = requiredEnv('MPPM_ANDROID_KEY_ALIAS')
                 keyPassword = requiredEnv('MPPM_ANDROID_KEY_PASSWORD')

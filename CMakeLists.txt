@@ -43,6 +43,12 @@ set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_THP ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_RMLUI ON CACHE BOOL "" FORCE) # launcher / in-game menus (port/launcher)
+# The app version (Borealis: the Android versionName and versionCode, APP_VERSION) comes from git
+# describe --dirty, so it is read before the Aurora patches below leave the submodule modified: a
+# clean release tag must not read as "-dirty".
+set(BOREALIS_APP_SOURCE_DIR "${CMAKE_SOURCE_DIR}" CACHE PATH "Source directory of the application")
+include(${CMAKE_SOURCE_DIR}/extern/borealis/cmake/DetectVersion.cmake)
+borealis_detect_version(${CMAKE_SOURCE_DIR})
 # Local fixes to Aurora (port/patches/aurora/*.patch), applied to the submodule checkout once.
 find_package(Git QUIET)
 file(GLOB AURORA_PATCHES ${CMAKE_SOURCE_DIR}/port/patches/aurora/*.patch)

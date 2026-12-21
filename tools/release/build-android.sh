@@ -7,7 +7,7 @@
 # (packaging/android/app/build.gradle), unsigned otherwise. Set CMAKE_C_COMPILER_LAUNCHER /
 # CMAKE_CXX_COMPILER_LAUNCHER in the environment to use ccache.
 set -euo pipefail
-mode=$1 build=${2:-build/android-arm64}
+mode=${1:-} build=${2:-build/android-arm64}
 case "$mode" in debug) task=assembleDebug ;; release) task=assembleRelease ;; *) echo "mode: debug or release" >&2; exit 2 ;; esac
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
@@ -19,15 +19,22 @@ export ANDROID_NDK_VERSION=${ANDROID_NDK_VERSION:-30.0.16248370}
 platform=${ANDROID_COMPILE_PLATFORM:-android-37.0}
 
 sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+[ -x "$sdkmanager" ] || { echo "sdkmanager not found at $sdkmanager" >&2; exit 1; }
 # Newer command-line tools name packages with "/", older ones with ";", and an unknown name can still
 # exit 0: try both spellings until the package is there.
 sdk_install() { # $1 package (with ";"), $2 path that exists once it is installed
-    local name
+    local name log
+    log=$(mktemp)
     for name in "$1" "${1//;//}"; do
-        [ -e "$2" ] && return 0
-        (yes || true) | "$sdkmanager" --install "$name" >/dev/null 2>&1 || true
+        [ -e "$2" ] && break
+        (yes || true) | "$sdkmanager" --install "$name" >>"$log" 2>&1 || true
     done
-    [ -e "$2" ] || { echo "Android SDK package $1 did not install" >&2; exit 1; }
+    if [ ! -e "$2" ]; then
+        cat "$log" >&2
+        echo "Android SDK package $1 did not install" >&2
+        exit 1
+    fi
+    rm -f "$log"
 }
 (yes || true) | "$sdkmanager" --licenses >/dev/null 2>&1 || true
 sdk_install "ndk;$ANDROID_NDK_VERSION" "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/build/cmake/android.toolchain.cmake"

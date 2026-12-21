@@ -64,7 +64,7 @@ and the Rust target first); CI runs it and keeps the debug APK as an artifact.
 
 | Variable | What |
 |---|---|
-| `MPPM_ANDROID_KEYSTORE` | Path of the keystore (`.jks`) |
+| `MPPM_ANDROID_KEYSTORE` | Path of the keystore (`.jks`; a relative path is taken from the repository) |
 | `MPPM_ANDROID_KEYSTORE_PASSWORD` | Its password |
 | `MPPM_ANDROID_KEY_ALIAS` | The key's alias in it |
 | `MPPM_ANDROID_KEY_PASSWORD` | The key's password |
