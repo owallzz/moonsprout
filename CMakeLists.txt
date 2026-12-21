@@ -73,6 +73,11 @@ if (APPLE AND NOT MPPM_USE_HOMEBREW_PACKAGES)
     list(APPEND CMAKE_IGNORE_PREFIX_PATH /opt/homebrew /usr/local)
     set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
 endif ()
+if (ANDROID)
+    # pkg-config answers for the build machine (a Linux host's sqlite3, zstd, ...), whose headers and
+    # libraries an Android build cannot use: Aurora and borealis build their own copies instead.
+    set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
+endif ()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 if (ANDROID AND COMMAND corrosion_set_env_vars AND TARGET _cargo-build_nod)
     # nod (Rust) builds its compression libraries with the cc crate, which calls the NDK's clang
