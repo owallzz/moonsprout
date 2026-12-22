@@ -299,7 +299,7 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08@sha256:da1a416ff36581a49002a90a5c02450b0b402f3c7334a3810e359d845ae293dd
-      options: --privileged # flatpak-builder makes its own sandboxes
+      options: --privileged # flatpak-builder makes its own sandboxes; it cannot mount rofiles-fuse here
     steps:
       - uses: actions/checkout@v4
         with:
@@ -321,7 +321,7 @@ jobs:
           mkdir -p build-flatpak/state/ccache
           printf 'max_size = 1G\ncompression = true\n' > build-flatpak/state/ccache/ccache.conf
           version=$(git describe --tags --match 'v*')
-          tools/release/package-flatpak.sh "${version#v}" dist --install-deps-from=flathub
+          tools/release/package-flatpak.sh "${version#v}" dist --install-deps-from=flathub --disable-rofiles-fuse
       - name: Upload the bundle
         uses: actions/upload-artifact@v4
         with:
