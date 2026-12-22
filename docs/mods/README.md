@@ -291,7 +291,10 @@ python3 tools/mods/check_arenas.py "<your disc>" "<mod folder>"
 ```
 
 The Battle Arenas mod that comes with Moonsprout (`port/launcher/res/mods/battle-arenas/`) is a full
-example. `tools/mods/arenas_game_test.py` plays its arenas in the game, alone and online.
+example. `tools/mods/arenas_game_test.py` picks its arenas on the stage
+select and plays them in the game, alone and online. The log names the map of every battle
+(`mppm: battle map: …`), and its pieces too with `MPPM_BATTLE_MAP_LOG=1`. On the original stages, the
+right stick held left as the match starts makes a random map; an added arena keeps its layout.
 
 ## 11. Example
 

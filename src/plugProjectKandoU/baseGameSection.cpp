@@ -2262,7 +2262,7 @@ void BaseGameSection::setupFloatMemory()
 				sprintf(path, "user/Abe/vs/%s", getEditorFilename());
 				mapunit = new Cave::EditMapUnit;
 				mapunit->read(path);
-				mapunit->setEditNumber(getVsEditNumber());
+				mapunit->setEditNumber(getVsEditNumber()); PC_ONLY(p2_vs_arena_layout(this, mapunit);) // PC: a mod's arena keeps its layout
 			}
 		}
 		if (challengeDisablePelplant()) {

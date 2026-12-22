@@ -40,6 +40,15 @@ uint64_t p2_vs_arena_name_id(int course);
 /* The place in the list for a cave id 'vsNN' (NN >= 10) of an added arena, else -1. */
 int p2_vs_arena_from_cave_id(uint32_t caveId);
 
+/* BaseGameSection, once a battle's layout file is read. On the disc's stages the right stick picks the
+ * layout, and held left it makes a random map of the same pieces. An added arena is its layout, so
+ * there "left" means nothing, and a chance of 1.0 is always (the game's draw can miss it). */
+void p2_vs_arena_layout(void* vsGameSection, void* editMapUnit);
+/* RandMapMgr::create in a battle, once the pieces are placed: logs which stage was built from which
+ * files ("mppm: battle map: ..."; every piece too with MPPM_BATTLE_MAP_LOG=1). An added arena
+ * whose layout names pieces it doesn't have stops the game instead of playing another map. */
+void p2_vs_map_built(void* mapUnitGenerator);
+
 #ifdef __cplusplus
 }
 #endif

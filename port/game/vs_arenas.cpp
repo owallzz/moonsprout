@@ -1,8 +1,13 @@
 // 2-Player Battle arenas added by a mod: the game side of p2_vs_arenas.h.
+#include "Game/Cave/RandMapMgr.h"
+#include "Game/Cave/RandMapUnit.h"
 #include "Game/VsGame.h"
 #include "Game/VsGameSection.h"
 #include "Game/gameStages.h"
 #include "p2_vs_arenas.h"
+
+#include <cstdio>
+#include <cstdlib>
 
 extern "C" void p2_vs_arenas_append(void* sectionPtr)
 {
@@ -58,4 +63,69 @@ extern "C" int p2_vs_arena_from_cave_id(uint32_t caveId)
 	}
 	const int i = tens * 10 + ones - P2_VS_DISC_COURSES;
 	return i >= 0 && i < p2_vs_arena_count() ? i : -1;
+}
+
+static bool is_arena(const Game::VsGameSection* section)
+{
+	return section->mVsStageData != nullptr && section->mVsStageData->mIndex2D >= P2_VS_DISC_COURSES;
+}
+
+extern "C" void p2_vs_arena_layout(void* sectionPtr, void* editPtr)
+{
+	if (!is_arena((Game::VsGameSection*)sectionPtr)) {
+		return;
+	}
+	Game::Cave::EditMapUnit* edit = (Game::Cave::EditMapUnit*)editPtr;
+	if (edit->mEditNum == -1 && edit->mEditCount > 0) {
+		edit->mEditNum = -128; // what EditMapUnit::read leaves: the layout by its chance
+	}
+	if (edit->mChanceOfUse >= 1.0f) {
+		edit->mChanceOfUse = 2.0f;
+	}
+}
+
+// The pieces of the layout that are not in the arena's unit list, which the game skips silently.
+static int missing_pieces(Game::Cave::MapUnitGenerator* generator, const Game::Cave::EditMapUnit* edit)
+{
+	int missing = 0;
+	for (int layout = 0; layout < edit->mEditCount; layout++) {
+		for (int i = 0; i < edit->mUnitCounts[layout]; i++) {
+			bool found = false;
+			FOREACH_NODE(Game::Cave::MapNode, generator->mMemMapList->mChild, node)
+			{
+				found = found || strcmp(node->getUnitName(), edit->mUnitNames[layout][i]) == 0;
+			}
+			if (!found) {
+				std::printf("mppm: battle map: no piece called %s\n", edit->mUnitNames[layout][i]);
+				missing++;
+			}
+		}
+	}
+	return missing;
+}
+
+extern "C" void p2_vs_map_built(void* generatorPtr)
+{
+	Game::Cave::MapUnitGenerator* generator = (Game::Cave::MapUnitGenerator*)generatorPtr;
+	if (Game::gameSystem == nullptr || !Game::gameSystem->isVersusMode()) {
+		return;
+	}
+	Game::VsGameSection* section    = (Game::VsGameSection*)Game::gameSystem->mSection;
+	const Game::Cave::EditMapUnit* edit = generator->mEditMapUnit;
+	const bool log                  = std::getenv("MPPM_BATTLE_MAP_LOG") != nullptr;
+	int pieces                      = 0;
+	FOREACH_NODE(Game::Cave::MapNode, generator->mPlacedMapNodes->mChild, node)
+	{
+		pieces++;
+		if (log) {
+			std::printf("mppm: battle map piece: %s %d %d %d\n", node->getUnitName(), node->getDirection(), node->getNodeOffsetX(),
+			            node->getNodeOffsetY());
+		}
+	}
+	std::printf("mppm: battle map: stage %d cave=%s layout=%s pieces=%d\n", section->mVsStageNum, section->mCaveInfoFilename,
+	            edit ? section->mEditFilename : "random", pieces);
+	std::fflush(stdout);
+	if (edit != nullptr && is_arena(section) && missing_pieces(generator, edit) > 0) {
+		JUT_PANICLINE(1, "The Battle arena %s uses map pieces that its cave file doesn't have.\n", section->mEditFilename);
+	}
 }
