@@ -437,7 +437,8 @@ Good to know:
 - While the mod is on, its course **takes the place** of course `NN`. Turn the mod off and the disc's
   course is back. The 30 places are fixed, so a course cannot be added at the end.
 - Use `01` to `05`. The cursor stops at the first locked course, and only the first five are open on
-  a new save.
+  a new save. Challenge Mode itself is on the title menu only after The Key has been found in story
+  mode, or with "Unlock Challenge Mode" on in the settings.
 - The save is not touched. The course is always open, and its record lasts until the game is closed.
   The player's record on the disc's own course is kept.
 - Two mods with the same `NN`: the one lower in the load order wins, as with any file.
