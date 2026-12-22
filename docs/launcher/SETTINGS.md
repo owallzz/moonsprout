@@ -566,6 +566,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
 | Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
+| Mouse | Mouse Look | `input.mouseLook` | enum `off` / `hold` / `direct` / `push` | `off` | RT | L | v1.1 |
+| Mouse | Mouse Look Speed | `input.mouseLookSpeed` | int, percent | `100` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | v1.1 |
 | Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
 
@@ -638,6 +640,25 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   inside that player's half of the screen.
 - Test hook: `MPPM_POINTER_AIM=1` turns it on, `MPPM_POINTER_AIM_TEST=fx,fy` stands in for the
   mouse (fractions of the picture) on a headless run.
+
+**Mouse Look**
+- Help: "The mouse turns the camera as well as aiming." Then one sentence for each choice.
+- Off by default. The choices are ways to share one mouse between the camera and the throw cursor:
+  - **Hold to Look** (`hold`): Pointer Aim, and while the right button is held the mouse turns and
+    tilts the camera instead. The middle button when a key row uses the right one.
+  - **Look and Aim** (`direct`): left and right turn the camera, the cursor stays ahead of the captain,
+    up and down move it farther or nearer and then tilt the camera.
+  - **Push the Edge** (`push`): the cursor moves freely around the captain, as far as it reaches;
+    pushing it past that turns or tilts the camera. L puts it back ahead of him.
+- Works with or without Free Camera. Without it the C-stick keeps steering the group and Z and R keep
+  their original functions; L goes back to the zoom level's own tilt.
+- Hook (design in `M:port/include/p2_mouse_look.h`): host `M:port/launcher/mouse_look_host.cpp` captures
+  the mouse (SDL relative mode) and lets it go in menus, cutscenes, loads, launcher windows and when the
+  window loses focus; `M:port/game/pointer_aim.cpp` packs the motion of a tick into the pad state (button
+  bit 0x2000, turn and tilt in the two trigger bytes); `PlayCamera::updateFreeCamera` applies it. Replays
+  see it like any other input. Off in online games for now, like Pointer Aim.
+- Test hooks: `MPPM_MOUSE_LOOK=<choice>` turns it on, `MPPM_MOUSE_LOOK_TEST=dx,dy[,first,count]` moves the
+  mouse by that much on each pad read of a headless run; `MPPM_FREE_CAMERA_LOG=1` prints the camera.
 
 **Mouse in Game Menus**
 - Help: "Use the mouse in the game's own menus: point at an option to select it, left click to
@@ -872,8 +893,7 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 - Synced: the camera moves in the tick (`p2_net_sim_tick_begin`), the control stick is relative to
   it, and with this on the C-stick no longer steers the group. All of it follows from the exchanged
   pad state, so nothing new goes over the wire. The checksum covers the setting while it is on.
-- Every bound C-stick input works, the keyboard's too. Mouse orbit is not offered: the mouse has no
-  way into the exchanged pad state other than as a stick, and Pointer Aim uses it.
+- Every bound C-stick input works, the keyboard's too. For the mouse there is Mouse Look (section 4).
 - Test hooks: `MPPM_FREE_CAMERA_LOG=1` prints each captain's turn, tilt and zoom twice a second.
   Harness runs lock the setting off unless `MPPM_NET_SYNCED={"game.freeCamera":true}` is set.
 

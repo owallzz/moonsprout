@@ -41,6 +41,8 @@ enum class TitleSeason : uint8_t { Original, Spring, Summer, Autumn, Winter };
 // SETTINGS 6. The first value of each keeps the GameCube behaviour.
 enum class CutsceneSkip : uint8_t { Original, AnyButton, Auto };
 enum class CaveSaves : uint8_t { EveryFloor, EntranceOnly, Off };
+// SETTINGS 4, in the order of p2look::Mode (port/include/p2_mouse_look.h).
+enum class MouseLook : uint8_t { Off, Hold, Direct, Push };
 enum class GlassEffects : uint8_t { Off, Blur, Full };
 enum class SceneArea : uint8_t { Forest, Tutorial, Yakushima, Last, Season };
 enum class SceneTime : uint8_t { Morning, Day, Evening, Night, Clock };
@@ -103,6 +105,10 @@ constexpr auto config_enum_values(CaveSaves) {
     using enum CaveSaves;
     return borealis::config::enum_table<CaveSaves>(
         {{EveryFloor, "every-floor"}, {EntranceOnly, "entrance-only"}, {Off, "off"}});
+}
+constexpr auto config_enum_values(MouseLook) {
+    using enum MouseLook;
+    return borealis::config::enum_table<MouseLook>({{Off, "off"}, {Hold, "hold"}, {Direct, "direct"}, {Push, "push"}});
 }
 constexpr auto config_enum_values(GlassEffects) {
     using enum GlassEffects;
@@ -199,6 +205,8 @@ struct Settings {
         Var<bool> playerLed;
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
+        Var<MouseLook> mouseLook; // Mouse: it turns the camera too (port/include/p2_mouse_look.h)
+        Var<int> mouseLookSpeed;  // percent
         Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;

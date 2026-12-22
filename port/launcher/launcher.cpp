@@ -7,6 +7,7 @@
 #include "disc.hpp"
 #include "menu_bar.hpp"
 #include "menu_mouse_host.hpp"
+#include "mouse_look_host.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
 #include "prelaunch.hpp"
@@ -364,6 +365,7 @@ bool init(const AuroraInfo& info) {
 void before_events() {
     if (sInitialized) {
         menu_mouse::before_events();
+        mouse_look::before_events();
     }
 }
 

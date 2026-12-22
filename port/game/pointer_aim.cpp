@@ -22,6 +22,7 @@
 #include "trig.h"
 
 #include "p2_host.h"
+#include "p2_mouse_look.h"
 #include "p2_pointer_aim.h"
 
 #include <cmath>
@@ -133,22 +134,51 @@ bool ground_under_pointer(Game::Navi* navi, float fx, float fy, Vector3f& out)
 	return true;
 }
 
+// Mouse Look's cursor: x to the right of `navi` and y toward the camera, times maxRadius, on the ground.
+bool ground_from_view(Game::Navi* navi, float x, float y, float maxRadius, Vector3f& out)
+{
+	Matrixf* view = navi->mCamera->getViewMatrix(false);
+	if (view == nullptr) {
+		return false;
+	}
+	// The view matrix rows are the camera's right, up and back axes.
+	const float backX = view->mMatrix.mtxView[2][0];
+	const float backZ = view->mMatrix.mtxView[2][2];
+	const float len   = std::sqrt(backX * backX + backZ * backZ);
+	if (!(len > 1.0e-3f)) {
+		return false;
+	}
+	const float bx = backX / len * maxRadius, bz = backZ / len * maxRadius;
+	out = navi->getPosition();
+	out.x += bz * x + bx * y; // right = (back.z, -back.x)
+	out.z += bz * y - bx * x;
+	return true;
+}
+
 } // namespace
 
 extern "C" void p2_game_pointer_aim(PADStatus* status)
 {
-	float fx = 0.0f, fy = 0.0f;
-	int port = 0;
-	if (!p2_host_pointer_aim(&fx, &fy, &port) || port < 0 || port >= PAD_MAX_CONTROLLERS) {
-		return;
-	}
 	// Online play sends only buttons, sticks and triggers (mppm::session::Input, 8 bytes a seat), so
 	// the aim would not reach the other peers: Classic aim there until the wire carries it. Record
 	// and replay runs keep the whole PADStatus (net.cpp encode_slot), so they are fine.
-	if (p2_net_active() && !p2_net_harness()) {
+	const bool online = p2_net_active() && !p2_net_harness();
+	const bool field  = !online && p2_game_field_play() != 0;
+	// Mouse Look (p2_mouse_look.h) also needs to know when play stops, to let the pointer go.
+	P2MouseLook look = {};
+	static bool sHeldL = false;
+	const bool heldL   = (status[p2_host_mouse_port()].button & PAD_TRIGGER_L) != 0;
+	const bool looking = p2_host_mouse_look(field ? 1 : 0, heldL && !sHeldL ? 1 : 0, &look) != 0;
+	sHeldL             = heldL;
+	if (!field) {
 		return;
 	}
-	if (!p2_game_field_play()) {
+	float fx = look.fx, fy = look.fy;
+	int port = look.port;
+	if (!looking && p2_host_pointer_aim(&fx, &fy, &port)) {
+		look.aim = 1;
+	}
+	if ((!look.aim && !look.look) || port < 0 || port >= PAD_MAX_CONTROLLERS) {
 		return;
 	}
 	Game::Navi* navi = navi_for_port(port);
@@ -162,13 +192,29 @@ extern "C" void p2_game_pointer_aim(PADStatus* status)
 	if (navi == nullptr || pad.err != PAD_ERR_NONE || Game::naviMgr->mNaviParms == nullptr) {
 		return;
 	}
+	if (look.look) {
+		pad.button |= p2look::kFlag;
+		pad.triggerLeft  = look.turn;
+		pad.triggerRight = look.tilt;
+	}
 	Vector3f ground;
-	if (!ground_under_pointer(navi, fx, fy, ground)) {
+	const float maxRadius = Game::naviMgr->mNaviParms->mNaviParms.mMaxCursorMoveRadius();
+	if (!look.aim
+	    || !(look.relative ? ground_from_view(navi, fx, fy, maxRadius, ground) : ground_under_pointer(navi, fx, fy, ground))) {
 		return;
 	}
 	const Vector3f naviPos = navi->getPosition();
-	const float maxRadius  = Game::naviMgr->mNaviParms->mNaviParms.mMaxCursorMoveRadius();
-	const p2pointer::Packed packed = p2pointer::pack(ground.x - naviPos.x, ground.z - naviPos.z, maxRadius);
+	float offX             = ground.x - naviPos.x;
+	float offZ             = ground.z - naviPos.z;
+	if (look.look) {
+		// The view this was picked in turns to the right by `turn` this tick; take the cursor along.
+		const float turn = p2look::unpack(look.turn);
+		const float s = pikmin2_sinf(turn), c = pikmin2_cosf(turn);
+		const float x = offX * c - offZ * s;
+		offZ          = offX * s + offZ * c;
+		offX          = x;
+	}
+	const p2pointer::Packed packed = p2pointer::pack(offX, offZ, maxRadius);
 	pad.analogA = packed.angle;
 	pad.analogB = packed.radius;
 

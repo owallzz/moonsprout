@@ -59,8 +59,11 @@ bool sEngaged = false;
 
 } // namespace
 
+extern "C" int p2_host_mouse_port(void) { return mouse_port(); }
+
 extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
-    if (!mppm::settings().input.pointerAim.get()) {
+    // Mouse Look's Hold to Look aims the same way while its button is up.
+    if (!mppm::settings().input.pointerAim.get() && mppm::settings().input.mouseLook.get() != mppm::MouseLook::Hold) {
         sEngaged = false;
         sLastX   = -1.0f;
         return 0;
