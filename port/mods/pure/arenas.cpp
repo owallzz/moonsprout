@@ -120,6 +120,8 @@ ArenaList parse_arenas(std::string_view text)
 		file("cave", true, &a.cave);
 		file("layout", true, &a.layout);
 		file("picture", false, &a.picture);
+		// check_picture looks at the .bti files only, and the game draws whatever file is named here.
+		if (!a.picture.empty() && !ascii_lower(a.picture).ends_with(".bti")) fail(where + "\"picture\" must be a .bti file.");
 		number("spicy", 0, 99, &a.spicy);
 		number("bitter", 0, 99, &a.bitter);
 		number("marbles", 1, 7, &a.marbles);

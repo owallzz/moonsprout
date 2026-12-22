@@ -92,6 +92,7 @@ MODS_TEST(arena_list_values)
 	MODS_CHECK_EQ(arena_layout_path(d), std::string("/user/Abe/vs/pit_edit.txt"));
 	MODS_CHECK_EQ(arena_picture_path(d), std::string());
 
+	MODS_CHECK_EQ(parse_arenas(one(R"(,"seconds":3600)")).arenas.at(0).seconds, 3600);
 	l = parse_arenas(one(R"(,"picture":"pit.bti","spicy":0,"bitter":9,"marbles":1,"seconds":300)"));
 	MODS_CHECK(l.errors.empty() && l.arenas.size() == 1);
 	const Arena a = l.arenas.at(0);
@@ -124,8 +125,11 @@ MODS_TEST(arena_list_rejects)
 	for (const std::string& file : {std::string("../a.txt"), std::string("a/b.txt"), std::string("a b"), std::string(61, 'a')}) {
 		MODS_CHECK(rejects(R"({"arenas":[{"name":"Pit","cave":")" + file + R"(","layout":"b.txt"}]})", "must be a file name"));
 	}
+	// Only .bti files are checked before the game draws them.
+	MODS_CHECK(rejects(one(R"(,"picture":"pit.txt")"), "must be a .bti file"));
+	MODS_CHECK(parse_arenas(one(R"(,"picture":"Pit.BTI")")).errors.empty());
 	for (const char* bad : {R"("marbles":0)", R"("marbles":8)", R"("spicy":-1)", R"("bitter":100)", R"("seconds":1.5)", R"("seconds":"9")",
-	                        R"("seconds":18446744073709551615)"}) {
+	                        R"("seconds":3601)", R"("seconds":18446744073709551615)"}) {
 		MODS_CHECK(rejects(one(std::string(",") + bad), "must be a whole number"));
 	}
 }
