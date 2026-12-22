@@ -3,6 +3,7 @@
 // hashes (design 4.1, 4.5, 4.7, 4.8). Pure: no Aurora, SDL or p2_net (the build id is a parameter).
 
 #include "p2_mods.hpp"
+#include "scale.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,8 @@ struct FileRec {
 	uint64_t size = 0;
 	bool hashed   = false;   // read and hashed by the scan
 	Hash sha{};
+	std::vector<ScaleValue> scale; // not empty: no file on disk; the mount multiplies these numbers in
+	                               // the file below it, and size and sha are of scale_rule_text
 };
 
 // A Scan plus the file records of each mod (files[i] belongs to scan.mods[i]).
@@ -46,9 +49,15 @@ struct ScanOptions {
 	bool readAll   = true;  // also read and hash the files of mods that are not on (the launcher's
 	                        // view, at most 512 MiB of them in all); false checks them by name
 	                        // and size only (the mount)
+	std::filesystem::path bundledDir; // the mods that come with the game, one folder per mod like the
+	                        // mods folder (load_order.txt there is not read); empty or missing: none
+	bool namesOnly = false; // read no file content at all except the arena list: enough for
+	                        // Scan::arenas; the hashes mean nothing
 };
 
-// Reads the mods folder `dir` (design 4.1-4.6, 4.8). `buildVersion` is MPPM_VERSION_STRING. Fills
+// Reads the mods folder `dir` (design 4.1-4.6, 4.8) and the bundled mods (options.bundledDir). A
+// bundled mod is on only when load_order.txt of `dir` lists it; a mod folder in `dir` with the same
+// id is used instead of it. `buildVersion` is MPPM_VERSION_STRING. Fills
 // every Scan field, including conflicts, setBytes and modsHash (finish_set). Never throws.
 FullScan scan_dir(const std::filesystem::path& dir, std::string_view buildVersion, const ScanOptions& options);
 
@@ -80,6 +89,7 @@ std::string archive_of_key(std::string_view key);
 struct KeyedMod {
 	std::string id;
 	std::vector<std::string> keys;
+	std::vector<std::string> scaled; // ModInfo::scaledKeys, sorted
 };
 
 // Which mod's file is used for each key, the mods given in load order (README 5 and 6): the last
@@ -95,6 +105,9 @@ std::vector<Conflict> find_conflicts(const std::vector<KeyedMod>& mods);
 
 // The folder warning for a mod folder whose name is not a mod id (it can never be listed or load).
 extern const char* const kBadFolderName;
+
+// The warning on a mod in the mods folder that takes the place of a bundled mod with the same id.
+extern const char* const kReplacesBundled;
 
 // Problems of mods that are not on which the mount still logs (enabled mods log all theirs): a
 // folder whose name is not a mod id, and a load_order.txt line whose folder is missing. Pairs of

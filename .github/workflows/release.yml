@@ -110,6 +110,39 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # One .flatpak file that players install by hand (docs/FLATPAK.md). Nothing goes to Flathub.
+  flatpak:
+    name: Flatpak x86_64
+    needs: meta
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08@sha256:da1a416ff36581a49002a90a5c02450b0b402f3c7334a3810e359d845ae293dd
+      options: --privileged # flatpak-builder makes its own sandboxes; it cannot mount rofiles-fuse here
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          submodules: recursive
+      - name: Own the checkout # git refuses to read another user's repository
+        run: chown -R "$(id -u)" .
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build-flatpak/state/ccache
+          key: ccache-flatpak-x86_64-${{ github.run_id }}
+          restore-keys: ccache-flatpak-x86_64-
+      # package-flatpak.sh also checks the version and the WebSocket backend.
+      - name: Build and package
+        shell: bash
+        run: |
+          tools/release/package-flatpak.sh "${{ needs.meta.outputs.version }}" dist --install-deps-from=flathub --disable-rofiles-fuse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: dist/*
+          if-no-files-found: error
+
   windows:
     name: Windows x64
     needs: meta
@@ -347,7 +380,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [meta, linux, windows, macos, macos-universal, android]
+    needs: [meta, linux, flatpak, windows, macos, macos-universal, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

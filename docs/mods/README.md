@@ -36,6 +36,10 @@ Mods live in the `mods` folder inside the Moonsprout data folder:
 
 The Mods window in the start menu has an **Open Mods Folder** button.
 
+Some mods come with Moonsprout. They are in its program folder, not in this one, and the Mods window
+lists them too ("Comes with Moonsprout"). If you install a mod with the same id as one of them, the
+copy in your mods folder is used and the Mods window says so.
+
 ```
 mods/
   load_order.txt                          which mods are on, and their order
@@ -61,7 +65,8 @@ mods/
 |---|---|---|
 | `id` | yes | 1 to 64 characters of `a-z`, `0-9` and `-`. Must equal the folder name. |
 | `version` | yes | `MAJOR.MINOR.PATCH`, for example `1.2.0`. An optional `-pre` or `+build` part may follow. At most 32 characters. |
-| `files` | yes | A list of 1 to 4096 paths. Every file the mod ships must be listed. |
+| `files` | yes, unless `scale` is there | A list of 1 to 4096 paths. Every file the mod ships must be listed. |
+| `scale` | no | Numbers to multiply in files from the player's disc. See section 5a. |
 | `name` | no | The name shown in the launcher, 1 to 64 characters. Default: the id. |
 | `mppm` | no | The oldest Moonsprout the mod works with: `>=0.1`, `>=0.1.0` or `>=1`. |
 | `author` | no | At most 64 characters. |
@@ -132,6 +137,35 @@ What works in this version:
   - One mod may replace an archive and also list inner files of it; its inner files go on top of
     its own archive.
 
+## 5a. Multiplying numbers without shipping a file
+
+A mod can multiply numbers in the game's parameter files (the `{fp00} 4 200.000000` kind, such as
+`enemyparm.txt`). Moonsprout reads the file from the player's own disc when the game starts and changes
+only those numbers. So the mod holds none of the game's data, and it works on top of other mods.
+
+```json
+"scale": [
+  {
+    "files": ["archives/enemy/parm/enemyParms.szs/kochappy/enemyparm.txt"],
+    "values": { "2": { "fp00": 1.5, "fp24": 2 } }
+  }
+]
+```
+
+- `files`: one or more files inside archives. Loose files cannot be scaled yet.
+- `values`: for each group, the ids to multiply. A group is one `{ }` block of the file, counted from 1
+  (the same id can mean something else in the next block). In `enemyparm.txt`, group 2 holds what all
+  enemies have (`fp00` health, `fp24` attack damage) and group 3 the enemy's own values.
+- A multiplier is a number from 0.001 to 100 with at most 3 decimals. A whole number in the file stays
+  whole.
+- A file may be listed once in a mod, in `files` or in `scale`.
+- If the file lacks one of the values, the mod does not load.
+- Load order: the numbers are taken from the mod before it that changes the same file, or from the disc
+  ("X overrides Y: … (scales its numbers)"). A mod after it that replaces the file or the whole archive
+  wins, and the multipliers are not used. Two mods that scale the same number multiply it twice.
+
+The Hard Mode mod that comes with Moonsprout (`port/launcher/res/mods/hard-mode/mod.json`) is an example.
+
 ## 6. Load order and conflicts
 
 `load_order.txt` lists the mods that are on, one id per line:
@@ -152,7 +186,7 @@ better-caves
 
 When two mods that are on change the same file (the same key), the mod lower in the list wins.
 The launcher shows this as "**X overrides Y**: user/abe/vs/stages.txt". File contents are never
-merged: the whole file comes from the winner.
+merged: the whole file comes from the winner. (The exception is `scale`, section 5a.)
 
 ## 7. Checks and limits
 
@@ -162,6 +196,8 @@ Moonsprout checks some known files before it loads a mod.
 |---|---|---|
 | `user/Abe/vs/stages.txt` | The first number equals the number of `{ }` blocks, from 1 to 10. The stage select shows at most 10. | Error |
 | `user/Matoba/challenge/stages.txt`, `kfes-stages.txt` | The same count, at least 30. | Error |
+| `user/mppm/vs/arenas.json` | See [Adding Battle arenas](#adding-battle-arenas). | Error |
+| `.bti` in `user/mppm/vs/` | A CMPR picture, each side a multiple of 8 and at most 1024. | Error |
 | Any loose `.szs` or `.arc` | Starts with `Yaz0` or `RARC`. | Error |
 | `.txt` and `.ini` | No NUL byte; `{` and `}` pair up (after `#` comments are removed). | Warning |
 
@@ -238,6 +274,57 @@ to the mod's id), and a `-<id>` line in `load_order.txt` whose folder is missing
 `tools/mods/modhash.py` checks a mods folder without starting the game. It prints the same kind of
 lines and the mods hash. Run it with `python3 -I tools/mods/modhash.py <mods folder>`.
 
+## Adding Battle arenas
+
+`stages.txt` holds the disc's 10 stages and no more. A mod adds arenas after them with a file of its
+own, `files/user/mppm/vs/arenas.json`:
+
+```json
+{
+  "arenas": [
+    {
+      "name": "Crossroads",
+      "cave": "my_crossroads.txt",
+      "layout": "my_crossroads_edit.txt",
+      "picture": "crossroads.bti",
+      "marbles": 7
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Needed. 1 to 24 letters, spaces and `' & ! ? -`. The game's title font has no digits. |
+| `cave` | Needed. The cave file, in `user/Mukki/mapunits/caveinfo/`. |
+| `layout` | Needed. The map layout, in `user/Abe/vs/`. |
+| `picture` | The stage select picture, in `user/mppm/vs/`: a `.bti` in CMPR format. The disc's are 336 x 240. |
+| `spicy`, `bitter` | Sprays each side starts with, 0 to 99. Normally 2. |
+| `marbles` | Yellow marbles, 1 to 7. Normally 7. Four win, so with fewer than 7 it can happen that neither side gets there. |
+| `seconds` | Time limit, 0 to 5999. Normally 0, no limit. |
+
+There can be 16 arenas. If more than one mod has this file, the last one in the load order is used,
+as for any other file. Give your cave and layout files new names, so that the disc's stages stay as
+they are.
+
+A layout is a text file (`#` starts a comment): `1.0`, the number of layouts, and for each layout the
+number of map units and one line per unit: name, quarter turns clockwise, x, y. With `1.0` the game
+never makes up a random map in its place.
+
+The game does not check a layout. A door that leads nowhere, overlapping units, a unit that is not in
+the cave's unit list or too few places for the marbles stop it. This tool finds those, and sides that
+are not equal. It reads the map units from your disc:
+
+```
+python3 tools/mods/check_arenas.py "<your disc>" "<mod folder>"
+```
+
+The Battle Arenas mod that comes with Moonsprout (`port/launcher/res/mods/battle-arenas/`) is a full
+example. `tools/mods/arenas_game_test.py` picks its arenas on the stage
+select and plays them in the game, alone and online. The log names the map of every battle
+(`mppm: battle map: …`), and its pieces too with `MPPM_BATTLE_MAP_LOG=1`. On the original stages, the
+right stick held left as the match starts makes a random map; an added arena keeps its layout.
+
 ## 11. Example
 
 A mod that changes the time limit of the first 2P Battle stage.
@@ -282,3 +369,36 @@ short-battles
 
 To share the mod, share the `short-battles` folder. Tell players to put it in their mods folder
 and turn it on in the Mods window.
+
+## 12. Adding a mod to Moonsprout itself
+
+For contributors. A bundled mod is an ordinary mod folder in the repository:
+
+```
+port/launcher/res/mods/<id>/mod.json
+port/launcher/res/mods/<id>/files/...
+```
+
+That is all. The build copies `port/launcher/res/` next to the program and every package ships it
+(Windows, Linux, macOS; on Android the mods are unpacked from the APK to `<data>/bundled_mods/`).
+
+- **No game data.** Every file must be your own work. Never commit a file from the disc, or an
+  edited copy of one.
+- `name`, `author` and `description` are required here. The Mods window shows them.
+- File and folder names may not start with `.` or `_` (Android's packager leaves some of those out).
+- Raise `version` when the mod changes. The files are part of the online content hash, so git keeps
+  their line ends as they are (`.gitattributes`): commit the same bytes you tested.
+- `p2mods_selftest` checks every bundled mod (`bundled_mods_are_valid`), in CI too.
+
+Rules the game follows:
+
+- A bundled mod is **off** until the player turns it on. While it is off it changes nothing: no file,
+  no log line, and no part of the mods hash or the content hash, so players with and without it on
+  their list match online.
+- The player's choice is a line in their own `load_order.txt`, by id. An update of Moonsprout replaces
+  the mod's files and keeps the choice and the load order. So do not rename an id.
+- When it is on, it is a mod like any other: both players need it on, in the same order.
+- `load_order.txt` in `res/mods` is not read, and `--no-mods` turns bundled mods off too.
+
+To try one: build, turn it on in the Mods window, or start with a test folder whose `load_order.txt`
+has the id: `MPPM_MODS_DIR=<folder>`.
