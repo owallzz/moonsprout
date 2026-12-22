@@ -526,6 +526,16 @@ add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launc
 target_compile_features(speedrun_test PRIVATE cxx_std_20)
 target_include_directories(speedrun_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 
+# Presets and race lockout self-test (docs/launcher/PRESETS.md): `ninja -C build-pc preset_test`. Uses
+# the real settings table, in a scratch data folder.
+add_executable(preset_test EXCLUDE_FROM_ALL tests/preset_test.cpp port/launcher/preset_core.cpp
+        port/launcher/presets.cpp port/launcher/settings.cpp port/rando/pure/permalink.cpp)
+target_compile_features(preset_test PRIVATE cxx_std_20)
+target_include_directories(preset_test PRIVATE ${CMAKE_SOURCE_DIR}/port ${CMAKE_SOURCE_DIR}/port/launcher
+        ${CMAKE_SOURCE_DIR}/port/launcher/include ${CMAKE_SOURCE_DIR}/port/include ${CMAKE_BINARY_DIR}/generated)
+target_link_libraries(preset_test PRIVATE borealis::config borealis::io aurora::card ${AURORA_SDL3_TARGET}
+        nlohmann_json::nlohmann_json)
+
 # Seeded randomizer self-test (docs/RANDOMIZER.md): `ninja -C build-pc rando_test`, then run it.
 # Only the pure core (port/rando/pure/) and made-up fixtures: no game data.
 add_executable(rando_test EXCLUDE_FROM_ALL tests/rando_test.cpp port/rando/pure/prng.hpp port/rando/pure/permalink.cpp
@@ -590,6 +600,8 @@ add_test(NAME speedrun_test COMMAND speedrun_test)
 set_tests_properties(speedrun_test PROPERTIES LABELS unit)
 add_test(NAME rando_test COMMAND rando_test)
 set_tests_properties(rando_test PROPERTIES LABELS unit)
+add_test(NAME preset_test COMMAND preset_test)
+set_tests_properties(preset_test PROPERTIES LABELS unit)
 add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
