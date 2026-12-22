@@ -776,7 +776,7 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 | Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | later |
 | Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | later |
 | Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | later |
-| Modern Controls | Free Camera | `game.freeCamera` | bool | `false` | | RT | S | later |
+| Modern Controls | Free Camera | `game.freeCamera` | bool | `false` | | RT | S | v1.1 |
 
 **Pause While Menu Is Open**
 - Help: "Freeze the game while the mppm menu is open, so nothing happens to your Pikmin while you
@@ -856,6 +856,26 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   in the tick and the stick is camera-relative (ONLINE_MULTIPLAYER.md 2.10 item 4).
 - Help pane for the group: "Optional changes from later Pikmin games. They change how the game
   plays. In an online game the host's choice applies to everyone."
+
+**Free Camera**
+- Help: "The C-stick turns and tilts the camera. Hold R and push it up or down to zoom; a tap of R
+  still steps the zoom. Hold Z and use the C-stick to steer your Pikmin group. L goes back behind the
+  captain. Off keeps the original camera. In an online game the host's choice applies to everyone."
+- While it is on, two original functions make room: Z no longer switches to the overhead angle (tilt
+  there instead) and holding R for a second no longer goes to the close-up. The tilt runs from about 6
+  to 80 degrees and the zoom from 0.5 to 1.6 times the zoom level's own distance.
+- Hook: `PlayCamera::updateFreeCamera` (`M:src/plugProjectNishimuraU/playCamera.cpp`) changes the
+  camera's goals after the original logic has set them and before `updateParms` moves toward them, so
+  the smoothing, the framing of the squad, the ground check and the shakes stay the game's. The
+  stepping is in `M:port/include/p2_free_camera.h`. `Navi::makeCStick` ignores the C-stick unless Z
+  is held. Scripted cameras and pauses (`mCanInput` off) are left alone.
+- Synced: the camera moves in the tick (`p2_net_sim_tick_begin`), the control stick is relative to
+  it, and with this on the C-stick no longer steers the group. All of it follows from the exchanged
+  pad state, so nothing new goes over the wire. The checksum covers the setting while it is on.
+- Every bound C-stick input works, the keyboard's too. Mouse orbit is not offered: the mouse has no
+  way into the exchanged pad state other than as a stick, and Pointer Aim uses it.
+- Test hooks: `MPPM_FREE_CAMERA_LOG=1` prints each captain's turn, tilt and zoom twice a second.
+  Harness runs lock the setting off unless `MPPM_NET_SYNCED={"game.freeCamera":true}` is set.
 
 Backlog, not specified here: autosave control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD
 scale.
