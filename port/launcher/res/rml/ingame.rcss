@@ -90,6 +90,11 @@ body.in-game-bar.fit-5 popup {
     padding: 0 10dp;
 }
 
+body.in-game-bar.fit-6 popup tab-bar tab {
+    margin: 8dp 1dp;
+    padding: 0 6dp;
+}
+
 /* ---- Overlay corner stack: FPS pill and cheats badge ---- */
 
 hud-corner {

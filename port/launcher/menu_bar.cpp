@@ -59,8 +59,8 @@ MenuBar* sMenuBar = nullptr;
 // How far the bar gives way when it does not fit the viewport (Original aspect on a wide window
 // confines the UI to the 4:3 picture; small windows): each level keeps the ones before it.
 //   1: tighter tabs   2: no clock   3: tighter caps and divider   4: no FPS (the overlay pill
-//   still has it)   5: no sprout mark
-constexpr int kMaxFitLevel = 5;
+//   still has it)   5: no sprout mark   6: the tightest tabs, so all eight entries fit 960 dp
+constexpr int kMaxFitLevel = 6;
 
 // A danger modal whose confirming (last) button is red too (DESIGN 5.11).
 class DangerModal final : public Modal {

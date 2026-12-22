@@ -59,7 +59,9 @@ select-button:disabled:focus-visible {
 button {
     min-height: 44dp;
     padding: 10dp 22dp;
-    border-radius: 999dp;
+    /* Just under half the height. At exactly half, the two end caps meet on one line, and at a
+     * fractional scale RmlUi fills that line twice: a hairline through the button. */
+    border-radius: 21dp;
     font-family: var(--font-family-heading);
     font-weight: 600;
     font-size: var(--font-size-xl);
@@ -403,7 +405,8 @@ select-button.bool-button[on] track-fill {
 
 select-button.bool-button[on] knob {
     background-color: #FFFFFF;
-    transform: translateX(24dp);
+    /* Its own width, in percent: RmlUi keeps the old length of a dp transform when the scale changes. */
+    transform: translateX(100%);
     transition: transform 0.2s back-out, background-color 0.12s cubic-out;
 }
 

@@ -93,10 +93,6 @@ window.saves button:not(.icon-button) {
 }
 
 @media (max-height: 640dp) {
-    window.saves pane.list {
-        flex: 1 1 0;
-    }
-
     save-header heading {
         font-size: var(--font-size-4xl);
     }
