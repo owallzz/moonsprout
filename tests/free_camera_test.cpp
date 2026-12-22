@@ -4,6 +4,9 @@
 
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
 
 namespace {
 
@@ -18,6 +21,25 @@ void check(bool ok, const char* what)
 }
 
 constexpr float kTick = 1.0f / 30.0f;
+
+// Opt-in: off by default, and nothing that sets options for the player (the first-run presets, the
+// config migration) mentions it. Read from the sources, since the settings need the whole launcher.
+std::string source(const char* path)
+{
+    std::ifstream in(std::string(MPPM_SOURCE_DIR "/") + path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+void test_opt_in()
+{
+    const std::string settings = source("port/launcher/settings.cpp");
+    const std::string presets  = source("port/launcher/ui/preset.cpp");
+    const std::string launcher = source("port/launcher/launcher.cpp");
+    check(!settings.empty() && !launcher.empty() && presets.find("kModernValues") != std::string::npos, "reads the sources");
+    check(settings.find("{\"game.freeCamera\", false}") != std::string::npos, "the free camera is off by default");
+    check(presets.find("freeCamera") == std::string::npos, "no preset sets it");
+    check(launcher.find("freeCamera") == std::string::npos, "nor does the config migration");
+}
 
 } // namespace
 
@@ -62,6 +84,7 @@ int main()
     for (int i = 0; i < 300; ++i) step(s, 0.0f, -1.0f, true, kTick);
     check(s.zoom == kMaxZoom, "furthest zoom");
 
+    test_opt_in();
     if (sFailures == 0) {
         std::printf("free_camera_test: all passed\n");
         return 0;

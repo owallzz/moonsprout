@@ -557,6 +557,7 @@ target_include_directories(pointer_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/inc
 add_executable(free_camera_test EXCLUDE_FROM_ALL tests/free_camera_test.cpp)
 target_compile_features(free_camera_test PRIVATE cxx_std_20)
 target_include_directories(free_camera_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+target_compile_definitions(free_camera_test PRIVATE "MPPM_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 
 # Menu mouse self-test (port/include/p2_menu_mouse.h: pointer mapping, hit test, walk / click / wheel):
 # `ninja -C build-pc menu_mouse_test`, then run it.
