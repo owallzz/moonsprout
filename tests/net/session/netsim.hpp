@@ -49,6 +49,7 @@ struct Options {
 	int impairPeer     = -1;
 	mppm::net::Impair impairNew;
 	int64_t impairChange2At = 0;            // and back to its spec at this time
+	bool impairSendOnly = false;            // only what the peer sends, not what the host sends (to everyone)
 	bool longStart     = false;             // a START far above one datagram (Synced JSON and mod list)
 	uint32_t kickAt    = 0;                 // the host removes member `kickMember` after consuming this tick
 	uint32_t kickMember = 0;

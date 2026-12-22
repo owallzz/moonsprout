@@ -513,7 +513,7 @@ transport, server and launcher packages are merged.
 | Item | What and why |
 |---|---|
 | D12 path | max downlink over **all** seated players, this one included (see "Input delay"). |
-| D10 start barrier | The inject itself is barrier 1 at tick 0: Battle and Challenge have no nonsim region after it. Barriers carry a number (`loadCount` in INPUT, `count` in RELEASE, `releaseCount` in BUNDLE) so two loads at one tick cannot deadlock. INPUT is 50 + 8n bytes (design: 52 + 8n); BUNDLE keeps its 64-byte header (2 bytes for the count, 4 reserved). |
+| D10 start barrier | The inject itself is barrier 1 at tick 0: Battle and Challenge have no nonsim region after it. Barriers carry a number (`loadCount` in INPUT, `count` in RELEASE, `releaseCount` in BUNDLE) so two loads at one tick cannot deadlock. INPUT is 50 + 10n bytes (design: 52 + 8n); BUNDLE keeps its 64-byte header (2 bytes for the count, 4 reserved). |
 | CHUNK (type 13) | The transport caps a datagram at 1200 bytes; START (design: up to 2.3 KB) and a full LOBBY go in parts. |
 | Offset filter | Mean of the samples within 1.5 ms of the minimum RTT over 2 s, smoothed: the plain minimum-RTT sample missed the 0.5 ms requirement with 8 ms jitter (1.5 ms). |
 | Blame | Grace periods (16 s after START, 4 s after any change), none right after a release or for the host's own long ticks: the stage load's long ticks raised d for good otherwise (no barrier lowers it again in a Battle). |

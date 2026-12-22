@@ -241,12 +241,12 @@ Result run(const Options& o)
 		if (o.impairPeer >= 0 && !changed1 && o.impairChangeAt && trueNow - startTime >= o.impairChangeAt) {
 			changed1 = true;
 			peers[o.impairPeer]->tr->set_impair(o.impairNew);
-			if (o.impairPeer != 0) peers[0]->tr->set_impair(o.impairNew); // both directions of that path
+			if (o.impairPeer != 0 && !o.impairSendOnly) peers[0]->tr->set_impair(o.impairNew); // both directions of that path
 		}
 		if (o.impairPeer >= 0 && !changed2 && o.impairChange2At && trueNow - startTime >= o.impairChange2At) {
 			changed2 = true;
 			peers[o.impairPeer]->tr->set_impair(peers[o.impairPeer]->spec.impair);
-			if (o.impairPeer != 0) peers[0]->tr->set_impair(peers[0]->spec.impair);
+			if (o.impairPeer != 0 && !o.impairSendOnly) peers[0]->tr->set_impair(peers[0]->spec.impair);
 		}
 		bool allDone = true;
 		for (auto& pp : peers) {

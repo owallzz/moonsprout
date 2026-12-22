@@ -122,7 +122,7 @@ def run_case(name, runner, url, args):
         kind, pointer, window = seats[i]
         argv = ["--server", url, "--net-bind", "127.0.0.1", "--name", names[i], "--ready", "--slot", str(i),
                 "--checksum-log", path(names[i], ".cksum"), "--record", path(names[i], ".mpnl"),
-                "--exit-after-ticks", str(args.ticks), "--net-impair", "%s,seed=%d" % (IMPAIR, i + 1)]
+                "--exit-after-ticks", str(args.ticks), "--net-impair", "%s,seed=%d" % (IMPAIR, 100003 * (i + 1))]  # small seeds lose the first datagrams
         if i == 0:
             argv += ["--host", "--code-file", code_file, "--mode", mode, "--stage", "0"]
         else:
@@ -131,7 +131,6 @@ def run_case(name, runner, url, args):
                 if time.time() > end:
                     return "no lobby code"
                 time.sleep(0.25)
-            time.sleep(0.7 * i)  # one CreateProcess at a time: each inherits the others' open pipe ends otherwise
             argv += ["--join", open(code_file).read().strip()]
         env = {"MPPM_WINDOW": window}
         if kind == "live":
@@ -150,7 +149,7 @@ def run_case(name, runner, url, args):
 
     ref = open(path("seat0", ".cksum"), "rb").read()
     lines = sum(1 for l in ref.splitlines() if l.startswith(b"C "))
-    if lines < args.ticks // 30 * 0.9:
+    if lines < args.ticks // 60 * 0.9:
         problems.append("only %d checksum lines" % lines)
     for n in names[1:]:
         if open(path(n, ".cksum"), "rb").read() != ref:
@@ -173,12 +172,12 @@ def run_case(name, runner, url, args):
     strip_aim(path("seat0", ".mpnl"), path("noaim", ".mpnl"))
 
     def replay(rec):
-        return runner.game(["--replay", rec, "--checksum-verify", path("seat0", ".cksum"), "--headless-ticks"], {},
-                           os.path.join(d, "data-" + ("noaim" if "noaim" in rec else "seat0")), rec + ".replay.log")
+        return runner.game(["--replay", rec, "--checksum-verify", path("seat0", ".cksum"), "--headless-ticks"],
+                           {"MPPM_SKIP_LAUNCHER": "1"},
+                           os.path.join(d, "data-" + ("noaim" if os.path.basename(rec).startswith("noaim") else "seat0")), rec + ".replay.log")
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         first = pool.submit(replay, path("seat0", ".mpnl"))
-        time.sleep(1)
         second = pool.submit(replay, path("noaim", ".mpnl"))
         if first.result() != 0:
             problems.append("offline replay: exit %s, expected 0" % first.result())

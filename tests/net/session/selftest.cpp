@@ -447,6 +447,13 @@ bool pointer_aim(std::vector<AimWindow> aim, uint32_t ticks, uint32_t lossPpm, b
 		} else {
 			s.spectator      = true;
 			s.impair.delayUs = 350000;
+			// For 5 s over 26 ticks go unacknowledged: its bundles fill the window, then it catches up.
+			o.impairChangeAt  = 20000000000LL;
+			o.impairChange2At = 25000000000LL;
+			o.impairPeer      = (int)i;
+			o.impairSendOnly  = true;
+			o.impairNew       = s.impair;
+			o.impairNew.delayUs = 1500000;
 		}
 		o.peers.push_back(s);
 	}
