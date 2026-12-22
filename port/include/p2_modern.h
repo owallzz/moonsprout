@@ -16,6 +16,7 @@ struct FakePiki;
 struct Navi;
 struct Piki;
 } // namespace Game
+struct PADStatus;
 
 // ---- Fast Pluck (game.fastPluck): port/game/modern/fast_pluck.cpp ----
 // FakePiki::updateWalkAnimation: playback speed (frames a second) of a motion that is not a walk
@@ -66,10 +67,25 @@ int p2_modern_next_job(Game::Piki* piki, int action, Game::Creature** target);
 // Brain::exec: true to give up a job the Pikmin cannot get to.
 bool p2_modern_chain_stuck(Game::Piki* piki);
 
+// ---- Swarm to Cursor, Lock-On and Charge (game.swarmToCursor, game.lockOn): port/game/modern/command.cpp ----
+// Pad button bits the original game never uses.
+#define P2_PAD_SWARM   0x2000
+#define P2_PAD_LOCK_ON 0x4000
+// Host side (port/launcher/modern_input_host.cpp): the ones held on `port` (1 swarm, 2 lock-on).
+// *taken: the GameCube buttons those controller buttons are bound to.
+extern "C" int p2_host_modern_buttons(int port, int swarm, int lockOn, unsigned short* taken);
+// JUTGamePad::read, before the netplay exchange: puts them in the pad state.
+extern "C" void p2_game_modern_pad(struct PADStatus* status);
+// Navi::makeCStick: true while the group is sent to the cursor; the direction to it from the captain.
+bool p2_modern_swarm(Game::Navi* navi, float* dirX, float* dirZ);
+// Navi::makeVelocity, once a tick: handles the button; true with the cursor's offset while locked on.
+bool p2_modern_lock_offset(Game::Navi* navi, float* offsetX, float* offsetZ);
+bool p2_modern_locked(Game::Navi* navi);
+void p2_modern_lock_reset(Game::Navi* navi);
+
 // ---- Scripted checks (MPPM_MODERN_TEST): port/game/modern/modern_test.cpp ----
 // From the story smoke test's pad hook while an area or cave is in play: 1 once a check has taken
 // over the input.
-struct PADStatus;
 extern "C" int p2_modern_test_pad(struct PADStatus* status);
 
 #endif // __cplusplus

@@ -565,6 +565,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Input While in Background | `input.backgroundInput` | bool | `true` | RT | L (X off while a menu is typing) | v1 |
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
+| (Gameplay, Modern Controls) | Swarm Button | `input.swarmButton` | enum `left-shoulder` / `right-shoulder` / `left-stick` / `right-stick` | `left-shoulder` | RT | L | v1.1 |
+| (Gameplay, Modern Controls) | Lock-On Button | `input.lockOnButton` | as above | `right-stick` | RT | L | v1.1 |
 | Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | v1.1 |
 | Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
@@ -771,8 +773,8 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 | Title Screen | Demo Movies When Idle | `game.idleDemo` | bool | `true` | | RT | L | v1.1 |
 | Title Screen | Season | `game.titleSeason` | enum | `original` | `original`, `spring`, `summer`, `autumn`, `winter` | RT (next visit) | L | v1.1 |
 | Experimental | Fast Forward (hold key) | `game.fastForward` | bool | `false` | | RT | X (off) | later |
-| Modern Controls | Swarm to Cursor | `game.swarmToCursor` | bool | `false` | | RT | S | later |
-| Modern Controls | Lock-On and Charge | `game.lockOn` | bool | `false` | | RT | S | later |
+| Modern Controls | Swarm to Cursor | `game.swarmToCursor` | bool | `false` | | RT | S | v1.1 |
+| Modern Controls | Lock-On and Charge | `game.lockOn` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | v1.1 |
@@ -894,6 +896,34 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   would drown them, and give up when something blocks the way.
 - Hooks: `Brain::exec` and `start` (`aiAction.cpp`), `Piki::checkInvokeAI` (`pikiAI.cpp`),
   `Piki::onInit` (`piki.cpp`).
+
+**Swarm to Cursor**
+- Help: "Hold the swarm button and your whole group moves to the cursor and stays there until you let
+  go. The button is set below. In an online game the host's choice applies to everyone."
+- The C-stick's own swarm still works. The group behaves as in a C-stick swarm: it grabs, digs and
+  fights what it runs into.
+- Hook: `Navi::makeCStick` (`navi.cpp`).
+
+**Lock-On and Charge**
+- Help: "Press the lock-on button near something to keep the cursor on it while you move. Press it
+  again to send every Pikmin in your group that can fight, carry or work on it. The whistle lets go.
+  The button is set below. In an online game the host's choice applies to everyone."
+- Locks on to the nearest target within 100 units of the cursor: an enemy (flying ones too, for
+  throwing at; they cannot be charged), or anything someone in the group has a job for. The cursor
+  keeps its normal reach. A charge sends no more carriers than fit, then lets go of the target.
+- The lock also ends when the target is gone, 400 units away, or the captain changes or is knocked
+  over, and in cutscenes. While locked on, it takes the place of stick and pointer aim.
+- Hook: `Navi::makeVelocity`, `Navi::onInit` (`navi.cpp`).
+
+**Swarm Button**, **Lock-On Button** (`input.swarmButton`, `input.lockOnButton`)
+- Left or right shoulder, or a click of the left or right stick. During play the button stops doing
+  what it is bound to in the controller window; menus keep it. Used only while the matching setting
+  above is on. GameCube controllers have only the right shoulder (Z).
+- Keyboard: V swarms, C locks on, unless that key is bound to something else.
+- Local. The game side sees two pad bits the original never uses (`P2_PAD_SWARM`, `P2_PAD_LOCK_ON`),
+  set before the netplay exchange, so they travel online and in replays with the other buttons.
+- Host: `M:port/launcher/modern_input_host.cpp`. Test hook: `MPPM_MODERN_BUTTONS=<mask>` holds them
+  down on Player 1's port (1 swarm, 2 lock-on).
 
 Backlog, not specified here: autosave control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD
 scale.

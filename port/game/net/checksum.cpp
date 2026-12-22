@@ -173,7 +173,7 @@ void hash_timers(P2NetChecksum& out)
 		h.i(gP2PikiCap); // cheat.pikminLimit; left out at the stock cap so the golden logs still match
 	}
 	// Modern Controls, left out while all are off for the same reason.
-	const int modern = (gP2Config.fastPluck ? 1 : 0) | (gP2Config.bluesOnlyInWater ? 2 : 0) | (gP2Config.taskChaining ? 4 : 0);
+	const int modern = (gP2Config.fastPluck ? 1 : 0) | (gP2Config.bluesOnlyInWater ? 2 : 0) | (gP2Config.taskChaining ? 4 : 0) | (gP2Config.swarmToCursor ? 8 : 0) | (gP2Config.lockOn ? 16 : 0);
 	if (modern != 0) {
 		h.i(modern);
 	}
