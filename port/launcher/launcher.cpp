@@ -610,6 +610,7 @@ void update() {
     test_set();
     test_pad();
     ui::test_presets();
+    ui::update_preset_dialogs();
     ui::update();
     integration::update();
     scene::update();

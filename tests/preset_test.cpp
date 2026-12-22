@@ -5,6 +5,7 @@
 #include "launcher/presets.hpp"
 
 #include <borealis/config.hpp>
+#include <borealis/io.hpp>
 #include <nlohmann/json.hpp>
 #include <p2_config.h>
 #include <p2_host.h>
@@ -215,11 +216,25 @@ static void test_library() {
     const fs::path shared = sDir / "shared.json";
     fs::copy_file(sDir / "presets" / a, shared);
     std::string imported;
-    CHECK(presets::import_from(shared.string(), &imported) && imported == "race-1-3.json");
+    CHECK(presets::import_from(borealis::io::fs_path_to_string(shared), &imported) && imported == "race-1-3.json");
     std::ofstream(shared, std::ios::trunc) << std::string(70000, ' ');
-    CHECK(!presets::import_from(shared.string()));
-    CHECK(!presets::import_from((sDir / "none.json").string()));
+    CHECK(!presets::import_from(borealis::io::fs_path_to_string(shared)));
+    CHECK(!presets::import_from(borealis::io::fs_path_to_string(sDir / "none.json")));
     CHECK(presets::remove(a) && !presets::remove(a));
+}
+
+// The kept settings have a place of their own beside the 200 presets.
+static void test_library_full() {
+    reset_all();
+    CHECK(presets::keep_previous());
+    size_t own = 0;
+    while (own < 300 && presets::add(presets::capture("Many"))) {
+        ++own;
+    }
+    const auto entries = presets::list().entries;
+    CHECK(entries.size() == 201 && entries.back().file == "_previous.json");
+    CHECK(presets::keep_previous());
+    fs::remove_all(sDir / "presets");
 }
 
 static void test_race() {
@@ -285,7 +300,7 @@ int main() {
     sDir = fs::temp_directory_path() / ("mppm-preset-test-" + std::to_string(stamp));
     fs::create_directories(sDir);
     // Before anything asks for the data folder (p2_data_dir.hpp), so the player's own is never touched.
-    SDL_setenv_unsafe("RECOMPLAUNCHER_DATA", sDir.string().c_str(), 1);
+    SDL_setenv_unsafe("RECOMPLAUNCHER_DATA", borealis::io::fs_path_to_string(sDir).c_str(), 1);
     settings();
     test_parse_rejects();
     test_names();
@@ -293,6 +308,7 @@ int main() {
     test_round_trip();
     test_untrusted_values();
     test_library();
+    test_library_full();
     test_race();
     test_race_problems();
     std::error_code ec;

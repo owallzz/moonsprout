@@ -42,10 +42,20 @@ std::optional<std::string> read_location(const std::string& location) {
     if (opened.status != borealis::io::Status::Ok || opened.file.size() > kMaxFileBytes) {
         return std::nullopt;
     }
-    std::string bytes(static_cast<size_t>(opened.file.size()), '\0');
-    if (opened.file.read(bytes.data(), bytes.size()) != bytes.size()) {
+    // Read to the end rather than size() bytes: a stream (an Android content:// provider) has no size.
+    std::string bytes(kMaxFileBytes + 1, '\0');
+    size_t length = 0;
+    while (length < bytes.size()) {
+        const auto got = static_cast<size_t>(opened.file.read(bytes.data() + length, bytes.size() - length));
+        if (got == 0) {
+            break;
+        }
+        length += got;
+    }
+    if (length > kMaxFileBytes || !opened.file.error().empty()) {
         return std::nullopt;
     }
+    bytes.resize(length);
     return bytes;
 }
 
@@ -58,14 +68,15 @@ Result write(const fs::path& path, const Preset& preset) {
     temp += ".tmp";
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out || !out.write(text.data(), static_cast<std::streamsize>(text.size())) || !out.flush()) {
-            out.close();
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.close();
+        if (out.fail()) {
             fs::remove(temp, ec);
             return {"The preset couldn't be written to the data folder."};
         }
     }
-    fs::rename(temp, path, ec);
-    if (ec) {
+    if (std::string error; !borealis::io::atomic_replace(temp, path, error)) {
+        std::fprintf(stderr, "mppm: preset: %s\n", error.c_str());
         fs::remove(temp, ec);
         return {"The preset couldn't be written to the data folder."};
     }
@@ -210,13 +221,15 @@ int apply(const Review& review, const std::set<std::string>& skip) {
 Library list() {
     Library out;
     std::error_code ec;
+    size_t own = 0; // the kept settings don't take one of the player's places
     for (fs::directory_iterator it(folder(), ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code fileError;
         if (it->path().extension() != kExtension || !it->is_regular_file(fileError)) {
             continue;
         }
-        if (out.entries.size() >= kMaxEntries) {
-            break;
+        const bool previous = it->path().filename() == kPreviousFile;
+        if (!previous && own >= kMaxEntries) {
+            continue;
         }
         const auto bytes = read_location(borealis::io::fs_path_to_string(it->path()));
         auto parsed = bytes ? parse(*bytes) : ParseResult{};
@@ -225,6 +238,7 @@ Library list() {
             continue;
         }
         out.entries.push_back({borealis::io::fs_path_to_string(it->path().filename()), std::move(*parsed.preset)});
+        own += previous ? 0 : 1;
     }
     // The kept settings last; the rest by name.
     std::ranges::sort(out.entries, [](const Entry& a, const Entry& b) {
@@ -244,7 +258,8 @@ std::string path_utf8(const std::string& file) {
 
 Result add(Preset preset, std::string* file) {
     const Library library = list();
-    if (library.entries.size() >= kMaxEntries) {
+    if (std::ranges::count_if(library.entries, [](const Entry& e) { return e.file != kPreviousFile; }) >=
+        static_cast<std::ptrdiff_t>(kMaxEntries)) {
         return {"There are too many presets. Delete some first."};
     }
     const std::string name = clean_name(preset.name);

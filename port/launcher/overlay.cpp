@@ -511,7 +511,8 @@ void Overlay::update_toasts() {
     float y = (mBarOpen ? kToastTopUnderBarDp : compact ? kToastTopCompactDp : kToastTopDp) * ratio;
     // Keep clear of the FPS pill / cheats badge when they share the top-right corner.
     if (mCorner->GetAttribute<Rml::String>("corner", "") == "tr" &&
-        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open")))
+        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open") ||
+            mRace->HasAttribute("open")))
     {
         y = std::max(y, ((mCornerUnderBar ? 92.0f : 12.0f) + 26.0f + 10.0f) * ratio);
     }
@@ -596,7 +597,8 @@ void Overlay::update_pipeline_progress() {
     } else {
         const float ratio = dp_ratio(mDocument);
         const bool sharesCorner = mCorner->GetAttribute<Rml::String>("corner", "") == "bl" &&
-                                  (mFps->HasAttribute("open") || mCheats->HasAttribute("open"));
+                                  (mFps->HasAttribute("open") || mCheats->HasAttribute("open") ||
+                                      mRace->HasAttribute("open"));
         mPipeline->SetProperty(Rml::PropertyId::Bottom,
             Rml::Property((sharesCorner ? 16.0f + 26.0f + 8.0f : 16.0f) * ratio, Rml::Unit::PX));
     }

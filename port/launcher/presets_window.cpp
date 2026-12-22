@@ -26,6 +26,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -141,6 +143,15 @@ bool import_location(const std::string& location) {
     return true;
 }
 
+// A file dialog answers while SDL pumps events, with the game's threads running, or on a thread of
+// its own: the answer waits here for update_preset_dialogs, where the UI may be touched.
+struct DialogDone {
+    bool exported = false; // an export's answer, else an import's
+    borealis::file_select::Result result;
+};
+std::mutex sDialogMutex;
+std::optional<DialogDone> sDialogDone;
+
 void begin_import() {
     if (borealis::file_select::busy()) {
         return;
@@ -149,11 +160,8 @@ void begin_import() {
     options.parentWindow = aurora::window::get_sdl_window();
     options.filters      = {{"Presets", "json"}, {"All files", "*"}};
     borealis::file_select::open_file(std::move(options), [](borealis::file_select::Result result) {
-        if (result.status == borealis::file_select::Status::Selected && !result.locations.empty()) {
-            import_location(result.locations.front());
-        } else if (result.status == borealis::file_select::Status::Failed) {
-            show_error("The file picker couldn't be opened.");
-        }
+        std::lock_guard lk(sDialogMutex);
+        sDialogDone = DialogDone{false, std::move(result)};
     });
 }
 
@@ -167,11 +175,8 @@ void begin_export(const presets::Entry& entry) {
     options.suggestedName  = presets::file_stem(entry.preset.name) + ".json";
     options.filters        = {{"Preset", "json"}};
     borealis::file_select::export_file(std::move(options), [](borealis::file_select::Result result) {
-        if (result.status == borealis::file_select::Status::Selected) {
-            toast("success", "Preset exported", "Send the file to anyone who wants these settings.");
-        } else if (result.status == borealis::file_select::Status::Failed) {
-            show_error("The preset couldn't be exported.");
-        }
+        std::lock_guard lk(sDialogMutex);
+        sDialogDone = DialogDone{true, std::move(result)};
     });
 }
 
@@ -317,7 +322,9 @@ void PresetsWindow::build_current(Pane& pane) {
         append_text_element(overview, "small",
                             "A race is on. The settings that change the game are locked until you end it. Every racer "
                             "should see the same race code in the corner once the game starts.");
-        pane.add_button(ControlledButton::Props{.text = "End Race", .isDisabled = &in_game}).on_pressed([] {
+        pane.add_button(ControlledButton::Props{.text = "End Race", .isDisabled = [] {
+            return in_game() || p2_net_active();
+        }}).on_pressed([] {
             confirm("End race", "Unlock the settings and go back to your own?", "End Race", [] { end_race(); });
         });
         if (in_game()) {
@@ -479,7 +486,10 @@ void PresetsWindow::build_preset(Pane& pane, const presets::Entry& entry) {
     append_text_element(pane.root(), "file-path", presets::path_utf8(entry.file));
 
     pane.add_section("Danger Zone");
-    auto& remove = pane.add_button("Delete Preset...");
+    auto& remove = pane.add_button(ControlledButton::Props{
+        .text       = "Delete Preset...",
+        .isDisabled = [] { return borealis::file_select::busy(); }, // it may be the file being exported
+    });
     remove.root()->SetClass("danger", true);
     remove.on_pressed([file = entry.file] {
         confirm("Delete preset", "Delete this preset? This can't be undone. Your settings stay as they are.", "Delete",
@@ -495,9 +505,34 @@ void PresetsWindow::build_preset(Pane& pane, const presets::Entry& entry) {
 void PresetsWindow::update() {
     if (mGeneration != sGeneration) {
         rebuild_content();
-        focus();
+        if (top_document() == this) { // not from under a dialog
+            focus();
+        }
     }
     Window::update();
+}
+
+void update_preset_dialogs() {
+    using borealis::file_select::Status;
+    std::optional<DialogDone> done;
+    {
+        std::lock_guard lk(sDialogMutex);
+        done.swap(sDialogDone);
+    }
+    if (!done) {
+        return;
+    }
+    const auto& result = done->result;
+    // SDL's zenity backend reports a cancel as one empty location.
+    const bool chosen = result.status == Status::Selected &&
+                        (result.locations.empty() ? done->exported : !result.locations.front().empty());
+    if (chosen && done->exported) {
+        toast("success", "Preset exported", "Send the file to anyone who wants these settings.");
+    } else if (chosen) {
+        import_location(result.locations.front());
+    } else if (result.status == Status::Failed || result.status == Status::Unsupported) {
+        show_error(done->exported ? "The preset couldn't be exported." : "The file picker couldn't be opened.");
+    }
 }
 
 void open_presets_window(std::string selected) {

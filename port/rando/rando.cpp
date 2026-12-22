@@ -46,6 +46,7 @@ Flags sFlags;
 
 bool sPrepared = false;
 bool sApplied  = false;
+bool sRace     = false; // a race was on at p2_rando_prepare
 std::optional<mppm::rando::Config> sConfig; // from p2_rando_prepare
 bool sOn      = false;
 bool sOnions  = false;
@@ -169,10 +170,16 @@ extern "C" void p2_rando_prepare(void)
 {
 	if (sPrepared) return;
 	sPrepared = true;
+	sRace     = mppm::launcher::rando_settings().race;
 	sConfig   = pick_config();
 	// The content tag goes in before the mods' mount reports this run's content, so online peers and
 	// a replay's content check see the randomizer from the first report on.
 	if (sConfig) mppm::mods::set_extra_content("rando@" + rp::encode_permalink(*sConfig));
+}
+
+extern "C" int p2_rando_restart_pending(void)
+{
+	return sPrepared && sFlags.given && mppm::launcher::rando_settings().race != sRace ? 1 : 0;
 }
 
 extern "C" int p2_rando_apply(void)

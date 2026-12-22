@@ -45,6 +45,10 @@ void open_presets_window(std::string selected = {});
 bool is_preset_file(const std::string& path);
 void import_preset_file(const std::string& path, bool open);
 
+// Every frame: acts on the answer of an import or export file dialog, also when the window that
+// asked is gone.
+void update_preset_dialogs();
+
 // Test hook (raw environment), every frame: MPPM_TEST_PRESET="<sec>|<command>[|<text>];..." runs
 // save|<name>, import|<path>, use|<name>, race|<name>, end-race, open|<name>, close and code that
 // many seconds after the first launcher frame, and logs `mppm: test: preset ...`.
