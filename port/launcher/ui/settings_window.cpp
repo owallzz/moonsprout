@@ -653,6 +653,7 @@ bool var_modified(const VarBase& var) {
     check(static_cast<TitleSeason*>(nullptr));
     check(static_cast<CutsceneSkip*>(nullptr));
     check(static_cast<CaveSaves*>(nullptr));
+    check(static_cast<MouseLook*>(nullptr));
     check(static_cast<GlassEffects*>(nullptr));
     check(static_cast<SceneArea*>(nullptr));
     check(static_cast<SceneTime*>(nullptr));
@@ -2009,6 +2010,25 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
                     "over the game. Online games use Classic aim for now.",
         });
+    rows.choices(s.input.mouseLook,
+        {{MouseLook::Off, "Off"}, {MouseLook::Hold, "Hold to Look"}, {MouseLook::Direct, "Look and Aim"},
+            {MouseLook::Push, "Push the Edge"}},
+        {
+            .label = "Mouse Look",
+            .help = "The mouse turns the camera as well as aiming. Hold to Look: the mouse aims, and turns "
+                    "the camera while you hold the right button (the middle one if you bound the right). "
+                    "Look and Aim: moving the mouse turns the camera and the throw cursor stays ahead of "
+                    "you; up and down move it farther or nearer. Push the Edge: the cursor moves freely "
+                    "around the captain, and pushing it past its reach turns the camera. Not used in "
+                    "online games for now.",
+        });
+    rows.number(s.input.mouseLookSpeed, {.min = 10, .max = 400, .step = 10, .suffix = "%"},
+        {
+            .label = "Mouse Look Speed",
+            .help = "How far the camera turns when you move the mouse.",
+            .isDisabled = [] { return settings().input.mouseLook.get() == MouseLook::Off; },
+            .disabledNote = "Choose a Mouse Look option first.",
+        });
     rows.toggle(s.input.menuPointer,
         {
             .label = "Mouse in Game Menus",
@@ -2091,6 +2111,16 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
             .help = "The game saves on the way into a cave and before each new floor. Entrance Only saves "
                     "just when you go in; Off never saves in caves, so quitting mid-cave goes back to your "
                     "last save above ground.",
+        });
+
+    rows.section("Modern Controls");
+    rows.toggle(s.game.freeCamera,
+        {
+            .label = "Free Camera",
+            .help = "The C-stick turns and tilts the camera. Hold R and push it up or down to zoom; a tap "
+                    "of R still steps the zoom. Hold Z and use the C-stick to steer your Pikmin group. L "
+                    "goes back behind the captain. Off keeps the original camera. In an online game the "
+                    "host's choice applies to everyone.",
         });
 
     rows.section("Startup");

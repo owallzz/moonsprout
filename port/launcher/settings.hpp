@@ -41,6 +41,8 @@ enum class TitleSeason : uint8_t { Original, Spring, Summer, Autumn, Winter };
 // SETTINGS 6. The first value of each keeps the GameCube behaviour.
 enum class CutsceneSkip : uint8_t { Original, AnyButton, Auto };
 enum class CaveSaves : uint8_t { EveryFloor, EntranceOnly, Off };
+// SETTINGS 4, in the order of p2look::Mode (port/include/p2_mouse_look.h).
+enum class MouseLook : uint8_t { Off, Hold, Direct, Push };
 enum class GlassEffects : uint8_t { Off, Blur, Full };
 enum class SceneArea : uint8_t { Forest, Tutorial, Yakushima, Last, Season };
 enum class SceneTime : uint8_t { Morning, Day, Evening, Night, Clock };
@@ -103,6 +105,10 @@ constexpr auto config_enum_values(CaveSaves) {
     using enum CaveSaves;
     return borealis::config::enum_table<CaveSaves>(
         {{EveryFloor, "every-floor"}, {EntranceOnly, "entrance-only"}, {Off, "off"}});
+}
+constexpr auto config_enum_values(MouseLook) {
+    using enum MouseLook;
+    return borealis::config::enum_table<MouseLook>({{Off, "off"}, {Hold, "hold"}, {Direct, "direct"}, {Push, "push"}});
 }
 constexpr auto config_enum_values(GlassEffects) {
     using enum GlassEffects;
@@ -199,6 +205,8 @@ struct Settings {
         Var<bool> playerLed;
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
+        Var<MouseLook> mouseLook; // Mouse: it turns the camera too (port/include/p2_mouse_look.h)
+        Var<int> mouseLookSpeed;  // percent
         Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
@@ -235,6 +243,7 @@ struct Settings {
         Var<CutsceneSkip> cutsceneSkip;           // original = the GameCube's skip rules
         Var<CaveSaves> caveSaves;                 // every-floor = the GameCube's save before each sublevel
         Var<bool> fastForward;                    // later
+        Var<bool> freeCamera;                     // Modern Controls: port/include/p2_free_camera.h
     } game;
 
     // CHEATS (SETTINGS 7).
@@ -427,12 +436,16 @@ const char* env_override_name(const VarBase& var);
 // Fills net_overlay(): every Net::Forced var takes Meta::netValue; every Net::Synced var takes
 // hostSynced[key] (the var's to_json() form), or its default when the key is absent. Returns false
 // and locks nothing when a value does not parse or a key is not a Synced var (the reason is
-// printed). Harness runs call it with an empty object (launcher::preinit); M5.3b calls it at the
+// printed). Harness runs call it with net_harness_synced() (launcher::preinit); M5.3b calls it at the
 // start barrier with the host's values.
 bool net_lock_settings(const nlohmann::json& hostSynced);
 // Releases every var of the lock (net_overlay().clear()).
 void net_unlock_settings();
 bool net_settings_locked();
+// The Synced values a harness run locks: MPPM_NET_SYNCED, a JSON object such as
+// {"game.freeCamera":true}, so tests can cover a setting that is on. Unset: none, i.e. the defaults.
+nlohmann::json net_harness_synced();
+
 // {key: effective value (to_json())} of every Net::Synced var: the M5.3b handshake payload.
 nlohmann::json net_synced_settings();
 // FNV-1a 32 over one line "key=<value.dump()>\n" per key, keys sorted.

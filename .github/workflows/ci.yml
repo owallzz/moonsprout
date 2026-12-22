@@ -52,7 +52,7 @@ jobs:
       # server labels stay local: they need quiet clocks, helper processes or a running server.
       - name: Build the self-tests
         run: |
-          targets="p2libm_selftest p2mods_selftest p2net_selftest controller_layout_test audio_dsp_test speedrun_test pointer_aim_test rando_test menu_mouse_test preset_test"
+          targets="p2libm_selftest p2mods_selftest p2net_selftest controller_layout_test audio_dsp_test speedrun_test pointer_aim_test free_camera_test mouse_look_test rando_test menu_mouse_test preset_test"
           if ninja -C build-pc -t targets all | grep -q '^p2bitflag_test:'; then targets="$targets p2bitflag_test"; fi
           cmake --build build-pc --target $targets
       - name: Run the self-tests

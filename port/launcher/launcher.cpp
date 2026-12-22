@@ -7,6 +7,7 @@
 #include "disc.hpp"
 #include "menu_bar.hpp"
 #include "menu_mouse_host.hpp"
+#include "mouse_look_host.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
 #include "prelaunch.hpp"
@@ -322,10 +323,11 @@ void preinit(AuroraConfig& config, int argc, char** argv) {
     apply_env_overrides();
     presets::race_boot(); // a race that was on stays on until the player ends it
     // Harness runs and online sessions (SETTINGS 14): the netplay overlay locks every Forced and
-    // Synced var above all other layers. A harness run locks the Synced ones to their defaults; M5.3b
+    // Synced var above all other layers. A harness run locks the Synced ones to their defaults (or
+    // MPPM_NET_SYNCED); M5.3b
     // locks them to the host's values at the start barrier.
     if (p2_net_active()) {
-        if (net_lock_settings(nlohmann::json::object())) {
+        if (net_lock_settings(net_harness_synced())) {
             p2_net_set_synced_hash(net_synced_hash(net_synced_settings()));
             std::fprintf(stderr, "mppm: net: settings locked (%d forced, %d synced)\n", net_forced_count(), net_synced_count());
         }
@@ -363,6 +365,7 @@ bool init(const AuroraInfo& info) {
 void before_events() {
     if (sInitialized) {
         menu_mouse::before_events();
+        mouse_look::before_events();
     }
 }
 
