@@ -260,6 +260,8 @@ extern "C" P2PresentState gP2Present;
 // ---- Online harness (docs/ONLINE_MULTIPLAYER.md, M5.1a): port/net ----
 #include "p2_navi.h"
 #include "p2_net.h"
+// ---- Modern Controls (docs/launcher/SETTINGS.md 6): port/game/modern ----
+#include "p2_modern.h"
 // ---- Story smoke test (docs/STORY_MATRIX.md): port/game/story ----
 #include "p2_story.h"
 

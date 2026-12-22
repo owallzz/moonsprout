@@ -209,7 +209,7 @@ void FakePiki::updateWalkAnimation()
 
 	if (boundIdx != IPikiAnims::WAIT && boundIdx != IPikiAnims::WALK && boundIdx != IPikiAnims::ASIBUMI && boundIdx != IPikiAnims::RUN2
 	    && boundIdx != IPikiAnims::NIGERU) {
-		mAnimSpeed = 30.0f;
+		mAnimSpeed = PC_SWITCH(p2_modern_motion_speed(this, boundIdx), 30.0f);
 		return;
 	}
 

@@ -108,7 +108,7 @@ bool cheats_active() {
     const auto& c = settings().cheat;
     return c.unlockChallenge.modified() || c.daySpeed.modified() || c.sunsetOnDayOne.modified() ||
            c.invincibleCaptains.modified() || c.infiniteSprays.modified() || c.pikminLimit.modified() ||
-           settings().game.fastForward.get();
+           settings().game.fastForward.get() || settings().game.fastPluck.get();
 }
 
 // Whether this frame's time belongs to the run: not while the port holds the game behind its menu,

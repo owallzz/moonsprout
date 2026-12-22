@@ -235,6 +235,8 @@ struct Settings {
         Var<CutsceneSkip> cutsceneSkip;           // original = the GameCube's skip rules
         Var<CaveSaves> caveSaves;                 // every-floor = the GameCube's save before each sublevel
         Var<bool> fastForward;                    // later
+        // Modern Controls: change how the game plays, so off by default and never in a preset.
+        Var<bool> fastPluck;
     } game;
 
     // CHEATS (SETTINGS 7).
