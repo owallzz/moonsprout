@@ -586,6 +586,12 @@ add_executable(menu_mouse_test EXCLUDE_FROM_ALL tests/menu_mouse_test.cpp)
 target_compile_features(menu_mouse_test PRIVATE cxx_std_20)
 target_include_directories(menu_mouse_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
 
+# Material ID self-test (port/include/p2_material_id.h, and that the J3D model loader uses it):
+# `ninja -C build-pc material_id_test`, then run it from the repository's folder.
+add_executable(material_id_test EXCLUDE_FROM_ALL tests/material_id_test.cpp)
+target_compile_features(material_id_test PRIVATE cxx_std_20)
+target_include_directories(material_id_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+
 # Default lobby server for online.serverUrl (the launcher) and mppm::online (session.cpp, set in
 # cmake/mppm_net_session.cmake). Defined once, before the fragments that use it.
 set(MPPM_DEFAULT_SERVER_URL "https://moonsprout-lobby.fly.dev" CACHE STRING "Default lobby server URL for online play (empty = none)")
@@ -625,6 +631,8 @@ add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
 set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
 add_test(NAME menu_mouse_test COMMAND menu_mouse_test)
 set_tests_properties(menu_mouse_test PROPERTIES LABELS unit)
+add_test(NAME material_id_test COMMAND material_id_test ${CMAKE_SOURCE_DIR}/src/JSystem/J3D/J3DModelLoader.cpp)
+set_tests_properties(material_id_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)
 set_tests_properties(frame_pacer_test PROPERTIES LABELS timing)
 if (TARGET p2transport_test AND NOT WIN32)
