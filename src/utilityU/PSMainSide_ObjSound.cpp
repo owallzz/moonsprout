@@ -359,7 +359,7 @@ void CreatureAnime::setAnime(JAIAnimeSoundData* data, u32 flag, f32 loopStartFra
 {
 	if (data != mSoundData) {
 
-		if ((sptr)data == 0xffffffff) {
+		if ((sptr)data == PC_SWITCH((sptr)-1, 0xffffffff)) { // PC: pointers are 64 bits
 			data = nullptr;
 		}
 		initActorAnimSound(data, flag, loopStartFrame, loopEndFrame);
