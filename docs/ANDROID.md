@@ -32,6 +32,8 @@ start menu and settings run with a controller or by touch.
   feeds the fingers to Aurora's virtual pad (Player 1). It is there from the start when no
   controller is connected, hides when one is used, and comes back at the next touch (Settings →
   Input → Touch; SETTINGS.md 4). The menus take taps as mouse clicks.
+- **Back.** Android's Back button or gesture opens the in-game menu and steps back out of menus
+  (`port/launcher/ui/input.cpp`). It never leaves the game; Home does.
 - **Graphics.** Dawn over Vulkan. Dawn's prebuilt package is arm64 only, so the APK is
   `arm64-v8a` only. The manifest requires Vulkan 1.1.
 
