@@ -158,6 +158,8 @@ std::vector<Meta> build_meta() {
         meta(s.input.backgroundInput),
         meta(s.input.pointerAim, {.env = "MPPM_POINTER_AIM"}),
         meta(s.input.menuPointer, {.env = "MPPM_MENU_POINTER"}),
+        meta(s.input.swarmButton),
+        meta(s.input.lockOnButton),
         meta(s.input.p1MenuButtons),
         meta(s.input.p2MenuButtons),
         meta(s.input.p3MenuButtons),
@@ -186,6 +188,8 @@ std::vector<Meta> build_meta() {
         meta(s.game.fastPluck, {.net = S}),
         meta(s.game.bluesOnlyInWater, {.net = S}),
         meta(s.game.taskChaining, {.net = S}),
+        meta(s.game.swarmToCursor, {.net = S}),
+        meta(s.game.lockOn, {.net = S}),
         // CHEATS: all part of the simulation.
         meta(s.cheat.unlockChallenge, {.net = S, .env = "MPPM_UNLOCK_CHALLENGE"}),
         meta(s.cheat.daySpeed, {.net = S, .env = "MPPM_TIME_SCALE", .envFormat = EnvFormat::Percent}),
@@ -323,6 +327,8 @@ Settings::Settings()
           .backgroundInput{"input.backgroundInput", true},
           .pointerAim{"input.pointerAim", false},
           .menuPointer{"input.menuPointer", true},
+          .swarmButton{"input.swarmButton", ModernButton::LeftShoulder},
+          .lockOnButton{"input.lockOnButton", ModernButton::RightStick},
           .p1MenuButtons{"input.p1MenuButtons", MenuButtons::Match},
           .p2MenuButtons{"input.p2MenuButtons", MenuButtons::Match},
           .p3MenuButtons{"input.p3MenuButtons", MenuButtons::Match},
@@ -351,6 +357,8 @@ Settings::Settings()
           .fastPluck{"game.fastPluck", false},
           .bluesOnlyInWater{"game.bluesOnlyInWater", false},
           .taskChaining{"game.taskChaining", false},
+          .swarmToCursor{"game.swarmToCursor", false},
+          .lockOn{"game.lockOn", false},
       }
     , cheat{
           .unlockChallenge{"cheat.unlockChallenge", false},
@@ -709,6 +717,8 @@ void bind_game_config() {
     mirror(s.game.fastPluck, [](bool v) { gP2Config.fastPluck = v; });
     mirror(s.game.bluesOnlyInWater, [](bool v) { gP2Config.bluesOnlyInWater = v; });
     mirror(s.game.taskChaining, [](bool v) { gP2Config.taskChaining = v; });
+    mirror(s.game.swarmToCursor, [](bool v) { gP2Config.swarmToCursor = v; });
+    mirror(s.game.lockOn, [](bool v) { gP2Config.lockOn = v; });
     mirror(s.interface.hideHud, [](bool v) { gP2Config.hideHud = v; });
     mirror(s.backend.cardFileType, [](CardFileType v) {
         gP2Config.cardFileType = v == CardFileType::CardImage ? CARD_RAWIMAGE : CARD_GCIFOLDER;

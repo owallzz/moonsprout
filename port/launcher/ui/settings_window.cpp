@@ -652,6 +652,7 @@ bool var_modified(const VarBase& var) {
     check(static_cast<TitleSeason*>(nullptr));
     check(static_cast<CutsceneSkip*>(nullptr));
     check(static_cast<CaveSaves*>(nullptr));
+    check(static_cast<ModernButton*>(nullptr));
     check(static_cast<GlassEffects*>(nullptr));
     check(static_cast<SceneArea*>(nullptr));
     check(static_cast<SceneTime*>(nullptr));
@@ -2112,6 +2113,35 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
                     "something else to carry, the next wall to dig, another enemy. Call them back with "
                     "the whistle as usual. In an online game the host's choice applies to everyone.",
         });
+    rows.toggle(s.game.swarmToCursor,
+        {
+            .label = "Swarm to Cursor",
+            .help = "Hold the swarm button and your whole group moves to the cursor and stays there until "
+                    "you let go. The button is set below. In an online game the host's choice applies "
+                    "to everyone.",
+        });
+    rows.toggle(s.game.lockOn,
+        {
+            .label = "Lock-On and Charge",
+            .help = "Press the lock-on button near something to keep the cursor on it while you move. "
+                    "Press it again to send every Pikmin in your group that can fight, carry or work on "
+                    "it. The whistle lets go. The button is set below. In an online game the host's "
+                    "choice applies to everyone.",
+        });
+    const auto button = [&](Var<ModernButton>& var, const char* label, const char* what, const char* key) {
+        rows.choices(var,
+            {{ModernButton::LeftShoulder, "Left Shoulder"}, {ModernButton::RightShoulder, "Right Shoulder"},
+                {ModernButton::LeftStick, "Left Stick Click"}, {ModernButton::RightStick, "Right Stick Click"}},
+            {
+                .label = label,
+                .help = fmt::format("The controller button for {}. During play it stops doing what it is "
+                                    "bound to in Configure Controllers. A GameCube controller has only the "
+                                    "right shoulder, Z. On a keyboard it is {}, unless you bound that key.",
+                    what, key),
+            });
+    };
+    button(s.input.swarmButton, "Swarm Button", "Swarm to Cursor", "V");
+    button(s.input.lockOnButton, "Lock-On Button", "Lock-On and Charge", "C");
 
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,

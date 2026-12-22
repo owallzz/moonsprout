@@ -41,6 +41,8 @@ enum class TitleSeason : uint8_t { Original, Spring, Summer, Autumn, Winter };
 // SETTINGS 6. The first value of each keeps the GameCube behaviour.
 enum class CutsceneSkip : uint8_t { Original, AnyButton, Auto };
 enum class CaveSaves : uint8_t { EveryFloor, EntranceOnly, Off };
+// Which controller button gives a Modern Controls command (SETTINGS 6).
+enum class ModernButton : uint8_t { LeftShoulder, RightShoulder, LeftStick, RightStick };
 enum class GlassEffects : uint8_t { Off, Blur, Full };
 enum class SceneArea : uint8_t { Forest, Tutorial, Yakushima, Last, Season };
 enum class SceneTime : uint8_t { Morning, Day, Evening, Night, Clock };
@@ -103,6 +105,13 @@ constexpr auto config_enum_values(CaveSaves) {
     using enum CaveSaves;
     return borealis::config::enum_table<CaveSaves>(
         {{EveryFloor, "every-floor"}, {EntranceOnly, "entrance-only"}, {Off, "off"}});
+}
+constexpr auto config_enum_values(ModernButton) {
+    using enum ModernButton;
+    return borealis::config::enum_table<ModernButton>({{LeftShoulder, "left-shoulder"},
+        {RightShoulder, "right-shoulder"},
+        {LeftStick, "left-stick"},
+        {RightStick, "right-stick"}});
 }
 constexpr auto config_enum_values(GlassEffects) {
     using enum GlassEffects;
@@ -200,6 +209,8 @@ struct Settings {
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
         Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
+        Var<ModernButton> swarmButton;  // used while game.swarmToCursor is on
+        Var<ModernButton> lockOnButton; // used while game.lockOn is on
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;
@@ -239,6 +250,8 @@ struct Settings {
         Var<bool> fastPluck;
         Var<bool> bluesOnlyInWater;
         Var<bool> taskChaining;
+        Var<bool> swarmToCursor;
+        Var<bool> lockOn;
     } game;
 
     // CHEATS (SETTINGS 7).

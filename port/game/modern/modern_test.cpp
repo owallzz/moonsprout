@@ -8,6 +8,9 @@
 //   water:follow the captain walks into the water with Reds and Blues in the group
 //   water:throw  Reds thrown from the shore into the water; water:throwblue the same with Blues
 //   chain        a Pikmin with one pellet at hand and another out of its usual reach
+//   swarm        the swarm button held with the cursor 90 units off; swarm:host with the button from
+//                the host side (needs MPPM_MODERN_BUTTONS=1)
+//   lock         locks on to a pellet, walks, charges with twenty Reds
 //
 // A check sets its scene up once the captain can move, plays pad input, and ends the run with
 // `mppm: modern: RESULT <check> <setting on or off> PASS|FAIL <what happened>`: PASS when the
@@ -294,6 +297,79 @@ void check_chain()
 	}
 }
 
+// ---- swarm, lock-on ------------------------------------------------------------------------------
+
+int count_formed(Game::Navi* navi)
+{
+	int n = 0;
+	Iterator<Game::Piki> it(Game::pikiMgr);
+	CI_LOOP(it)
+	{
+		Game::Piki* piki = *it;
+		if (piki->isAlive() && piki->mNavi == navi && piki->getCurrActionID() == PikiAI::ACT_Formation) n++;
+	}
+	return n;
+}
+
+// `host`: the button comes from the host side (MPPM_MODERN_BUTTONS=1), not from here.
+void check_swarm(PADStatus* st, bool host)
+{
+	Game::Navi* navi = captain();
+	const bool on    = gP2Config.swarmToCursor != 0;
+	if (sTick == 0) make_group(navi, Game::Red, 0);
+	if (sTick < 60) return;
+	navi->mWhistle->mNaviOffsetVec = Vector3f(90.0f, 0.0f, 0.0f);
+	if (!host) st[0].button |= P2_PAD_SWARM;
+	if (sTick < 240) return;
+	float sum             = 0.0f;
+	const Vector3f cursor = navi->mWhistle->getPosition();
+	for (int i = 0; i < kGroup; i++) {
+		const Vector3f pos = sPikis[i]->getPosition();
+		sum += sqrtf((pos.x - cursor.x) * (pos.x - cursor.x) + (pos.z - cursor.z) * (pos.z - cursor.z));
+	}
+	const float mean = sum / (float)kGroup;
+	result(on, on ? mean < 45.0f : mean > 60.0f, "the group is %.0f units from the cursor on average, the captain 90", mean);
+}
+
+// Locks on to a pellet that takes 5 to 10 carriers, walks, and charges with twenty Reds.
+void check_lock(PADStatus* st)
+{
+	static Game::Pellet* sPellet;
+	static bool sHeld    = true;
+	static Vector3f sFrom;
+	static float sWalked = 0.0f;
+	Game::Navi* navi     = captain();
+	const bool on        = gP2Config.lockOn != 0;
+	if (sTick == 0) {
+		Vector3f pos = navi->getPosition();
+		pos.x += 45.0f;
+		sPellet = make_pellet(PELLET_NUMBER_FIVE, pos);
+		if (sPellet == nullptr) result(on, false, "no pellet made");
+		make_group(navi, Game::Red, 0);
+		make_group(navi, Game::Red, kGroup);
+		return;
+	}
+	if (sTick < 60) return;
+	const long t = sTick - 60;
+	if (t < 5) navi->mWhistle->mNaviOffsetVec = Vector3f(35.0f, 0.0f, 20.0f);
+	if (t == 0) sFrom = navi->getPosition();
+	if (t >= 5 && t < 8) st[0].button |= P2_PAD_LOCK_ON;
+	if (t >= 15 && t < 23) st[0].stickY = 60;
+	if (t >= 15 && t < 40) {
+		const Vector3f pos = sPellet->getPosition(), cursor = navi->mWhistle->getPosition(), at = navi->getPosition();
+		if (fabsf(pos.x - cursor.x) > 8.0f || fabsf(pos.z - cursor.z) > 8.0f) sHeld = false;
+		sWalked = sqrtf((at.x - sFrom.x) * (at.x - sFrom.x) + (at.z - sFrom.z) * (at.z - sFrom.z));
+	}
+	if (t >= 45 && t < 48) st[0].button |= P2_PAD_LOCK_ON;
+	static int sMost = 0;
+	const int now    = sPellet->isAlive() ? sPellet->getTotalCarryPikmins() : 0;
+	if (now > sMost) sMost = now;
+	if (t < 200) return;
+	const int group = count_formed(navi);
+	const bool good = on ? sHeld && sMost == 10 && group == 10 : !sHeld && group == 20;
+	result(on, good, "cursor %s the pellet while the captain walked %.0f units, %d carriers, %d left in the group", sHeld ? "stayed on" : "left", sWalked, sMost, group);
+}
+
 } // namespace
 
 extern "C" int p2_modern_test_pad(PADStatus* st)
@@ -322,6 +398,12 @@ extern "C" int p2_modern_test_pad(PADStatus* st)
 		check_water(st, sCheck + 6);
 	} else if (strcmp(sCheck, "chain") == 0) {
 		check_chain();
+	} else if (strcmp(sCheck, "swarm") == 0) {
+		check_swarm(st, false);
+	} else if (strcmp(sCheck, "swarm:host") == 0) {
+		check_swarm(st, true);
+	} else if (strcmp(sCheck, "lock") == 0) {
+		check_lock(st);
 	} else {
 		fprintf(stderr, "mppm: modern: bad MPPM_MODERN_TEST '%s'; ignored\n", sCheck);
 		sCheck = nullptr;

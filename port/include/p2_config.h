@@ -31,6 +31,8 @@ typedef struct P2Config {
 	int fastPluck;          /* Modern Controls: quicker pulls, and A held goes on to the next sprout (game.fastPluck) */
 	int bluesOnlyInWater;    /* only Pikmin that swim are led or thrown into water (game.bluesOnlyInWater) */
 	int taskChaining;        /* idle Pikmin go on to the next job of the same kind (game.taskChaining) */
+	int swarmToCursor;       /* a held button gathers the group at the cursor (game.swarmToCursor) */
+	int lockOn;              /* a button locks the cursor on a target, again sends the group at it (game.lockOn) */
 	int hideHud;            /* hide the in-game HUD (interface.hideHud) */
 	/* boot-time */
 	int cardFileType;       /* CARDFileType: 0 CARD_RAWIMAGE, 1 CARD_GCIFOLDER (backend.cardFileType) */

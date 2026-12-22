@@ -101,7 +101,7 @@ Navi::Navi()
  */
 void Navi::onInit(Game::CreatureInitArg* arg)
 {
-	mStickCount      = 0;
+	mStickCount      = 0; PC_ONLY(p2_modern_lock_reset(this);)
 	mPlateScaleTimer = 0;
 
 	clearKaisanDisable();
@@ -1531,7 +1531,7 @@ void Navi::makeVelocity()
 		mSceneAnimationTimer = 0.0f;
 	}
 
-	f32 mod         = 1.0f; PC_ONLY(f32 pointerX = 0.0f; f32 pointerZ = 0.0f; const bool pointer = p2_pointer_aim_offset(this, &pointerX, &pointerZ); if (pointer) mWhistle->mNaviOffsetVec = Vector3f(pointerX, 0.0f, pointerZ);) // PC: pointer aim places the cursor before the captain turns to it
+	f32 mod         = 1.0f; PC_ONLY(f32 pointerX = 0.0f; f32 pointerZ = 0.0f; const bool pointer = p2_modern_lock_offset(this, &pointerX, &pointerZ) || p2_pointer_aim_offset(this, &pointerX, &pointerZ); if (pointer) mWhistle->mNaviOffsetVec = Vector3f(pointerX, 0.0f, pointerZ);) // PC: pointer aim places the cursor before the captain turns to it
 	mTargetVelocity = result * speed * mod;
 
 	if (mController1) {
@@ -2103,7 +2103,7 @@ void Navi::makeCStick(bool disable)
 	Vector3f transformedMotion = (side2D * x) + (front2D * z);
 	if (disable) {
 		transformedMotion = 0.0f;
-	}
+	} PC_ONLY(f32 swarmX = 0.0f; f32 swarmZ = 0.0f; const bool swarm = !disable && p2_modern_swarm(this, &swarmX, &swarmZ); if (swarm) transformedMotion = Vector3f(swarmX, 0.0f, swarmZ);) // PC: game.swarmToCursor
 
 	mCStickPosition  = 0.0f;
 	f32 moveStrength = transformedMotion.sqrLength();
@@ -2145,7 +2145,7 @@ void Navi::makeCStick(bool disable)
 			normalizedMoveStrength = 1.0f;
 		} else {
 			normalizedMoveStrength = (normalizedMoveStrength / 0.9f) * 0.6f;
-		}
+		} PC_ONLY(if (swarm) normalizedMoveStrength = 0.0f;) // PC: a tight group
 
 		mCPlateMgr->refresh(mCPlateMgr->mSlotCount, normalizedMoveStrength);
 		if (mPlateScaleTimer < 40) {
@@ -2160,7 +2160,7 @@ void Navi::makeCStick(bool disable)
 			scale = 1.0f;
 		}
 
-		mCPlateMgr->setPos(position, stickAngle, mVelocity, scale);
+		mCPlateMgr->setPos(position, stickAngle, mVelocity, scale); PC_ONLY(if (swarm) mCPlateMgr->mBasePositionOffset = mWhistle->mPosition;) // PC: at the cursor
 		_2FC        = 0;
 		mCommandOn1 = false;
 
