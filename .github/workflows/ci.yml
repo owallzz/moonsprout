@@ -292,6 +292,49 @@ jobs:
           path: ~/.ccache-ci
           key: ccache-android-arm64-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # The Flatpak (docs/FLATPAK.md), as a downloadable artifact. The container is the Flatpak project's CI
+  # image, which has the SDK the manifest names; Ubuntu 24.04's own Flatpak is too old for it.
+  flatpak:
+    name: Flatpak x86_64
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08@sha256:da1a416ff36581a49002a90a5c02450b0b402f3c7334a3810e359d845ae293dd
+      options: --privileged # flatpak-builder makes its own sandboxes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version comes from the tags
+          submodules: recursive
+      # flatpak-builder keeps its ccache in its state folder; kept between runs, see the macOS job.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build-flatpak/state/ccache
+          key: ccache-flatpak-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-flatpak-x86_64-
+      - name: Build
+        id: build
+        shell: bash
+        run: |
+          chown -R "$(id -u)" . # git refuses to read another user's repository
+          mkdir -p build-flatpak/state/ccache
+          printf 'max_size = 1G\ncompression = true\n' > build-flatpak/state/ccache/ccache.conf
+          tools/release/package-flatpak.sh "0.1.0-dev+$(git describe --tags --always --match 'v*')" dist \
+            --install-deps-from=flathub
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonsprout-linux-x86_64-flatpak-ci
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save the compiler cache
+        if: always() && steps.build.outcome != 'skipped' # see the macOS job
+        uses: actions/cache/save@v4
+        with:
+          path: build-flatpak/state/ccache
+          key: ccache-flatpak-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+
   server:
     name: Lobby server
     runs-on: ubuntu-24.04
