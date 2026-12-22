@@ -21,7 +21,11 @@
 #include <aurora/dvd.h>
 #include <dolphin/dvd.h>
 #include <mppm_version.h> // generated at configure time (CMakeLists.txt)
+#if defined(__ANDROID__)
+#include <mppm_bundled_mods.h> // generated at configure time: the files below res/mods
+#endif
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
 
 #include <cerrno>
@@ -61,6 +65,9 @@ Flags sFlags;
 
 std::once_flag sDirOnce;
 std::string sDir;
+
+std::once_flag sBundledOnce;
+fs::path sBundledDir;
 
 bool sMountRan = false;
 int sCount     = 0;
@@ -141,6 +148,75 @@ void report_content(const Hash& mods, const std::string& list)
 
 void report_stock() { report_content(Hash{}, ""); }
 
+fs::path path_from_utf8(const std::string& s)
+{
+	return fs::path(std::u8string(s.begin(), s.end()));
+}
+
+#if defined(__ANDROID__)
+// The APK's assets are no file system paths, so the bundled mods are copied to <data>/bundled_mods/.
+// Only files that differ are written; mods this version no longer has are removed.
+fs::path unpack_bundled_mods()
+{
+	if (mppm::data_dir_utf8().empty()) return {};
+	const char* base = SDL_GetBasePath();
+	const std::string from = std::string(base != nullptr ? base : "") + "res/mods/";
+	const fs::path to = path_from_utf8(mppm::data_dir_utf8()) / "bundled_mods";
+	std::set<std::string> ids;
+	std::error_code ec;
+	for (const char* const* rel = kMppmBundledModFiles; *rel != nullptr; rel++) {
+		const std::string name = *rel;
+		const size_t slash = name.find('/');
+		if (slash == std::string::npos) continue; // not in a mod's folder
+		ids.insert(name.substr(0, slash));
+		size_t size = 0;
+		void* data  = SDL_LoadFile((from + name).c_str(), &size);
+		if (data == nullptr) {
+			std::fprintf(stderr, "mppm: mods: bundled file %s could not be read\n", name.c_str());
+			continue;
+		}
+		const std::string bytes(static_cast<const char*>(data), size);
+		SDL_free(data);
+		const fs::path out = to / name;
+		std::string have;
+		if (pure::read_file(out, pure::kMaxFileBytes, &have) && have == bytes && fs::is_regular_file(out, ec)) continue;
+		fs::create_directories(out.parent_path(), ec);
+		const fs::path tmp = out.string() + ".tmp"; // renamed when complete: never half a file
+		FILE* f = pure::open_file(tmp, "wb");
+		bool ok = f != nullptr && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+		if (f != nullptr) ok = std::fclose(f) == 0 && ok;
+		if (ok) fs::rename(tmp, out, ec);
+		if (!ok || ec) {
+			std::fprintf(stderr, "mppm: mods: bundled file %s could not be written\n", name.c_str());
+			fs::remove(tmp, ec);
+		}
+	}
+	std::vector<fs::path> old;
+	for (fs::directory_iterator it(to, ec), end; !ec && it != end; it.increment(ec)) {
+		if (!ids.count(it->path().filename().string())) old.push_back(it->path());
+	}
+	for (const fs::path& p : old) fs::remove_all(p, ec);
+	return to;
+}
+#endif
+
+// The mods that come with Moonsprout: res/mods/ beside the launcher's other resources. Resolved on
+// first call (main thread). They are found with --mods-dir too, and not with --no-mods.
+const fs::path& bundled_dir()
+{
+	std::call_once(sBundledOnce, [] {
+		if (sFlags.off) return;
+#if defined(__ANDROID__)
+		sBundledDir = unpack_bundled_mods();
+#else
+		if (const char* base = SDL_GetBasePath(); base != nullptr && base[0] != '\0') {
+			sBundledDir = path_from_utf8(base) / "res" / "mods";
+		}
+#endif
+	});
+	return sBundledDir;
+}
+
 // One winning file of the mounted set.
 struct Winner {
 	size_t mod;  // index into scan.mods
@@ -220,7 +296,7 @@ extern "C" int p2_mods_mount(void)
 		return noneOn(false);
 	}
 
-	pure::FullScan full = pure::scan_dir(dir, MPPM_VERSION_STRING, pure::ScanOptions{false, false});
+	pure::FullScan full = pure::scan_dir(dir, MPPM_VERSION_STRING, pure::ScanOptions{false, false, bundled_dir()});
 	mppm::mods::Scan& scan = full.scan;
 	sMounted.folderHash = scan.modsHash; // before any disc-dependent drop (restart rule, Mods window)
 	bool anyEnabled = false;
@@ -460,12 +536,12 @@ namespace mppm::mods {
 
 ScanArgs scan_args()
 {
-	return ScanArgs{fs::path(p2_mods_dir()), sFlags.off};
+	return ScanArgs{fs::path(p2_mods_dir()), bundled_dir(), sFlags.off};
 }
 
 Scan scan(const ScanArgs& args)
 {
-	return pure::scan_dir(args.dir, MPPM_VERSION_STRING, pure::ScanOptions{args.off, true}).scan;
+	return pure::scan_dir(args.dir, MPPM_VERSION_STRING, pure::ScanOptions{args.off, true, args.bundledDir}).scan;
 }
 
 Scan scan() { return scan(scan_args()); }

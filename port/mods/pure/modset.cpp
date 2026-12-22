@@ -351,6 +351,9 @@ const char* const kBadFolderName =
     "The folder name is not a mod id (1 to 64 characters of a-z, 0-9 and -), so this mod can't load. "
     "Rename the folder to the mod's id.";
 
+const char* const kReplacesBundled =
+    "Moonsprout comes with a mod that has this id. The copy in your mods folder is used instead of it.";
+
 std::vector<std::pair<std::string, Issue>> off_notices(const Scan& scan)
 {
 	std::vector<std::pair<std::string, Issue>> out;
@@ -376,6 +379,31 @@ std::string hex_of(const Hash& hash, size_t digits)
 	if (digits < s.size()) s.resize(digits);
 	return s;
 }
+
+namespace {
+
+// The mod folders in `dir` (directories whose name does not start with '.'; a folder may itself be a
+// symlink), sorted. False when the folder could not be read completely.
+bool list_folders(const fs::path& dir, std::vector<std::string>* out)
+{
+	std::error_code ec;
+	for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+		const std::string name = it->path().filename().string();
+		if (name.empty() || name[0] == '.') continue;
+		std::error_code ec2;
+		if (!fs::is_directory(it->path(), ec2)) continue;
+		out->push_back(name);
+	}
+	std::sort(out->begin(), out->end());
+	return !ec;
+}
+
+bool contains(const std::vector<std::string>& sorted, const std::string& id)
+{
+	return std::binary_search(sorted.begin(), sorted.end(), id);
+}
+
+} // namespace
 
 void finish_set(FullScan& full)
 {
@@ -415,24 +443,28 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 	scan.dir = dir;
 	try {
 		std::error_code ec;
-		if (dir.empty() || !fs::is_directory(dir, ec)) return full;
-		scan.exists = true;
+		if (dir.empty()) return full; // no place for load_order.txt, so nothing could be on
+		scan.exists = fs::is_directory(dir, ec);
 
-		// Mod folders: not starting with '.', directories (a folder may itself be a symlink).
 		std::vector<std::string> folders;
-		for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-			const std::string name = it->path().filename().string();
-			if (name.empty() || name[0] == '.') continue;
-			std::error_code ec2;
-			if (!fs::is_directory(it->path(), ec2)) continue;
-			folders.push_back(name);
+		if (scan.exists && !list_folders(dir, &folders)) {
+			add(scan.issues, Severity::Error, "", "The mods folder could not be read completely.");
 		}
-		if (ec) add(scan.issues, Severity::Error, "", "The mods folder could not be read completely.");
-		std::sort(folders.begin(), folders.end());
 		if (folders.size() > kMaxModFolders) {
 			add(scan.issues, Severity::Warning, "",
 			    "The mods folder has more than 256 folders; only the first 256 by name are read.");
 			folders.resize(kMaxModFolders);
+		}
+
+		// Bundled mods, except the ones a folder of the same id in the mods folder takes the place of.
+		std::vector<std::string> bundled, replaced;
+		if (!options.bundledDir.empty() && fs::is_directory(options.bundledDir, ec)) {
+			std::vector<std::string> all;
+			list_folders(options.bundledDir, &all);
+			for (const std::string& id : all) {
+				if (!valid_id(id)) continue;
+				(contains(folders, id) ? replaced : bundled).push_back(id);
+			}
 		}
 
 		LoadOrder order;
@@ -461,6 +493,9 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 			const auto it = std::lower_bound(folders.begin(), folders.end(), e.id);
 			if (it != folders.end() && *it == e.id) {
 				used[it - folders.begin()] = true;
+			} else if (contains(bundled, e.id)) {
+				mod.bundled = true;
+				mod.dir     = options.bundledDir / e.id;
 			} else {
 				mod.present = false;
 				add(mod.issues, Severity::Warning, "", "load_order.txt lists this mod, but its folder is missing.");
@@ -475,6 +510,22 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 			mod.dir  = dir / folders[i];
 			if (!valid_id(folders[i])) add(mod.issues, Severity::Warning, "", kBadFolderName);
 			scan.mods.push_back(std::move(mod));
+		}
+		for (const std::string& id : bundled) {
+			if (std::any_of(order.entries.begin(), order.entries.end(), [&](const OrderEntry& e) { return e.id == id; })) {
+				continue;
+			}
+			ModInfo mod;
+			mod.id      = id;
+			mod.name    = id;
+			mod.bundled = true;
+			mod.dir     = options.bundledDir / id;
+			scan.mods.push_back(std::move(mod));
+		}
+		for (ModInfo& mod : scan.mods) {
+			if (mod.present && !mod.bundled && contains(replaced, mod.id)) {
+				add(mod.issues, Severity::Warning, "", kReplacesBundled);
+			}
 		}
 
 		full.files.resize(scan.mods.size());

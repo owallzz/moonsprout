@@ -45,6 +45,14 @@ data folder, for example `~/.local/share/mppm/`).
 The flag wins over the environment. The launcher ignores these arguments, and a restart re-executes
 the same command line, so they persist across restarts.
 
+**Bundled mods.** `<SDL_GetBasePath()>res/mods/<id>/` holds the mods that ship with the program (source:
+`port/launcher/res/mods/`; how to add one: [`docs/mods/README.md`](../mods/README.md) section 12). The scan
+adds them after the mods folder's own: `ModInfo::bundled`, on only when `load_order.txt` in the mods folder
+lists the id, replaced by a folder with the same id in the mods folder (a warning on that mod says so). An
+APK's assets are not files, so on Android `mods.cpp` first unpacks them to `<data>/bundled_mods/`. They are
+found with `--mods-dir` too, and not with `--no-mods`. Only mods that are on are in the hashes, so the
+bundled ones that are off do not affect online matching or replays.
+
 ## 3. Mount sequence
 
 `p2_mods_mount()` runs once, right after the disc is open (DVD reads work then: `aurora_dvd_open`

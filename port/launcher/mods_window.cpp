@@ -197,7 +197,7 @@ bool same_view(const Scan& a, const Scan& b) {
         const ModInfo& y = b.mods[i];
         if (x.id != y.id || x.name != y.name || x.version != y.version || x.author != y.author ||
             x.description != y.description || x.listed != y.listed || x.enabled != y.enabled ||
-            x.present != y.present || x.valid != y.valid || x.fileCount != y.fileCount ||
+            x.present != y.present || x.bundled != y.bundled || x.valid != y.valid || x.fileCount != y.fileCount ||
             x.totalBytes != y.totalBytes || x.dir != y.dir || !same_issues(x.issues, y.issues)) {
             return false;
         }
@@ -262,7 +262,7 @@ const char* state_word(const ModInfo& mod) {
         return "Problem";
     }
     if (!mod.listed) {
-        return "New";
+        return mod.bundled ? "Off" : "New";
     }
     return mod.enabled ? "On" : "Off";
 }
@@ -275,7 +275,7 @@ const char* state_line(const ModInfo& mod) {
         return "This mod has problems and won't load.";
     }
     if (!mod.listed) {
-        return "New: turn it on to use it.";
+        return mod.bundled ? "Off" : "New: turn it on to use it.";
     }
     return mod.enabled ? "On" : "Off";
 }
@@ -736,6 +736,9 @@ void ModsWindow::build_mod(Pane& pane, size_t index) {
         subtitle += fmt::format(" {} by {}", kDot, clip(mod.author, 64));
     }
     append_text_element(header, "small", subtitle);
+    if (mod.bundled) {
+        append_text_element(header, "small", "Comes with Moonsprout");
+    }
 
     // Overview block: state, size, description.
     auto* overview = append(pane.root(), "mod-overview");

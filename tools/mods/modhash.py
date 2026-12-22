@@ -9,13 +9,15 @@ two hashes:
   mppm: mods: hash <mods hash, 64 hex> content <content hash, 64 hex>
 
 Usage:
-  modhash.py MODS_DIR [--build-id HEX | --exe PATH] [--mppm-version X.Y.Z] [--json FILE]
+  modhash.py MODS_DIR [--build-id HEX | --exe PATH] [--mppm-version X.Y.Z] [--bundled DIR] [--json FILE]
   modhash.py --selftest
 
   --build-id HEX   the build id of the game (the "# build=" line of a checksum log)
   --exe PATH       compute the build id as the game does: FNV-1a 64 of the executable (slow:
                    about half a minute for a 165 MB file)
   --mppm-version   the version to check the "mppm" key against (default 0.1.0)
+  --bundled DIR    the mods that come with the game (res/mods beside the program); one is used when
+                   load_order.txt turns it on and MODS_DIR has no folder of the same id
   --json FILE      also write the scan as JSON (mods, states, issues, conflicts, hashes)
 
 Without a build id the content hash is printed as "-". Checks that need the disc (does the
@@ -494,7 +496,7 @@ def read_load_order(mods_dir, folder_issues):
     return order
 
 
-def scan(mods_dir, mppm_version="0.1.0"):
+def scan(mods_dir, mppm_version="0.1.0", bundled_dir=None):
     res = {"dir": mods_dir, "mods": [], "folder_issues": [], "order": None, "conflicts": [],
            "mounted": []}
     if not os.path.isdir(mods_dir):
@@ -514,6 +516,12 @@ def scan(mods_dir, mppm_version="0.1.0"):
     by_folder = {}
     for name in folders:
         by_folder[name] = scan_mod(mods_dir, name, mppm_version)
+    if bundled_dir and os.path.isdir(bundled_dir):
+        for name in sorted(os.listdir(bundled_dir)):
+            if name in by_folder or not ID_RE.match(name) or not os.path.isdir(os.path.join(bundled_dir, name)):
+                continue
+            by_folder[name] = scan_mod(bundled_dir, name, mppm_version)
+            folders.append(name)
     listed = []
     for mid, on in (order or []):
         mod = by_folder.get(mid)
@@ -689,6 +697,7 @@ def main(argv=None):
     ap.add_argument("--build-id", default=None)
     ap.add_argument("--exe", default=None)
     ap.add_argument("--mppm-version", default="0.1.0")
+    ap.add_argument("--bundled", default=None, help="the folder of the mods that come with the game")
     ap.add_argument("--json", default=None, help="also write the scan as JSON to this file")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
@@ -714,7 +723,7 @@ def main(argv=None):
             return 2
     if not version_tuple(a.mppm_version):
         ap.error("--mppm-version: not a version")
-    res = scan(a.mods_dir, a.mppm_version)
+    res = scan(a.mods_dir, a.mppm_version, a.bundled)
     s, mh, ch = report(res, build_id, sys.stdout)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:

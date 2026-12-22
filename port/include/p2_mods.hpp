@@ -37,6 +37,7 @@ struct ModInfo {
     std::string author;      // manifest "author" (optional)
     std::string description; // manifest "description" (optional)
     std::string minMppm;     // manifest "mppm" as written, e.g. ">=0.1"; "" when absent
+    bool bundled = false;    // comes with Moonsprout (<resources>/mods/<id>), not from the mods folder
     bool cosmetic = false;   // manifest "affects": "cosmetic" (default "gameplay"); for M5.3b
     bool listed = false;     // has a line in load_order.txt
     bool enabled = false;    // listed without '-'
@@ -66,7 +67,8 @@ struct Scan {
     bool off = false;                // --no-mods / MPPM_NO_MODS=1
     bool exists = false;             // the folder exists
     std::vector<ModInfo> mods;       // listed mods in load_order.txt order (top = lowest priority),
-                                     // then folders not listed (new, off), sorted by id
+                                     // then folders not listed (new, off), sorted by id, then
+                                     // bundled mods not listed (off), sorted by id
     std::vector<Conflict> conflicts; // among enabled valid mods, sorted by key
     std::vector<Issue> issues;       // folder level: load_order.txt, unreadable folder, limits
     int enabledValid = 0;            // mods that would mount
@@ -83,6 +85,7 @@ Scan scan();
 // a worker thread never touches that state (it may still run while the process exits).
 struct ScanArgs {
     std::filesystem::path dir;
+    std::filesystem::path bundledDir; // the mods that come with Moonsprout; may not exist
     bool off = false;
 };
 ScanArgs scan_args(); // main thread
