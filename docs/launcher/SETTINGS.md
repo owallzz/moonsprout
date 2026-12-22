@@ -773,7 +773,7 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 | Experimental | Fast Forward (hold key) | `game.fastForward` | bool | `false` | | RT | X (off) | later |
 | Modern Controls | Swarm to Cursor | `game.swarmToCursor` | bool | `false` | | RT | S | later |
 | Modern Controls | Lock-On and Charge | `game.lockOn` | bool | `false` | | RT | S | later |
-| Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | later |
+| Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | later |
 | Modern Controls | Free Camera | `game.freeCamera` | bool | `false` | | RT | S | later |
@@ -870,6 +870,19 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   sprout, and a second captain helping, stay the game's own.
 - Hooks: `NaviNukuState::init` and `onKeyEvent`, `NaviNukuAdjustState::exec` (`naviState.cpp`),
   `FakePiki::updateWalkAnimation` (`fakePiki.cpp`).
+
+**Blues Only in Water**
+- Help: "Pikmin that would drown stay at the water's edge instead of following you in, and are not
+  thrown where they would land in water. Pikmin knocked or blown into water still drown. In an online
+  game the host's choice applies to everyone."
+- Blue Pikmin and Bulbmin are free to go anywhere. The throw is worked out before the Pikmin leaves
+  the captain's hand, along the flight `Navi::throwPiki` will give it: one that would come down in
+  water goes back to the group with an error sound, or stays in hand while the captain wades.
+- In the group, a Pikmin about to step into water goes along the edge or waits a little above it, and
+  walks back up when the others shove it down. A dense enough crowd can still push one in, and one
+  that is in the water already is left to the game's rules.
+- Hooks: `NaviThrowWaitState::exec`, `NaviThrowState::onKeyEvent` (`naviState.cpp`), `Piki::update`
+  (`piki.cpp`).
 
 Backlog, not specified here: autosave control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD
 scale.

@@ -833,7 +833,7 @@ struct NaviThrowWaitState : public NaviState, virtual public SysShape::MotionLis
 	f32 mInitialSortDelayTimer;              // _2C
 	Delegate<NaviThrowWaitState>* mDelegate; // _30
 	Navi* mNavi;                             // _34
-	int mCurrHappa;                          // _38
+	int mCurrHappa; PC_ONLY(u8 mP2Hold;)     // _38; PC: game.bluesOnlyInWater, a refused throw is in hand
 	                                         // _3C = MotionListener
 };
 

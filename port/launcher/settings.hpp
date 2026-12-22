@@ -237,6 +237,7 @@ struct Settings {
         Var<bool> fastForward;                    // later
         // Modern Controls: change how the game plays, so off by default and never in a preset.
         Var<bool> fastPluck;
+        Var<bool> bluesOnlyInWater;
     } game;
 
     // CHEATS (SETTINGS 7).

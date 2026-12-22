@@ -5,6 +5,8 @@
 //
 //   pluck:hold   eight sprouts around the captain, A held down
 //   pluck:tap    the same, A tapped four times a second
+//   water:follow the captain walks into the water with Reds and Blues in the group
+//   water:throw  Reds thrown from the shore into the water; water:throwblue the same with Blues
 //
 // A check sets its scene up once the captain can move, plays pad input, and ends the run with
 // `mppm: modern: RESULT <check> <setting on or off> PASS|FAIL <what happened>`: PASS when the
@@ -109,6 +111,131 @@ void check_pluck(PADStatus* st, bool hold)
 	result(on, pulled == kSprouts && (on ? ticks < 140 : ticks > 160), "%d of %d pulled in %ld ticks", pulled, kSprouts, ticks);
 }
 
+// ---- Pikmin and water ----------------------------------------------------------------------------
+
+Game::Piki* make_piki(int kind, Vector3f pos, Game::Navi* navi)
+{
+	Game::PikiMgr::mBirthMode = Game::PikiMgr::PSM_Force;
+	Game::Piki* piki          = Game::pikiMgr->birth();
+	Game::PikiMgr::mBirthMode = Game::PikiMgr::PSM_Normal;
+	if (piki == nullptr) return nullptr;
+	Game::PikiInitArg arg(-1);
+	piki->init(&arg);
+	piki->changeShape(kind);
+	piki->changeHappa(Game::Leaf);
+	put_on_floor(pos);
+	piki->setPosition(pos, false);
+	if (navi != nullptr) {
+		piki->mNavi = navi;
+		p2_piki_set_owner(piki, navi);
+		PikiAI::ActFormationInitArg formation(navi);
+		piki->mBrain->start(PikiAI::ACT_Formation, &formation);
+	} else {
+		piki->mBrain->start(PikiAI::ACT_Free, nullptr);
+	}
+	return piki;
+}
+
+constexpr int kGroup = 10;
+Game::Piki* sPikis[2 * kGroup];
+bool sWet[2 * kGroup];
+
+// Ten in two rows, `dx`, `dz` the direction from the captain.
+void make_group(Game::Navi* navi, int kind, int first, float dx = 1.0f, float dz = 0.0f)
+{
+	for (int i = 0; i < kGroup; i++) {
+		Vector3f pos = navi->getPosition();
+		const float along = 15.0f + 6.0f * (float)(i % 5), across = i < 5 ? -4.0f : 4.0f;
+		pos.x += dx * along + dz * across;
+		pos.z += dz * along - dx * across;
+		sPikis[first + i] = make_piki(kind, pos, navi);
+	}
+}
+
+// Counts the ones of a group that have ever been in water since the scene was set up.
+int count_wet(int first)
+{
+	int n = 0;
+	for (int i = first; i < first + kGroup; i++) {
+		if (sPikis[i] != nullptr && (sPikis[i]->mWaterBox != nullptr || !sPikis[i]->isAlive())) sWet[i] = true;
+		n += sWet[i] ? 1 : 0;
+	}
+	return n;
+}
+
+// A shore near the captain: a dry point with water `reach` units away in direction (dx, dz), and dry
+// ground around it.
+bool find_shore(Game::Navi* navi, float reach, Vector3f& shore, float& dx, float& dz)
+{
+	const Vector3f from = navi->getPosition();
+	for (float r = 0.0f; r < 6000.0f; r += 60.0f) {
+		const int steps = 8 + (int)(r / 60.0f) * 6;
+		for (int i = 0; i < steps; i++) {
+			const float a = 6.2831853f * (float)i / (float)steps;
+			Vector3f p(from.x + r * sinf(a), from.y, from.z + r * cosf(a));
+			p.y = p2_modern_floor(p.x, p.y, p.z);
+			if (p.y < -1000.0f || p2_modern_floor_in_water(p.x, p.y, p.z)) continue;
+			for (int d = 0; d < 8; d++) {
+				const float b = 0.78539816f * (float)d;
+				dx            = sinf(b);
+				dz            = cosf(b);
+				bool good     = true;
+				for (float w = reach; good && w <= reach + 60.0f; w += 20.0f) good = p2_modern_floor_in_water(p.x + dx * w, p.y, p.z + dz * w);
+				for (float w = 20.0f; good && w <= 60.0f; w += 20.0f) {
+					const float y = p2_modern_floor(p.x - dx * w, p.y, p.z - dz * w);
+					good          = fabsf(y - p.y) < 10.0f && !p2_modern_floor_in_water(p.x - dx * w, p.y, p.z - dz * w);
+				}
+				for (float w = 20.0f; good && w <= reach; w += 20.0f) good = fabsf(p2_modern_floor(p.x + dx * w, p.y, p.z + dz * w) - p.y) < 60.0f;
+				if (good) {
+					shore = p;
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+// follow: the captain walks into the water with ten Reds and ten Blues in the group.
+// throw:  from the shore, Reds are thrown at a point in the water. throwblue: the same with Blues.
+void check_water(PADStatus* st, const char* what)
+{
+	static Vector3f sShore;
+	static float sDx, sDz;
+	Game::Navi* navi  = captain();
+	const bool on     = gP2Config.bluesOnlyInWater != 0;
+	const bool follow = strcmp(what, "follow") == 0;
+	const bool blue   = strcmp(what, "throwblue") == 0;
+	if (sTick == 0) {
+		if (!find_shore(navi, 60.0f, sShore, sDx, sDz)) result(on, false, "no shore found");
+		navi->setPosition(sShore, false);
+		return;
+	}
+	if (sTick == 5) {
+		make_group(navi, blue ? Game::Blue : Game::Red, 0, -sDx, -sDz); // on the dry side
+		if (follow) make_group(navi, Game::Blue, kGroup, -sDx, -sDz);
+	}
+	if (sTick < 60) return;
+	const int wet = count_wet(0);
+	const long t  = sTick - 60;
+	if (follow) {
+		// A step at a time, as the stick depends on the camera.
+		const float w = t < 60 ? 2.0f * (float)t : 120.0f;
+		Vector3f pos(sShore.x + sDx * w, sShore.y, sShore.z + sDz * w);
+		pos.y = p2_modern_floor(pos.x, sShore.y, pos.z);
+		navi->setPosition(pos, false);
+		const int blues = count_wet(kGroup);
+		if (t < 400) return;
+		result(on, (on ? wet == 0 : wet > 0) && blues > 0, "%d of %d Reds and %d of %d Blues went into the water", wet, kGroup, blues, kGroup);
+	}
+	navi->mWhistle->mNaviOffsetVec = Vector3f(sDx * 80.0f, 0.0f, sDz * 80.0f);
+	navi->mFaceDir                 = atan2f(sDx, sDz);
+	if (t % 40 < 10) press(st, PAD_BUTTON_A);
+	if (t < 500) return;
+	const bool stays = on && !blue;
+	result(on, stays ? wet == 0 : wet > 0, "%d of %d %s landed in the water", wet, kGroup, blue ? "Blues" : "Reds");
+}
+
 } // namespace
 
 extern "C" int p2_modern_test_pad(PADStatus* st)
@@ -133,6 +260,8 @@ extern "C" int p2_modern_test_pad(PADStatus* st)
 		check_pluck(st, true);
 	} else if (strcmp(sCheck, "pluck:tap") == 0) {
 		check_pluck(st, false);
+	} else if (strncmp(sCheck, "water:", 6) == 0) {
+		check_water(st, sCheck + 6);
 	} else {
 		fprintf(stderr, "mppm: modern: bad MPPM_MODERN_TEST '%s'; ignored\n", sCheck);
 		sCheck = nullptr;
