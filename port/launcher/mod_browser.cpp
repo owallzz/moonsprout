@@ -4,6 +4,7 @@
 #include "mod_package.hpp"
 #include "mppm/launcher.hpp"
 #include "p2_mods.hpp"
+#include "p2_online.hpp"
 #include "settings.hpp"
 #include "ui/ui.hpp"
 #include "update_check.hpp"
@@ -57,6 +58,10 @@ pure::IndexMod sWant;
 borealis::Task<http::Result> sDownload;
 borealis::Task<mod_package::Result> sInstall;
 bool sTooLarge = false;
+bool sCancel   = false; // the player pressed Cancel; kept between the steps
+bool sPrepared = false; // unpacked and checked; waits for its swap
+bool sCleaned  = false; // leftovers of an earlier run are gone
+std::chrono::steady_clock::time_point sSwapUntil;
 
 bool is_file(const std::string& source) {
     return source.find("://") == std::string::npos;
@@ -76,6 +81,8 @@ std::optional<T> take(borealis::Task<T>& task) {
 
 void find_updates() {
     sUpdates = pure::find_updates(sInstalled, sList);
+    // An author's linked folder is never replaced, so there is nothing to offer.
+    std::erase_if(sUpdates, [dir = mods::scan_args().dir](const pure::ModUpdate& u) { return mod_package::linked(dir, u.id); });
     ++sGeneration;
 }
 
@@ -120,7 +127,7 @@ void read_list(std::string body, bool local) {
 }
 
 void notify_updates() {
-    if (sUpdates.empty()) {
+    if (sUpdates.empty() || !launcher::prelaunch_open()) { // not over a game that started meanwhile
         return;
     }
     ui::push_toast({
@@ -173,10 +180,11 @@ void poll_list() {
     }
 }
 
-void install_failed(std::string message) {
+// `unchanged`: the installed mods are as they were, and the player is told so.
+void install_failed(std::string message, bool unchanged = true) {
     std::fprintf(stderr, "mppm: mod install: %s: %s\n", sStatus.id.c_str(), message.c_str());
     sStatus.phase   = Phase::Failed;
-    sStatus.message = std::move(message);
+    sStatus.message = std::move(message) + (unchanged ? " Your installed mods are unchanged." : "");
 }
 
 void remove_download() {
@@ -201,49 +209,86 @@ void begin_install(fs::path localZip) {
                 return mod_package::Result{.error = "The mod's zip couldn't be copied: " + ec.message() + "."};
             }
         }
-        return mod_package::install(dir, want, branding::kVersion, [&ctx] { return !ctx.cancel_requested(); });
+        return mod_package::prepare(dir, want, branding::kVersion, [&ctx] { return !ctx.cancel_requested(); });
     });
+}
+
+// On this thread, so that the renames can't overlap with the game reading its mods, a match, or the exit.
+// A virus scanner may hold a new file for a moment: tried again every frame for two seconds.
+void swap_in() {
+    const fs::path dir       = mods::scan_args().dir;
+    const std::string locked = locked_reason();
+    if (sCancel || !locked.empty()) {
+        sPrepared = false;
+        mod_package::discard(dir);
+        if (sCancel) {
+            sStatus.phase = Phase::Canceled;
+        } else {
+            install_failed(locked);
+        }
+        return;
+    }
+    mod_package::Result result;
+    const mod_package::Commit done = mod_package::commit(dir, sWant.id, result);
+    if (done == mod_package::Commit::Busy && std::chrono::steady_clock::now() < sSwapUntil) {
+        return;
+    }
+    sPrepared = false;
+    if (done == mod_package::Commit::Done) {
+        std::fprintf(stderr, "mppm: mod browser: installed %s %s\n", sWant.id.c_str(), sWant.version.c_str());
+        sStatus.update = result.replaced;
+        sStatus.phase  = Phase::Done;
+        ++sInstalls;
+        sLocalScan = borealis::spawn([dir](borealis::TaskContext&) { return mod_package::installed(dir); });
+    } else if (done == mod_package::Commit::Busy) {
+        mod_package::discard(dir);
+        install_failed("A file of the mod is in use: " + result.error + ".");
+    } else {
+        install_failed(result.error, false);
+    }
 }
 
 void poll_install() {
     if (sStatus.phase == Phase::Downloading && sDownload) {
+        watch_download();
         sStatus.done = sDownload.progress().completed;
-        if (sStatus.done > sWant.size && !sTooLarge) {
-            sTooLarge = true; // the server sends something else: don't fill the disk with it
-            sDownload.cancel();
-        }
         if (!sDownload.ready()) {
             return;
         }
         const auto r = take(sDownload);
-        if (http_ok(r) && !sTooLarge) {
+        const std::string locked = locked_reason();
+        if (sCancel || !locked.empty()) { // a game or a match may have started since
+            remove_download();
+            if (sCancel) {
+                sStatus.phase = Phase::Canceled;
+            } else {
+                install_failed(locked);
+            }
+        } else if (http_ok(r) && !sTooLarge) {
             fs::path resume = mod_package::download_path(mods::scan_args().dir, sWant.id);
             resume += ".borealis-resume.json";
             std::error_code ec;
             fs::remove(resume, ec);
             begin_install({});
-            return;
-        }
-        remove_download();
-        if (sTooLarge) {
-            install_failed("The download is larger than the mod list says, so it was stopped.");
-        } else if (r && r->error == http::Error::Canceled) {
-            sStatus.phase = Phase::Canceled;
         } else {
-            install_failed(r ? http_error(*r) : "The download failed.");
+            remove_download();
+            install_failed(sTooLarge ? "The download is larger than the mod list says, so it was stopped."
+                           : r       ? http_error(*r)
+                                     : "The download failed.");
         }
     } else if (sStatus.phase == Phase::Installing && sInstall && sInstall.ready()) {
         const auto r = take(sInstall);
         if (r && r->ok) {
-            std::fprintf(stderr, "mppm: mod browser: installed %s %s\n", sWant.id.c_str(), sWant.version.c_str());
-            sStatus.phase = Phase::Done;
-            ++sInstalls;
-            sLocalScan = borealis::spawn([dir = mods::scan_args().dir](borealis::TaskContext&) { return mod_package::installed(dir); });
+            sPrepared  = true;
+            sSwapUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         } else if (r && r->canceled) {
             sStatus.phase = Phase::Canceled;
         } else {
             install_failed(r ? r->error : "The mod couldn't be installed.");
         }
+    }
+    if (sPrepared) {
+        swap_in();
     }
 }
 
@@ -299,6 +344,19 @@ void begin_update_check() {
     sLocalScan  = borealis::spawn([dir = args.dir](borealis::TaskContext&) { return mod_package::installed(dir); });
 }
 
+void watch_download() {
+    if (sStatus.phase == Phase::Downloading && sDownload && !sTooLarge && sDownload.progress().completed > sWant.size) {
+        sTooLarge = true; // the server sends something else: don't fill the disk with it
+        sDownload.cancel();
+    }
+}
+
+void recover() {
+    if (const mods::ScanArgs args = mods::scan_args(); !args.off) {
+        mod_package::recover(args.dir);
+    }
+}
+
 void frame() {
     poll_list();
     poll_install();
@@ -319,6 +377,9 @@ std::string locked_reason() {
     if (mods::scan_args().off) {
         return "Mods are off for this run (--no-mods).";
     }
+    if (mppm::online::active()) { // the lobby already compares everyone's mods
+        return "Leave the online session to install mods.";
+    }
     return mods::locked_reason();
 }
 
@@ -337,6 +398,8 @@ bool install(const std::string& id) {
     }
     sWant     = *found;
     sTooLarge = false;
+    sCancel   = false;
+    sPrepared = false;
     sStatus   = {.phase = Phase::Downloading, .id = sWant.id, .name = sWant.name, .version = sWant.version, .total = sWant.size};
     for (const mods::ModInfo& mod : sInstalled) {
         sStatus.update = sStatus.update || mod.id == id;
@@ -348,6 +411,14 @@ bool install(const std::string& id) {
     }
     const fs::path dir = mods::scan_args().dir;
     std::error_code ec;
+    if (!std::exchange(sCleaned, true)) { // a run that was closed in the middle
+        fs::remove_all(dir / ".download", ec);
+        mod_package::discard(dir);
+    }
+    if (mod_package::linked(dir, id)) {
+        install_failed("This mod's folder is a link to another folder. Update it there by hand.");
+        return true;
+    }
     if (const auto space = fs::space(dir, ec); !ec && space.available < sWant.size + (uint64_t{32} << 20)) {
         install_failed("There is not enough free disk space for the download.");
         return true;
@@ -369,9 +440,10 @@ bool install(const std::string& id) {
 }
 
 void cancel() {
+    sCancel = busy();
     if (sStatus.phase == Phase::Downloading) {
         sDownload.cancel();
-    } else if (sStatus.phase == Phase::Installing) {
+    } else if (sStatus.phase == Phase::Installing && sInstall) {
         sInstall.cancel();
     }
 }

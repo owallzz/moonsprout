@@ -56,7 +56,7 @@ std::filesystem::path safe_relative_path(const std::string& name) {
     return out;
 }
 
-bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::string& error) {
+bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::string& error, uint64_t maxEntries) {
     out.clear();
     std::ifstream f(archive, std::ios::binary);
     if (!f) {
@@ -109,6 +109,11 @@ bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::st
     }
     if (cdOffset > fileSize || cdSize > fileSize - cdOffset || cdSize > (uint64_t{1} << 31)) {
         error = "the zip directory is damaged";
+        return false;
+    }
+
+    if (maxEntries != 0 && (count > maxEntries || cdSize > maxEntries * 1024)) {
+        error = "it has too many files";
         return false;
     }
 

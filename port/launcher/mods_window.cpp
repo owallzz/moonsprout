@@ -254,6 +254,15 @@ std::string update_for(const ModInfo& mod) {
     return {};
 }
 
+// Which updates the window shows, to notice a change.
+std::string updates_key() {
+    std::string key;
+    for (const auto& update : launcher::mod_browser::updates()) {
+        key += update.id + ' ' + update.from + ' ' + update.to + '\n';
+    }
+    return key;
+}
+
 const char* state_line(const ModInfo& mod) {
     if (!mod.present) {
         return "load_order.txt lists this mod, but its folder is gone.";
@@ -358,7 +367,7 @@ ModsWindow::ModsWindow(bool inGame)
     : Window(Props{.tabBar = false, .styleSheets = {"res/rml/mods.rcss"}}), mInGame(inGame), mSelected("overview") {
     mRoot->SetClass("mods", true);
     mSeenInstalls = launcher::mod_browser::installs();
-    mSeenUpdates  = launcher::mod_browser::updates().size();
+    mSeenUpdates  = updates_key();
     start_scan(false);
     mResult = sLatest; // the last scan (null the first time), shown until the new one arrives
     set_content([this](Rml::Element* content) { build_content(content); });
@@ -780,8 +789,8 @@ void ModsWindow::update() {
         mSeenInstalls = launcher::mod_browser::installs();
         start_scan(true);
     }
-    if (launcher::mod_browser::updates().size() != mSeenUpdates) {
-        mSeenUpdates = launcher::mod_browser::updates().size();
+    if (std::string key = updates_key(); key != mSeenUpdates) {
+        mSeenUpdates = std::move(key);
         mRebuild     = true;
     }
     collect(false);

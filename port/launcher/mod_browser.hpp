@@ -23,6 +23,11 @@ void refresh();
 void begin_update_check();
 // Collects finished work. Cheap; called every frame by the launcher.
 void frame();
+// Stops a download that is larger than the list says. Called whenever events are read, so also while the
+// window is minimized and there are no frames.
+void watch_download();
+// Once at startup, before the mods are read: puts right an update that was interrupted.
+void recover();
 
 ListState list_state();
 // The last good list (it stays while a new one loads or after a failed refresh).
@@ -44,7 +49,7 @@ struct Status {
     bool update = false; // it replaces an installed version
     uint64_t done  = 0;
     uint64_t total = 0;
-    std::string message; // Failed: a sentence
+    std::string message; // Failed: sentences
 };
 
 // Why nothing can be installed now, or "".

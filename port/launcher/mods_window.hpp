@@ -64,7 +64,7 @@ private:
     Component* mFocusTarget = nullptr;  // set while building, valid until the next rebuild
 
     unsigned mSeenInstalls = 0;         // mod_browser::installs(): read the folder again after one
-    size_t mSeenUpdates    = 0;         // mods with a new version in the list
+    std::string mSeenUpdates;           // which mods have a new version in the list
 
     std::unique_ptr<Component> mPrompts; // button prompts under the content (DESIGN 5.17)
 };

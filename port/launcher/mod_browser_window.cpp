@@ -126,7 +126,7 @@ public:
                    "success");
             return;
         case Phase::Failed:
-            finish("Mod Not Installed", s.message + " Your installed mods are unchanged.", "warning");
+            finish("Mod Not Installed", s.message, "warning");
             return;
         case Phase::Idle:
         case Phase::Canceled:
@@ -306,6 +306,9 @@ void ModBrowserWindow::build_mod(Pane& pane, const std::string& id) {
                                                     : std::string("Not installed"));
     append_text_element(overview, "small", fmt::format("{} download {} {}", format_bytes(mod.size), kDot,
                                                        mod.cosmetic ? "Changes looks only" : "Changes gameplay"));
+    if (state == Installed::Older && !mod.compatible) {
+        append_text_element(overview, "p", fmt::format("v{} needs Moonsprout {} or newer.", mod.version, mod.minMppm.substr(2)));
+    }
     if (!mod.description.empty()) {
         append_text_element(overview, "p", mod.description);
     }

@@ -265,6 +265,57 @@ static void test_install()
 	}
 }
 
+// Stops and refusals around the swap itself.
+static void test_swap()
+{
+	fs::remove_all(sMods);
+	const auto text = [](const fs::path& p) { std::string s; mppm::mods::pure::read_file(p, 1 << 20, &s); return s; };
+	const auto put = [](const fs::path& p, const std::string& s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; };
+	const fs::path live = sMods / "my-mod/mod.json", prev = sMods / ".previous/my-mod/mod.json", stage = sMods / ".staging";
+	const auto reset = [&] {
+		fs::remove_all(sMods);
+		put(live, "two");
+		put(prev, "one");
+		put(stage / "my-mod/mod.json", "three");
+	};
+	pkg::Result r;
+	// A mod that is new, but still on in load_order.txt, is switched off.
+	put(sMods / "load_order.txt", "other\nmy-mod\n");
+	put(stage / "my-mod/mod.json", "new");
+	CHECK(pkg::commit(sMods, "my-mod", r) == pkg::Commit::Done && !r.replaced && text(live) == "new");
+	const std::string order = text(sMods / "load_order.txt");
+	CHECK(order.find("\n-my-mod") != std::string::npos && order.find("\nother") != std::string::npos);
+	// Replacing keeps the last version in .previous.
+	reset();
+	CHECK(pkg::commit(sMods, "my-mod", r) == pkg::Commit::Done && r.replaced);
+	CHECK(text(live) == "three" && text(prev) == "two" && !fs::exists(stage));
+	// Stopped after each rename: the next start has the old version, or the finished new one.
+	for (int steps = 0; steps <= 3; ++steps) {
+		reset();
+		put(stage / ".swap", "my-mod");
+		if (steps > 0) fs::rename(sMods / ".previous/my-mod", stage / ".older");
+		if (steps > 1) fs::rename(sMods / "my-mod", sMods / ".previous/my-mod");
+		if (steps > 2) fs::rename(stage / "my-mod", sMods / "my-mod");
+		pkg::recover(sMods);
+		CHECK(text(live) == (steps > 2 ? "three" : "two") && text(prev) == (steps > 2 ? "two" : "one") && !fs::exists(stage));
+	}
+	// A mod the player deleted does not come back from .previous.
+	reset();
+	fs::remove_all(sMods / "my-mod");
+	pkg::recover(sMods);
+	CHECK(!fs::exists(live) && text(prev) == "one");
+#if defined(_WIN32)
+	// A file that is open stops it: everything stays, .previous too.
+	reset();
+	std::FILE* held = std::fopen(live.string().c_str(), "rb");
+	CHECK(pkg::commit(sMods, "my-mod", r) == pkg::Commit::Busy && !r.error.empty());
+	std::fclose(held);
+	CHECK(text(live) == "two" && text(prev) == "one");
+	CHECK(pkg::commit(sMods, "my-mod", r) == pkg::Commit::Done && text(live) == "three" && text(prev) == "two");
+#endif
+	fs::remove_all(sMods);
+}
+
 int main()
 {
 	// Two levels, so "../.." from the mods folder still lands inside the test's own folder.
@@ -276,6 +327,7 @@ int main()
 	test_index();
 	test_versions();
 	test_install();
+	test_swap();
 	fs::remove_all(base);
 	std::printf(sFailed == 0 ? "mod_browser_test: all passed\n" : "mod_browser_test: %d failed\n", sFailed);
 	return sFailed == 0 ? 0 : 1;

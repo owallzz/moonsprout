@@ -69,13 +69,15 @@ The checksum shows that the zip is the one that was listed. It says nothing abou
 
 ## Installing and updating
 
-- A new mod is installed turned off ("New" in the Mods window).
+- A new mod is installed turned off, also when `load_order.txt` still has it on from an earlier time.
 - An update keeps the mod's place in the load order and whether it is on. The replaced version moves to
   `mods/.previous/<id>`, with any change the player made to it. The next update of the same mod
   replaces that copy.
-- If anything fails, the installed version stays or is put back.
+- If anything fails, the installed version and its copy in `.previous` stay. If the computer stops while a
+  mod is being replaced, the next start puts the old version back.
 - A mod folder that is a link to another folder is never replaced.
-- Mods can only be installed at the start menu, not during an online session or with `--no-mods`.
+- Mods can only be installed at the start menu, not in an online lobby or match, or with `--no-mods`. An
+  install that is still running when a game starts is dropped.
 
 ## Update notices
 
