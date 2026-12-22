@@ -10,6 +10,8 @@
 #include "integration.hpp"
 #include "live_apply.hpp"
 #include "prelaunch.hpp"
+#include "presets.hpp"
+#include "presets_window.hpp"
 #include "restart.hpp"
 #include "scene_bridge.hpp"
 #include "settings.hpp"
@@ -242,7 +244,13 @@ void handle_drop(const SDL_Event& event) {
         }
         break;
     case SDL_EVENT_DROP_FILE:
-        if (up && event.drop.data != nullptr) {
+        if (event.drop.data != nullptr && ui::is_preset_file(event.drop.data)) {
+            if (menu != nullptr) {
+                menu->drop_hover(false);
+            }
+            // Its window opens where nothing is in the way: the idle start menu.
+            ui::import_preset_file(event.drop.data, onTop && menu->idle());
+        } else if (up && event.drop.data != nullptr) {
             menu->drop_file(event.drop.data);
         } else if (menu != nullptr) {
             menu->drop_hover(false);
@@ -312,6 +320,7 @@ void preinit(AuroraConfig& config, int argc, char** argv) {
     // Layers above the file (SETTINGS 1.3): --cvar, then the environment.
     apply_cvar_overrides(cvars);
     apply_env_overrides();
+    presets::race_boot(); // a race that was on stays on until the player ends it
     // Harness runs and online sessions (SETTINGS 14): the netplay overlay locks every Forced and
     // Synced var above all other layers. A harness run locks the Synced ones to their defaults; M5.3b
     // locks them to the host's values at the start barrier.
@@ -600,6 +609,7 @@ void update() {
     test_drop();
     test_set();
     test_pad();
+    ui::test_presets();
     ui::update();
     integration::update();
     scene::update();

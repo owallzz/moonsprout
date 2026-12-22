@@ -96,13 +96,15 @@ uint64_t random_seed()
 std::optional<rp::Config> pick_config()
 {
 	std::string why;
-	if (sFlags.given) {
+	const mppm::launcher::RandoSettings s = mppm::launcher::rando_settings();
+	if (sFlags.given && s.race) {
+		std::fprintf(stderr, "mppm: rando: --rando/MPPM_RANDO ignored: a race is on\n");
+	} else if (sFlags.given) {
 		if (off_word(sFlags.value)) return std::nullopt;
 		auto c = rp::decode_permalink(sFlags.value, &why);
 		if (!c) std::fprintf(stderr, "mppm: rando: off: the permalink from --rando/MPPM_RANDO %s\n", why.c_str());
 		return c;
 	}
-	const mppm::launcher::RandoSettings s = mppm::launcher::rando_settings();
 	if (!s.enabled) return std::nullopt;
 	if (!s.permalink.empty()) {
 		auto c = rp::decode_permalink(s.permalink, &why);

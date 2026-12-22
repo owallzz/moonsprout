@@ -4,6 +4,7 @@
 #include "menu_bar.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
+#include "presets.hpp"
 #include "speedrun.hpp"
 
 #include "ui/ui.hpp"
@@ -14,6 +15,7 @@
 #include <fmt/format.h>
 #include <mppm/launcher.hpp>
 #include <p2_host.h>
+#include <p2_net.h>
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_timer.h>
@@ -36,6 +38,7 @@ const Rml::String kDocumentSource = R"RML(
     <hud-corner id="corner" corner="tl">
         <fps id="fps" />
         <speedrun id="speedrun"><run-time id="run-time" /><run-split id="run-split" /></speedrun>
+        <race-badge id="race" />
         <cheats-badge id="cheats"><icon class="warning" /><span>Cheats on</span></cheats-badge>
     </hud-corner>
     <pipeline-progress id="pipeline-progress">
@@ -257,6 +260,7 @@ Overlay::Overlay() : Document(kDocumentSource, true, DocumentScope::Overlay) {
     mCorner = mDocument->GetElementById("corner");
     mFps = mDocument->GetElementById("fps");
     mCheats = mDocument->GetElementById("cheats");
+    mRace = mDocument->GetElementById("race");
     mSpeedrun = mDocument->GetElementById("speedrun");
     mRunTime = mDocument->GetElementById("run-time");
     mRunSplit = mDocument->GetElementById("run-split");
@@ -299,6 +303,7 @@ void Overlay::update() {
     mBarOpen = in_game_menu_open();
     update_corner();
     update_speedrun();
+    update_race();
     const auto* bar = MenuBar::current();
     const float cornerLeft = mCorner->GetAbsoluteLeft();
     const bool underBar = mBarOpen && bar != nullptr &&
@@ -323,7 +328,8 @@ void Overlay::update() {
 bool Overlay::corner_covered() const {
     auto* context = mDocument->GetContext();
     if (context == nullptr ||
-        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open")))
+        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open") &&
+            !mRace->HasAttribute("open")))
     {
         return false;
     }
@@ -381,6 +387,24 @@ void Overlay::update_corner() {
         } else {
             mCheats->RemoveAttribute("open");
         }
+    }
+}
+
+// The code every racer should see (presets.hpp): shown while the locked settings are the ones in
+// force, so never online, where the host's are.
+void Overlay::update_race() {
+    const bool show = presets::race() != nullptr && launcher::game_booted() && !launcher::prelaunch_open() &&
+                      !p2_net_active();
+    if (show == mRace->HasAttribute("open")) {
+        return;
+    }
+    if (show) {
+        const std::string code = presets::running_race_code();
+        std::fprintf(stderr, "mppm: race: code %s\n", code.c_str());
+        set_text_content(mRace, "Race " + code);
+        mRace->SetAttribute("open", "");
+    } else {
+        mRace->RemoveAttribute("open");
     }
 }
 

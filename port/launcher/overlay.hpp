@@ -5,7 +5,7 @@
 //   - toasts from ui::push_toast, up to three stacked under the top-right corner;
 //   - the FPS pill (video.fpsCounter picks its corner) with the speedrun timer
 //     (interface.speedrunTimer, speedrun.hpp) and the "Cheats on" badge beside it, the badge while
-//     any cheat.* setting differs from its default;
+//     any cheat.* setting differs from its default, and the race code (presets.hpp) during a race;
 //   - the shader-compile notice while Aurora has pipelines queued (interface.shaderIndicator);
 //   - the "Press F1 for the menu" hint, once per session, after the start menu has closed and the
 //     game is on screen (interface.menuHint), and a warning when Player 1 has no input device;
@@ -41,6 +41,7 @@ private:
 
     void update_corner();
     void update_speedrun();
+    void update_race();
     bool corner_covered() const;
     void update_toasts();
     void update_pipeline_progress();
@@ -50,6 +51,7 @@ private:
     Rml::Element* mCorner = nullptr;
     Rml::Element* mFps = nullptr;
     Rml::Element* mCheats = nullptr;
+    Rml::Element* mRace = nullptr;
     Rml::Element* mSpeedrun = nullptr;
     Rml::Element* mRunTime = nullptr;
     Rml::Element* mRunSplit = nullptr;
