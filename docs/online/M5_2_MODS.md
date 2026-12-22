@@ -125,6 +125,13 @@ The author-facing rules are in [`docs/mods/README.md`](../mods/README.md). In sh
 - **Validators.** VS `stages.txt`: first number = number of top-level `{}` blocks, 1..10 (Error).
   Challenge `stages.txt` and `kfes-stages.txt`: the same, at least 30 (Error). A loose `.szs`/`.arc`
   starts with `Yaz0` or `RARC` (Error). `.txt`/`.ini`: no NUL, balanced braces (Warning).
+  `/user/mppm/vs/arenas.json` (extra Battle arenas, `port/mods/pure/arenas.*`): the list parses
+  (Error); its `.bti` pictures are CMPR textures the game can draw (Error). At mount, a cave or layout
+  file an arena names must exist on the disc or in a mod, or the mod is left out.
+- **Battle arenas.** The arenas of the winning `arenas.json` follow the disc's stage list in the game
+  (`p2_vs_arenas.h`): stage 10 is the first one, in `--vs-stage`, replays and the online stage number
+  alike. The list, layouts and caves are part of the content hash, so two players whose arenas differ
+  cannot be in one lobby. With no such file nothing changes.
 - **Failure unit.** A mod with any error is not mounted at all.
 
 ## 5. Hashes

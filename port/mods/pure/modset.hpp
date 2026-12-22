@@ -48,6 +48,8 @@ struct ScanOptions {
 	                        // and size only (the mount)
 	std::filesystem::path bundledDir; // the mods that come with the game, one folder per mod like the
 	                        // mods folder (load_order.txt there is not read); empty or missing: none
+	bool namesOnly = false; // read no file content at all except the arena list: enough for
+	                        // Scan::arenas; the hashes mean nothing
 };
 
 // Reads the mods folder `dir` (design 4.1-4.6, 4.8) and the bundled mods (options.bundledDir). A

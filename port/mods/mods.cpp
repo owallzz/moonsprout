@@ -9,10 +9,12 @@
 #include "p2_data_dir.hpp"
 #include "p2_mods.hpp"
 #include "p2_net.h"
+#include "p2_vs_arenas.h"
 
 #include "../launcher/branding.hpp"
 #include "archive.hpp"
 #include "overlay.hpp"
+#include "pure/arenas.hpp"
 #include "pure/modset.hpp"
 #include "pure/load_order.hpp"
 #include "pure/paths.hpp"
@@ -74,6 +76,8 @@ int sCount     = 0;
 Hash sModsHash{};
 std::string sList;
 mppm::mods::Mounted sMounted;
+std::vector<pure::Arena> sArenas;  // the mounted Battle arenas; sArenaViews points into it
+std::vector<P2VsArena> sArenaViews;
 
 std::mutex sContentMutex;
 bool sContentDone = false;
@@ -479,6 +483,31 @@ extern "C" int p2_mods_mount(void)
 			}
 		}
 
+		// Battle arenas: every file the list names must exist, on the disc or in a mod.
+		sArenas.clear();
+		sArenaViews.clear();
+		for (const Winner& w : loose) {
+			const pure::FileRec& f = full.files[w.mod][w.file];
+			if (f.key != pure::kArenaListKey || failed[w.mod]) continue;
+			const auto* list = blobs[{w.mod, w.file}];
+			sArenas = pure::parse_arenas({reinterpret_cast<const char*>(list->data), (size_t)list->size}).arenas;
+			for (const pure::Arena& a : sArenas) {
+				for (const std::string& path : {pure::arena_cave_path(a), pure::arena_layout_path(a)}) {
+					if (DVDConvertPathToEntrynum(path.c_str()) >= 0) continue;
+					fail_mod(scan.mods[w.mod], f.entry, "The arena " + a.name + " needs the file " + path + ", which does not exist.");
+					failed[w.mod] = true;
+				}
+			}
+		}
+		for (const pure::Arena& a : sArenas) {
+			const std::string picture = pure::ascii_lower(pure::arena_picture_path(a));
+			const void* data          = nullptr;
+			for (const Winner& w : loose) {
+				if (!picture.empty() && full.files[w.mod][w.file].key == picture) data = blobs[{w.mod, w.file}]->data;
+			}
+			sArenaViews.push_back({a.name.c_str(), a.cave.c_str(), a.layout.c_str(), data, a.spicy, a.bitter, a.marbles, a.seconds});
+		}
+
 		anyFailed = false;
 		for (const size_t mi : set) {
 			if (!failed[mi]) continue;
@@ -497,6 +526,8 @@ extern "C" int p2_mods_mount(void)
 		}
 		if (registered) aurora_dvd_overlay_files(nullptr, 0, nullptr);
 		sRegistered.clear();
+		sArenas.clear();
+		sArenaViews.clear();
 		loose.clear();
 		inner.clear();
 	}
@@ -512,6 +543,8 @@ extern "C" int p2_mods_mount(void)
 
 	pure::finish_set(full);
 	sMounted.scan = scan;
+	sMounted.scan.arenas.clear(); // what the game has, which a failed mod does not change
+	for (const pure::Arena& a : sArenas) sMounted.scan.arenas.push_back(a.name);
 	if (scan.enabledValid == 0) return noneOn(true); // enabled mods failed: say so
 
 	sCount    = scan.enabledValid;
@@ -565,6 +598,13 @@ extern "C" void p2_mods_content_hash(uint8_t out[32])
 	std::memcpy(out, sContent.data(), 32);
 }
 
+extern "C" int p2_vs_arena_count(void) { return (int)sArenaViews.size(); }
+
+extern "C" const P2VsArena* p2_vs_arena(int index)
+{
+	return index >= 0 && index < (int)sArenaViews.size() ? &sArenaViews[index] : nullptr;
+}
+
 extern "C" const char* p2_mods_list(void) { return sReportedList.c_str(); }
 
 // ---- C++ view (p2_mods.hpp) ----------------------------------------------------------------
@@ -584,6 +624,18 @@ Scan scan(const ScanArgs& args)
 Scan scan() { return scan(scan_args()); }
 
 const Mounted& mounted() { return sMounted; }
+
+std::vector<std::string> arena_names()
+{
+	if (sMounted.ran) return sMounted.scan.arenas;
+	const ScanArgs args = scan_args();
+	pure::ScanOptions options;
+	options.off        = args.off;
+	options.readAll    = false;
+	options.namesOnly  = true;
+	options.bundledDir = args.bundledDir;
+	return pure::scan_dir(args.dir, MPPM_VERSION_STRING, options).scan.arenas;
+}
 
 bool ensure_dir(std::string* error)
 {

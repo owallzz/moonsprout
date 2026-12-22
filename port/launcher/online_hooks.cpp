@@ -18,6 +18,7 @@
 #include <fmt/format.h>
 #include <mppm/launcher.hpp>
 #include <nlohmann/json.hpp>
+#include <p2_mods.hpp>
 #include <p2_net.h>
 #include <p2_online.hpp>
 
@@ -39,6 +40,13 @@ std::vector<borealis::config::Connection> sConnections;
 bool sInitialized = false;
 online::Phase sLastPhase = online::Phase::Idle;
 bool sWasInMatch = false;   // the session reached Starting or InGame
+constexpr int kDiscStages = 10; // on the disc's 2P Battle list
+std::vector<std::string> sArenas; // refresh_arenas: names of the Battle arenas the mods add after them
+
+const std::vector<std::string>& arenas() {
+    return mods::mounted().ran ? mods::mounted().scan.arenas : sArenas;
+}
+
 bool sEndShown = false;     // the message for the current Ended state is up (or was handled)
 
 void push_configure() {
@@ -148,7 +156,18 @@ const char* mode_label(online::Mode mode) {
     return "Battle";
 }
 
+void refresh_arenas() {
+    sArenas = mods::arena_names();
+}
+
+int stage_count(online::Mode mode) {
+    return mode == online::Mode::Challenge ? 30 : kDiscStages + static_cast<int>(arenas().size());
+}
+
 std::string stage_label(online::Mode mode, int stage) {
+    if (mode != online::Mode::Challenge && stage >= kDiscStages && stage < stage_count(mode)) {
+        return arenas()[stage - kDiscStages];
+    }
     return fmt::format("{} {}", mode == online::Mode::Challenge ? "Course" : "Stage", stage + 1);
 }
 
