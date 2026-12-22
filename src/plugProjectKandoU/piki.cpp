@@ -291,7 +291,7 @@ void Piki::update()
 	sys->mTimers->_start("pu-4", true);
 
 	if (!isMovieActor() || isMovieExtra()) {
-		mFsm->exec(this);
+		mFsm->exec(this); PC_ONLY(p2_modern_keep_dry(this);)
 	}
 
 	if (isAlive()) {

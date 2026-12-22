@@ -184,6 +184,7 @@ std::vector<Meta> build_meta() {
         meta(s.game.fastForward, {.net = X, .netValue = "false"}),
         // Modern Controls: all part of the simulation.
         meta(s.game.fastPluck, {.net = S}),
+        meta(s.game.bluesOnlyInWater, {.net = S}),
         // CHEATS: all part of the simulation.
         meta(s.cheat.unlockChallenge, {.net = S, .env = "MPPM_UNLOCK_CHALLENGE"}),
         meta(s.cheat.daySpeed, {.net = S, .env = "MPPM_TIME_SCALE", .envFormat = EnvFormat::Percent}),
@@ -347,6 +348,7 @@ Settings::Settings()
           .caveSaves{"game.caveSaves", CaveSaves::EveryFloor},
           .fastForward{"game.fastForward", false},
           .fastPluck{"game.fastPluck", false},
+          .bluesOnlyInWater{"game.bluesOnlyInWater", false},
       }
     , cheat{
           .unlockChallenge{"cheat.unlockChallenge", false},
@@ -703,6 +705,7 @@ void bind_game_config() {
     mirror(s.game.cutsceneSkip, [](CutsceneSkip v) { gP2Config.cutsceneSkip = static_cast<int>(v); });
     mirror(s.game.caveSaves, [](CaveSaves v) { gP2Config.caveSaves = static_cast<int>(v); });
     mirror(s.game.fastPluck, [](bool v) { gP2Config.fastPluck = v; });
+    mirror(s.game.bluesOnlyInWater, [](bool v) { gP2Config.bluesOnlyInWater = v; });
     mirror(s.interface.hideHud, [](bool v) { gP2Config.hideHud = v; });
     mirror(s.backend.cardFileType, [](CardFileType v) {
         gP2Config.cardFileType = v == CardFileType::CardImage ? CARD_RAWIMAGE : CARD_GCIFOLDER;

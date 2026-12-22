@@ -3096,7 +3096,7 @@ void NaviThrowWaitState::restart(Navi* navi)
  */
 void NaviThrowWaitState::init(Navi* navi, StateArg* stateArg)
 {
-	mCurrHappa           = -1;
+	mCurrHappa           = -1; PC_ONLY(mP2Hold = 0;)
 	mNavi                = navi;
 	f32 minDist          = 80.0f;
 	navi->mHoldPikiTimer = 0.0f;
@@ -3269,7 +3269,7 @@ void NaviThrowWaitState::exec(Navi* navi)
 		}
 	}
 
-	if (navi->mController1->getButtonDown() & Controller::PRESS_DPAD_RIGHT) {
+	PC_ONLY(if (p2_modern_keep_in_hand(navi, mHeldPiki)) {} else) if (navi->mController1->getButtonDown() & Controller::PRESS_DPAD_RIGHT) {
 		mCurrHappa    = -1;
 		int currColor = mHeldPiki->getKind();
 		int pikisNext[(PikiColorCount - 1)];
@@ -3379,7 +3379,7 @@ void NaviThrowWaitState::exec(Navi* navi)
 		}
 	}
 
-	if (!(navi->mController1->getButton() & Controller::PRESS_A)) {
+	if (!(navi->mController1->getButton() & Controller::PRESS_A)) { PC_ONLY(const int release = p2_modern_throw_release(navi, mHeldPiki, &mP2Hold); if (release == P2_THROW_HOLD) return; if (release == P2_THROW_PUT_BACK) { transit(navi, NSID_Walk, nullptr); return; })
 		sortPikis(navi);
 		navi->mHoldPikiTimer = mHoldChargeLevel / 3.0f * CG_NAVIPARMS(navi).mTimeLimitForThrowing();
 		NaviThrowInitArg arg(mHeldPiki);
@@ -3502,7 +3502,7 @@ void NaviThrowState::onKeyEvent(SysShape::KeyEvent const& key)
 {
 	switch (key.mType) {
 	case KEYEVENT_2:
-		if (!mPiki->isThrowable()) {
+		if (!mPiki->isThrowable() PC_ONLY(|| p2_modern_throw_into_water(mNavi, mPiki))) {
 			mHasThrown = true;
 		} else {
 			Vector3f pos = mNavi->mWhistle->getPosition();

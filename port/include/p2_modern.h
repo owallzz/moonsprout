@@ -13,6 +13,7 @@
 namespace Game {
 struct FakePiki;
 struct Navi;
+struct Piki;
 } // namespace Game
 
 // ---- Fast Pluck (game.fastPluck): port/game/modern/fast_pluck.cpp ----
@@ -22,6 +23,23 @@ float p2_modern_motion_speed(Game::FakePiki* who, int anim);
 // NaviNukuState::onKeyEvent, end of a pull: true to go straight on to the next sprout because A is
 // still held (the original only goes on when A was tapped again during the pull).
 bool p2_modern_keep_plucking(Game::Navi* navi);
+
+// ---- Blues Only in Water (game.bluesOnlyInWater): port/game/modern/water.cpp ----
+bool p2_modern_can_swim(Game::Piki* piki);
+// The floor under (x, z) near height y, platforms included; and whether a Pikmin there is in water.
+float p2_modern_floor(float x, float y, float z);
+// (or less than `above` over it)
+bool p2_modern_floor_in_water(float x, float y, float z, float above = 0.0f);
+// NaviThrowState::onKeyEvent: true when the throw would put a Pikmin that drowns into water.
+bool p2_modern_throw_into_water(Game::Navi* navi, Game::Piki* piki);
+// NaviThrowWaitState::exec with A up: throw, keep the Pikmin in hand, or put it back in the group.
+// *held (the state's) remembers a refused throw.
+enum { P2_THROW_GO, P2_THROW_HOLD, P2_THROW_PUT_BACK };
+int p2_modern_throw_release(Game::Navi* navi, Game::Piki* piki, unsigned char* held);
+// The same, before a D-pad swap: true when the one in hand would be put down in water.
+bool p2_modern_keep_in_hand(Game::Navi* navi, Game::Piki* piki);
+// Piki::update, after its state: stops one in the group from walking into water.
+void p2_modern_keep_dry(Game::Piki* piki);
 
 // ---- Scripted checks (MPPM_MODERN_TEST): port/game/modern/modern_test.cpp ----
 // From the story smoke test's pad hook while an area or cave is in play: 1 once a check has taken

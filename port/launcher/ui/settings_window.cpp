@@ -2098,6 +2098,13 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
                     "one instead of pressing it for each. In an online game the host's choice applies to "
                     "everyone.",
         });
+    rows.toggle(s.game.bluesOnlyInWater,
+        {
+            .label = "Blues Only in Water",
+            .help = "Pikmin that would drown stay at the water's edge instead of following you in, and "
+                    "are not thrown where they would land in water. Pikmin knocked or blown into water "
+                    "still drown. In an online game the host's choice applies to everyone.",
+        });
 
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,
