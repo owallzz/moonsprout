@@ -3,6 +3,7 @@
 
 #include "paths.hpp"
 
+#include <cmath>
 #include <nlohmann/json.hpp>
 
 namespace mppm::mods::pure {
@@ -143,6 +144,49 @@ bool parse_min_mppm(std::string_view text, Version3* out)
 	return false; // a fourth part
 }
 
+namespace {
+
+// "scale": [{"files": [paths], "values": {"<group>": {"<id>": multiplier}}}]
+void parse_scale(Manifest& m, const nlohmann::json& list)
+{
+	static const char* const kShape =
+	    "\"scale\" must be a list of {\"files\": [paths], \"values\": {\"group\": {\"id\": multiplier}}}.";
+	if (!list.is_array() || list.empty()) return error(m, kShape);
+	for (const auto& rule : list) {
+		if (!rule.is_object() || rule.size() != 2 || !rule.contains("files") || !rule.contains("values")) return error(m, kShape);
+		const auto& files  = rule["files"];
+		const auto& groups = rule["values"];
+		if (!files.is_array() || files.empty() || !groups.is_object() || groups.empty()) return error(m, kShape);
+		std::vector<ScaleValue> values;
+		for (int group = 1; group <= kMaxScaleGroup; group++) { // by number, so the order is fixed
+			const auto it = groups.find(std::to_string(group));
+			if (it == groups.end()) continue;
+			if (!it->is_object() || it->empty()) return error(m, kShape);
+			for (const auto& item : it->items()) { // sorted by id (std::map)
+				bool idOk = item.key().size() == 4;
+				for (const char c : item.key()) idOk = idOk && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+				if (!idOk) return error(m, "A value id in \"scale\" must be 4 characters of a-z and 0-9, such as fp00.");
+				const double v = item.value().is_number() ? item.value().get<double>() : 0.0;
+				const double milli = v * 1000.0;
+				if (!(milli > 0.5 && milli < kMaxScaleMilli + 0.5) || std::fabs(milli - std::round(milli)) > 1e-6) {
+					return error(m, "A multiplier in \"scale\" must be a number from 0.001 to 100 with at most 3 decimals.");
+				}
+				values.push_back({group, item.key(), (uint32_t)std::lround(milli)});
+			}
+		}
+		size_t known = 0;
+		for (int group = 1; group <= kMaxScaleGroup; group++) known += groups.contains(std::to_string(group));
+		if (known != groups.size()) return error(m, "A group in \"scale\" must be a number from 1 to 16.");
+		for (const auto& f : files) {
+			if (!f.is_string()) return error(m, kShape);
+			if (m.scaled.size() >= kManifestMaxFiles) return error(m, "\"scale\" may list at most 4096 files.");
+			m.scaled.push_back({f.get_ref<const std::string&>(), values});
+		}
+	}
+}
+
+} // namespace
+
 Manifest parse_manifest(std::string_view text, std::string_view folderId, std::string_view buildVersion)
 {
 	Manifest m;
@@ -219,9 +263,12 @@ Manifest parse_manifest(std::string_view text, std::string_view folderId, std::s
 		}
 	}
 
+	// scale
+	if (const auto it = root.find("scale"); it != root.end()) parse_scale(m, *it);
+
 	// files
 	if (const auto it = root.find("files"); it == root.end()) {
-		error(m, "\"files\" is missing.");
+		if (!root.contains("scale")) error(m, "\"files\" is missing.");
 	} else if (!it->is_array()) {
 		error(m, "\"files\" must be an array of paths.");
 	} else if (it->empty() || it->size() > kManifestMaxFiles) {
@@ -247,7 +294,8 @@ Manifest parse_manifest(std::string_view text, std::string_view folderId, std::s
 		else error(m, "\"affects\" must be \"gameplay\" or \"cosmetic\".");
 	}
 
-	static const char* const kKnown[] = {"id", "version", "name", "mppm", "files", "author", "description", "affects"};
+	static const char* const kKnown[] = {"id", "version", "name", "mppm", "files", "author", "description", "affects",
+	                                      "scale"};
 	for (const auto& item : root.items()) {
 		bool known = false;
 		for (const char* k : kKnown) known = known || item.key() == k;

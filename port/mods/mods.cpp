@@ -28,6 +28,7 @@
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -259,6 +260,45 @@ struct Winner {
 	size_t file; // index into files[mod]
 };
 
+using Blobs = std::map<std::pair<size_t, size_t>, mppm::mods::overlay::Blob*>;
+
+// The text of a scaled file: its rule applied to the file below it, which is the same file of the
+// nearest mod before it in `set` (load order), else the one in the archive as the game would read it.
+bool scaled_text(const pure::FullScan& full, const std::vector<size_t>& set, const Winner& w,
+                 mppm::mods::archive::Reader& reader, const Blobs& blobs, std::string* out, std::string* why)
+{
+	const pure::FileRec& f = full.files[w.mod][w.file];
+	std::string base;
+	bool have           = false;
+	const auto replaces = [&](size_t mi) { // the mod gives the whole archive
+		const auto& keys = full.scan.mods[mi].keys;
+		return std::binary_search(keys.begin(), keys.end(), f.archivePath);
+	};
+	auto at = std::find(set.begin(), set.end(), w.mod);
+	while (!have && at != set.begin() && !replaces(*at)) {
+		const size_t mi = *--at;
+		for (size_t fi = 0; fi < full.files[mi].size() && !have; fi++) {
+			const pure::FileRec& below = full.files[mi][fi];
+			if (below.key != f.key) continue;
+			if (!below.scale.empty()) {
+				if (!scaled_text(full, set, {mi, fi}, reader, blobs, &base, why)) return false;
+			} else {
+				const auto blob = blobs.find({mi, fi});
+				if (blob == blobs.end()) break; // not reached: every file of the set was read
+				base.assign(reinterpret_cast<const char*>(blob->second->data), blob->second->size);
+			}
+			have = true;
+		}
+	}
+	if (!have) {
+		std::vector<uint8_t> bytes;
+		*why = reader.read(f.archivePath, f.innerPath, bytes);
+		if (!why->empty()) return false;
+		base.assign(bytes.begin(), bytes.end());
+	}
+	return pure::apply_scale(base, f.scale, out, why);
+}
+
 } // namespace
 
 // ---- C interface ---------------------------------------------------------------------------
@@ -355,7 +395,7 @@ extern "C" int p2_mods_mount(void)
 
 	// Blobs per (mod, file), read once. The final winners' blobs are never freed (Aurora and the
 	// archive registry keep them); the rest (overridden or failed mods) are freed once the set settles.
-	std::map<std::pair<size_t, size_t>, mppm::mods::overlay::Blob*> blobs;
+	Blobs blobs;
 	bool registered = false;
 	bool done       = false;
 	std::vector<Winner> loose, inner;
@@ -375,8 +415,8 @@ extern "C" int p2_mods_mount(void)
 		// Read and re-hash every listed file of the set.
 		for (const size_t mi : set) {
 			for (size_t fi = 0; fi < full.files[mi].size() && !failed[mi]; fi++) {
-				if (blobs.count({mi, fi})) continue;
 				const pure::FileRec& f = full.files[mi][fi];
+				if (blobs.count({mi, fi}) || !f.scale.empty()) continue; // scaled files are made below
 				std::string bytes;
 				if (!pure::read_file(f.path, f.archive ? pure::kMaxInnerFileBytes : pure::kMaxFileBytes, &bytes) ||
 				    bytes.size() != f.size || pure::Sha256::of(bytes.data(), bytes.size()) != f.sha) {
@@ -408,7 +448,7 @@ extern "C" int p2_mods_mount(void)
 		// Winners: last wins per key, and a whole-archive replacement beats the inner files of that
 		// archive from mods before it (pure::pick_winners, README 5).
 		std::vector<pure::KeyedMod> keyed;
-		for (const size_t mi : set) keyed.push_back({scan.mods[mi].id, scan.mods[mi].keys});
+		for (const size_t mi : set) keyed.push_back({scan.mods[mi].id, scan.mods[mi].keys, scan.mods[mi].scaledKeys});
 		loose.clear();
 		inner.clear();
 		for (const auto& [key, k] : pure::pick_winners(keyed)) {
@@ -465,7 +505,31 @@ extern "C" int p2_mods_mount(void)
 
 		// Archive overrides.
 		std::vector<mppm::mods::archive::Entry> entries;
+		mppm::mods::archive::Reader reader; // after the loose overlay, so a replaced archive is the base
+		bool scaledOk = true;
 		for (const Winner& w : inner) {
+			if (full.files[w.mod][w.file].scale.empty()) continue;
+			std::string text, why;
+			auto* blob = new mppm::mods::overlay::Blob;
+			uint8_t* p = nullptr;
+			if (scaled_text(full, set, w, reader, blobs, &text, &why)) {
+				p = mppm::mods::overlay::alloc_blob(text.size(), blob);
+				if (p == nullptr) why = "Out of memory while loading the file.";
+			}
+			if (p == nullptr) {
+				delete blob;
+				fail_mod(scan.mods[w.mod], full.files[w.mod][w.file].entry, why);
+				failed[w.mod] = true;
+				scaledOk      = false;
+				continue;
+			}
+			std::memcpy(p, text.data(), text.size());
+			auto*& slot = blobs[{w.mod, w.file}]; // made again each round: the file below may have changed
+			if (slot != nullptr) mppm::mods::overlay::free_blob(slot);
+			slot = blob;
+		}
+		for (const Winner& w : inner) {
+			if (!scaledOk) break;
 			const pure::FileRec& f = full.files[w.mod][w.file];
 			const auto* blob       = blobs[{w.mod, w.file}];
 			entries.push_back({scan.mods[w.mod].id, f.archivePath, f.innerPath, blob->data, (uint32_t)blob->size});
@@ -532,8 +596,9 @@ extern "C" int p2_mods_mount(void)
 		std::string losers;
 		for (const std::string& l : c.losers) losers += (losers.empty() ? "" : ", ") + l;
 		const std::string whole = c.archiveMod.empty() ? "" : " (" + c.archiveMod + " replaces the whole archive)";
-		std::fprintf(stderr, "mppm: mods: conflict %s: %s overrides %s%s\n", c.key.c_str(), c.winner.c_str(),
-		             losers.c_str(), whole.c_str());
+		const std::string onTop = c.onTop ? " (scales its numbers)" : "";
+		std::fprintf(stderr, "mppm: mods: conflict %s: %s overrides %s%s%s\n", c.key.c_str(), c.winner.c_str(),
+		             losers.c_str(), whole.c_str(), onTop.c_str());
 	}
 	uint8_t content[32];
 	p2_mods_content_hash(content);
