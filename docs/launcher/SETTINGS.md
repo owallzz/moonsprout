@@ -567,7 +567,10 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
 | Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | v1.1 |
-| Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
+| Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | v1.1 |
+| Motion | Gyro Sensitivity | `input.gyroSensitivity` | int 25-400, step 25 | `100` | RT | L | v1.1 |
+| Motion | Recentre Cursor | `input.gyroRecentre` | enum `off` / `left-stick` / `right-stick` / `left-paddle` / `right-paddle` / `touchpad` | `right-stick` | RT | L | v1.1 |
+| Motion | Hold to Pause Gyro | `input.gyroHold` | same as above | `left-stick` | RT | L | v1.1 |
 
 **Configure Controllers**
 - Help: "Choose which controller or keyboard each player uses, pick a button layout, and change
@@ -668,10 +671,34 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   buttons to get somewhere; `;`-separated); `MPPM_MENU_MOUSE_LOG=1` prints the reported options and
   every press.
 
-**Gyro Aiming** (planned, same section)
-- Help: "Aim the throw cursor by tilting a controller that has a gyro."
-- Hook: SDL3 sensor events into the same cursor path as mouse pointer aim. Recentre button,
-  sensitivity and ratchet-while-held go in the controller window (section 8) when it lands.
+**Gyro Aiming**
+- Help: "Aim the throw cursor by turning a controller that has a gyro. The captain faces the cursor
+  and the stick only walks. Takes effect once you turn the controller. Online games use Classic aim
+  for now."
+- Off by default. Each player whose own controller has a gyro (Switch Pro, Joy-Con, DualShock 4,
+  DualSense, handheld PCs whose gyro SDL sees as part of the controller) has a pointer on their view
+  of the game; turning left or right (yaw) and tilting up or down (pitch) moves it. At 100% a 30
+  degree turn crosses the view. A phone's or laptop's own motion sensor is not used.
+- **Recentre Cursor** puts the pointer just ahead of the captain. **Hold to Pause Gyro** is the
+  ratchet: while held, the controller can be turned back without moving the cursor. Both are
+  controller buttons that no GameCube input uses in the default layouts; a button the player has
+  bound to a GameCube input keeps that job and does nothing here. The rows are here, next to the
+  switch, and apply to every player.
+- Hook (design in `M:port/include/p2_gyro_aim.h`): host `M:port/launcher/gyro_aim_host.cpp` switches
+  the sensor on through SDL only while the setting is on, and adds up every
+  `SDL_EVENT_GAMEPAD_SENSOR_UPDATE` by the sensor's own time stamps. It learns the drift of a
+  controller lying still for a second and damps motion under 2 degrees a second. Game
+  `M:port/game/pointer_aim.cpp` moves the pointer and then does what it does for the mouse: ray to
+  the ground, offset packed into `analogA` / `analogB` before `p2_net_exchange`. So the net class,
+  replays and the online limit are those of Pointer Aim, and the sensors stay off during an online
+  match. The pointer starts ahead of the captain in every level and stops where the cursor's reach
+  ends, so turning back answers at once. Of a pair of Joy-Cons, the right one aims.
+- The gyro takes the cursor once the controller has been turned about 3 degrees (or recentred), so one
+  left on a table leaves Classic aim alone. A player with both a mouse (Pointer Aim) and a gyro aims
+  with whichever moved last.
+- Test hook: `MPPM_GYRO_AIM=1` turns it on, `MPPM_GYRO_AIM_TEST` stands in for Player 1's controller
+  on a headless run (`<read>:<right>,<up>` degrees a second from that pad read on, `<read>:c`
+  recentre; `;`-separated). `MPPM_POINTER_AIM_LOG=1` prints both kinds of aim once a second.
 
 Not offered: camera invert or sensitivity for the original camera. It is driven by buttons (L, R,
 Z), and the C-stick steers the Pikmin group, so there is nothing to invert. The opt-in Free Camera

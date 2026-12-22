@@ -124,6 +124,12 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 	p2_game_menu_mouse(status, menu ? 1 : 0, menuPort);
 }
 
+// 1 from a level's start to its end, also while a menu or a cutscene is over it.
+extern "C" int p2_game_in_field(void)
+{
+	return in_field() ? 1 : 0;
+}
+
 // Pointer aim (port/game/pointer_aim.cpp): 1 while the captains are in play, with no menu or
 // cutscene over the field.
 extern "C" int p2_game_field_play(void)

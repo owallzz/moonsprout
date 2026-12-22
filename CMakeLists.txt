@@ -553,6 +553,13 @@ add_executable(pointer_aim_test EXCLUDE_FROM_ALL tests/pointer_aim_test.cpp)
 target_compile_features(pointer_aim_test PRIVATE cxx_std_20)
 target_include_directories(pointer_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
 
+# Gyro aim self-test (port/include/p2_gyro_aim.h: drift, pointer, mouse or gyro; and SDL's own sensor
+# events from a virtual controller): `ninja -C build-pc gyro_aim_test`, then run it.
+add_executable(gyro_aim_test EXCLUDE_FROM_ALL tests/gyro_aim_test.cpp)
+target_compile_features(gyro_aim_test PRIVATE cxx_std_20)
+target_include_directories(gyro_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+target_link_libraries(gyro_aim_test PRIVATE ${AURORA_SDL3_TARGET})
+
 # Menu mouse self-test (port/include/p2_menu_mouse.h: pointer mapping, hit test, walk / click / wheel):
 # `ninja -C build-pc menu_mouse_test`, then run it.
 add_executable(menu_mouse_test EXCLUDE_FROM_ALL tests/menu_mouse_test.cpp)
@@ -594,6 +601,8 @@ add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
 set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
+add_test(NAME gyro_aim_test COMMAND gyro_aim_test)
+set_tests_properties(gyro_aim_test PROPERTIES LABELS unit)
 add_test(NAME menu_mouse_test COMMAND menu_mouse_test)
 set_tests_properties(menu_mouse_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)

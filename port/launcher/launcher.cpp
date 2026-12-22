@@ -6,6 +6,7 @@
 #include "branding.hpp"
 #include "disc.hpp"
 #include "menu_bar.hpp"
+#include "gyro_aim_host.hpp"
 #include "menu_mouse_host.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
@@ -370,6 +371,7 @@ void handle_event(const SDL_Event& event) {
             return;
         }
     }
+    gyro_aim::handle_event(event);
     if (sInitialized) {
         if (event.type >= SDL_EVENT_DROP_FILE && event.type <= SDL_EVENT_DROP_POSITION) {
             handle_drop(event);

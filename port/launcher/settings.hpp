@@ -50,6 +50,8 @@ enum class SceneMusic : uint8_t { Piklopedia, WorldMap, Challenge, HiScore, Off 
 enum class LaunchAnimation : uint8_t { Auto, Full, Short, Off };
 enum class HudLayout : uint8_t { Centered, Edges, Stretched };
 enum class HudMaxAspect : uint8_t { Ratio16x9, Ratio21x9, Unlimited };
+// Controller buttons gyro aim can use: ones the default layouts leave free.
+enum class GyroButton : uint8_t { Off, LeftStick, RightStick, LeftPaddle, RightPaddle, Touchpad };
 enum class LogLevel : uint8_t { Debug, Info, Warning, Error };
 
 // Name tables, found by ADL from borealis::config (config_enum_values).
@@ -149,6 +151,15 @@ constexpr auto config_enum_values(MenuButtons) {
     return borealis::config::enum_table<MenuButtons>(
         {{Match, "match"}, {BottomConfirm, "bottom-confirm"}, {RightConfirm, "right-confirm"}});
 }
+constexpr auto config_enum_values(GyroButton) {
+    using enum GyroButton;
+    return borealis::config::enum_table<GyroButton>({{Off, "off"},
+        {LeftStick, "left-stick"},
+        {RightStick, "right-stick"},
+        {LeftPaddle, "left-paddle"},
+        {RightPaddle, "right-paddle"},
+        {Touchpad, "touchpad"}});
+}
 constexpr auto config_enum_values(LogLevel) {
     using enum LogLevel;
     return borealis::config::enum_table<LogLevel>(
@@ -200,6 +211,10 @@ struct Settings {
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
         Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
+        Var<bool> gyroAim;     // Motion: turning a controller with a gyro moves the throw cursor (port/include/p2_gyro_aim.h)
+        Var<int> gyroSensitivity;     // percent, 25-400
+        Var<GyroButton> gyroRecentre; // puts the cursor back ahead of the captain
+        Var<GyroButton> gyroHold;     // the gyro does nothing while held
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;
