@@ -144,6 +144,7 @@ private:
 	f32 mPointerX, mPointerY;
 	f32 mPointerStill;  // seconds the pointer has rested in the scene
 	bool mPointerUsed;
+	f32 mPointerNoticeIn = 0.0f; // seconds until the cast may look up at the mouse arriving again
 };
 
 } // namespace LauncherScene

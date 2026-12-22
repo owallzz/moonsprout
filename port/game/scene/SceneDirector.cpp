@@ -666,6 +666,9 @@ void Director::noticePointer(SceneWorld& world)
 		look(i, Target_Pointer, randRange(1.8f, 2.8f));
 		delay += randRange(0.12f, 0.3f);
 	}
+	if (delay > 0.0f) {
+		OSReport("scene: the cast looks at the mouse\n");
+	}
 }
 
 // ---- Fidgets -------------------------------------------------------------------------------------
@@ -1553,7 +1556,9 @@ void Director::update(SceneWorld& world, f32 dt)
 	mPointerY    = py;
 	bool wasUsed = mPointerUsed;
 	mPointerUsed = active != 0 && mPointerX > 0.35f && mPointerStill < 12.0f;
-	if (mPointerUsed && !wasUsed) {
+	mPointerNoticeIn -= dt;
+	if (mPointerUsed && !wasUsed && mPointerNoticeIn <= 0.0f) {
+		mPointerNoticeIn = 10.0f; // not at every crossing of the edge
 		noticePointer(world);
 	}
 
