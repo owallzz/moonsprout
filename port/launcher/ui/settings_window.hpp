@@ -125,6 +125,7 @@ enum class SettingsAction {
     ConfigureControllers, // W6: INPUT > Configure Controllers
     ResetAllControls,     // W6: TOOLS > Reset All Controls (asks for confirmation itself)
     CheckForUpdates,      // W3: INTERFACE > Check Now (reports its own result)
+    InstallUpdate, // the update window (update_window.hpp)
     Count,
 };
 // `status` (optional) is the row's value text, e.g. "Verified" for Verify Disc; asked every frame.

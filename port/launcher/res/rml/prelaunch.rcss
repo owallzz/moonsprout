@@ -1058,7 +1058,7 @@ pill-open {
     font-family: var(--font-family-icons);
     font-weight: normal;
     font-size: 16dp;
-    decorator: text("&#xe89e;" center center);
+    decorator: text("&#xf090;" center center); /* download */
 }
 
 /* ---------------------------------------------------------------- button prompts (5.17) */

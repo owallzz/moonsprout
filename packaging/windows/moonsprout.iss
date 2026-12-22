@@ -47,6 +47,16 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "portable.txt"
 
+; An update Moonsprout prepared itself (docs/launcher/UPDATES.md) is older than, or the same as, what
+; this setup installs. On uninstall, files it added are not in the setup's own list.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\.moonsprout-update"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.moonsprout-update"
+Type: filesandordirs; Name: "{app}\res"
+Type: filesandordirs; Name: "{app}\licenses"
+
 [Icons]
 Name: "{autoprograms}\Moonsprout"; Filename: "{app}\Moonsprout.exe"
 Name: "{autodesktop}\Moonsprout"; Filename: "{app}\Moonsprout.exe"; Tasks: desktopicon

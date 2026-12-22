@@ -3,6 +3,7 @@
 #include "branding.hpp"
 #include "p2_data_dir.hpp"
 #include "settings.hpp"
+#include "update_core.hpp"
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
@@ -13,8 +14,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <optional>
 #include <string_view>
+#include <system_error>
+#include <vector>
 
 namespace mppm::launcher::update_check {
 namespace {
@@ -31,6 +35,7 @@ bool sStarted = false; // once per process unless forced
 unsigned sGeneration = 0;
 std::string sLatestVersion;
 std::string sReleaseUrl;
+std::vector<borealis::update::Asset> sAssets;
 borealis::Task<borealis::update::Result> sTask;
 
 void set_state(State state) {
@@ -67,6 +72,7 @@ void apply(const borealis::update::Result& result) {
         // The URL comes from the network and goes to SDL_OpenURL: only an https page, nothing that
         // could launch a local file or another scheme handler (release_url() falls back otherwise).
         sReleaseUrl    = is_https_url(result.latest.htmlUrl) ? result.latest.htmlUrl : std::string();
+        sAssets        = result.latest.assets;
         set_state(State::Available);
         return;
     case Status::UpToDate:
@@ -115,12 +121,33 @@ bool apply_mock() {
 
 } // namespace
 
+Manager manager() {
+    static const Manager sManager = [] {
+        if (started_by_recomplauncher()) {
+            return Manager::RecompLauncher;
+        }
+#if defined(__linux__) && !defined(__ANDROID__)
+        // Every Flatpak sandbox has this file (flatpak-metadata(5)).
+        std::error_code ec;
+        if (std::filesystem::exists("/.flatpak-info", ec)) {
+            return Manager::Flatpak;
+        }
+#endif
+#if !MPPM_SELF_UPDATE
+        return Manager::Package;
+#else
+        return Manager::None;
+#endif
+    }();
+    return sManager;
+}
+
 bool managed() {
-    return started_by_recomplauncher();
+    return manager() != Manager::None;
 }
 
 void begin(bool force) {
-    // RecompLauncher installs and updates the game itself: no check at all, not even "Check Now".
+    // Someone else installs and updates the game: no check at all, not even "Check Now".
     if (managed()) {
         return;
     }
@@ -137,11 +164,14 @@ void begin(bool force) {
     sStarted = true;
     sLatestVersion.clear();
     sReleaseUrl.clear();
+    sAssets.clear();
     if (apply_mock()) {
         return;
     }
     borealis::update::Options options;
     options.currentVersion = branding::kVersion;
+    // releases/latest never names a prerelease, so someone testing one would not hear of the next.
+    options.includePrereleases = update_core::is_prerelease_version(branding::kVersion);
     sTask = borealis::update::check_latest_github_release(kAppInfo, options);
     set_state(State::Checking);
 }
@@ -183,6 +213,16 @@ std::string release_url() {
     return std::string(branding::kReleasesUrl) + "/latest";
 }
 
+std::optional<Asset> find_asset(std::string_view name) {
+    const std::string prefix = fmt::format("{}/download/v{}/", branding::kReleasesUrl, sLatestVersion);
+    for (const auto& asset : sAssets) {
+        if (!name.empty() && asset.name == name && asset.browserDownloadUrl == prefix + asset.name) {
+            return Asset{asset.browserDownloadUrl, asset.digest};
+        }
+    }
+    return std::nullopt;
+}
+
 bool open_release() {
     const std::string url = release_url();
     if (!is_https_url(url)) {
@@ -197,8 +237,15 @@ bool open_release() {
 }
 
 std::string summary() {
-    if (managed()) {
+    switch (manager()) {
+    case Manager::RecompLauncher:
         return fmt::format("RecompLauncher keeps {} up to date.", branding::kProductName);
+    case Manager::Flatpak:
+        return fmt::format("Flatpak keeps {} up to date.", branding::kProductName);
+    case Manager::Package:
+        return fmt::format("{} is kept up to date by the package it came in.", branding::kProductName);
+    case Manager::None:
+        break;
     }
     switch (sState) {
     case State::Idle:

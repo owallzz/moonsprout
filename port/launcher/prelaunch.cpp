@@ -9,6 +9,7 @@
 #include "scene_bridge.hpp"
 #include "settings.hpp"
 #include "update_check.hpp"
+#include "update_window.hpp"
 
 #include <aurora/lib/window.hpp>
 #include <borealis/file_select.hpp>
@@ -290,7 +291,7 @@ Prelaunch::Prelaunch(bool gameRunning)
         append(pill, "pill-open");
         mUpdatePill->on_pressed([this] {
             if (!yield_input()) {
-                launcher::update_check::open_release();
+                open_update_window();
             }
         });
         mUpdatePill->listen(Rml::EventId::Mousemove, [this](Rml::Event&) { hover_focus(*mUpdatePill); });
@@ -1039,6 +1040,10 @@ void Prelaunch::update() {
         top_document() == this && launcher::take_open_multiplayer())
     {
         open_online_window();
+    }
+    // The last update did not start and was undone: say so once, on an idle menu.
+    if (mPresetChecked && mPhase == Phase::Idle && settings().interface.presetChosen.get() && top_document() == this) {
+        show_update_failure_if_any();
     }
     remember_focus();
     // Consent first: nothing contacts GitHub before the first-run question is answered.

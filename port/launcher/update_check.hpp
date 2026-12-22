@@ -1,9 +1,10 @@
 #pragma once
 // The update check (docs/launcher/SETTINGS.md 9.1 "Check for Updates", DESIGN.md 6.7).
 //
-// Notify only: asks GitHub for the latest release of branding::kGitHubOwner/kGitHubRepo, compares it
-// with branding::kVersion and reports the result. It never downloads or installs anything. The
-// request runs on borealis' worker pool; everything here is called on the main thread.
+// Asks GitHub for the latest release of branding::kGitHubOwner/kGitHubRepo, compares it with
+// branding::kVersion and reports the result. It downloads nothing: self_update.hpp installs, when the
+// player asks for it. A prerelease ("0.2.0-rc.1") is offered newer prereleases too, a release only
+// releases. The request runs on borealis' worker pool; everything here is called on the main thread.
 //
 // While the repository is private GitHub answers 404. That is not an error the user can act on, so
 // it reports State::Quiet and the start menu shows nothing (README 7, question 8).
@@ -11,13 +12,22 @@
 // Test hook (raw environment, like MPPM_FORCE_LAUNCHER): MPPM_UPDATE_MOCK replaces the network
 // result with `checking` (never finishes), `uptodate`, `available[:vX.Y.Z]`, `failed` or `404`.
 
+#include <optional>
 #include <string>
+#include <string_view>
 
 namespace mppm::launcher::update_check {
 
-// True when RecompLauncher started this process (RECOMPLAUNCHER=1). It installs and updates the
-// game itself, so begin() does nothing, even forced, and summary() says the launcher keeps it up to
-// date. The settings window and the first-run card hide their update controls.
+// Who keeps this copy up to date, when Moonsprout does not.
+enum class Manager {
+    None,
+    RecompLauncher, // it started this process (RECOMPLAUNCHER=1)
+    Flatpak,        // running in a Flatpak sandbox
+    Package,        // built with -DMPPM_SELF_UPDATE=OFF, for a distribution's package
+};
+Manager manager();
+// manager() != None: begin() does nothing, even forced, nothing is installed, and summary() says who
+// brings updates. The settings window and the first-run card hide their update controls.
 bool managed();
 
 enum class State {
@@ -42,6 +52,13 @@ State state();
 const std::string& latest_version();
 // The release page of the latest version (falls back to branding::kReleasesUrl).
 std::string release_url();
+// A file of the latest version, from this repository's release downloads. `digest` is GitHub's
+// "sha256:<hex>" (empty when it gave none).
+struct Asset {
+    std::string url;
+    std::string digest;
+};
+std::optional<Asset> find_asset(std::string_view name);
 // Opens release_url() in the browser. Returns false if the system refused.
 bool open_release();
 
