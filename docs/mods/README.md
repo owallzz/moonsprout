@@ -36,6 +36,10 @@ Mods live in the `mods` folder inside the Moonsprout data folder:
 
 The Mods window in the start menu has an **Open Mods Folder** button.
 
+Some mods come with Moonsprout. They are in its program folder, not in this one, and the Mods window
+lists them too ("Comes with Moonsprout"). If you install a mod with the same id as one of them, the
+copy in your mods folder is used and the Mods window says so.
+
 ```
 mods/
   load_order.txt                          which mods are on, and their order
@@ -282,3 +286,36 @@ short-battles
 
 To share the mod, share the `short-battles` folder. Tell players to put it in their mods folder
 and turn it on in the Mods window.
+
+## 12. Adding a mod to Moonsprout itself
+
+For contributors. A bundled mod is an ordinary mod folder in the repository:
+
+```
+port/launcher/res/mods/<id>/mod.json
+port/launcher/res/mods/<id>/files/...
+```
+
+That is all. The build copies `port/launcher/res/` next to the program and every package ships it
+(Windows, Linux, macOS; on Android the mods are unpacked from the APK to `<data>/bundled_mods/`).
+
+- **No game data.** Every file must be your own work. Never commit a file from the disc, or an
+  edited copy of one.
+- `name`, `author` and `description` are required here. The Mods window shows them.
+- File and folder names may not start with `.` or `_` (Android's packager leaves some of those out).
+- Raise `version` when the mod changes. The files are part of the online content hash, so git keeps
+  their line ends as they are (`.gitattributes`): commit the same bytes you tested.
+- `p2mods_selftest` checks every bundled mod (`bundled_mods_are_valid`), in CI too.
+
+Rules the game follows:
+
+- A bundled mod is **off** until the player turns it on. While it is off it changes nothing: no file,
+  no log line, and no part of the mods hash or the content hash, so players with and without it on
+  their list match online.
+- The player's choice is a line in their own `load_order.txt`, by id. An update of Moonsprout replaces
+  the mod's files and keeps the choice and the load order. So do not rename an id.
+- When it is on, it is a mod like any other: both players need it on, in the same order.
+- `load_order.txt` in `res/mods` is not read, and `--no-mods` turns bundled mods off too.
+
+To try one: build, turn it on in the Mods window, or start with a test folder whose `load_order.txt`
+has the id: `MPPM_MODS_DIR=<folder>`.
