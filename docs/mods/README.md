@@ -279,8 +279,7 @@ they are.
 
 A layout is a text file (`#` starts a comment): `1.0`, the number of layouts, and for each layout the
 number of map units and one line per unit: name, quarter turns clockwise, x, y. With `1.0` the game
-never makes up a random map in its place, unless a player pushes the C-stick left on the stage select,
-as on the disc's stages.
+never makes up a random map in its place.
 
 The game does not check a layout. A door that leads nowhere, overlapping units, a unit that is not in
 the cave's unit list or too few places for the marbles stop it. This tool finds those, and sides that
