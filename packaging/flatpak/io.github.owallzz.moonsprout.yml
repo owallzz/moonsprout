@@ -49,7 +49,6 @@ modules:
       - -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - -DAURORA_ENABLE_TESTS=OFF
       - -DAURORA_SDL3_PROVIDER=system
-      - -DBOREALIS_CURL_PROVIDER=system
       # The build has no network: every dependency below is a source of this manifest.
       - -DFETCHCONTENT_FULLY_DISCONNECTED=ON
       - -DFETCHCONTENT_SOURCE_DIR_DAWN_PREBUILT=/run/build/moonsprout/_flatpak-deps/dawn_prebuilt

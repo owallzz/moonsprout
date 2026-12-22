@@ -21,10 +21,12 @@ Moonsprout is in your application menu.
 
 **Updating:** download the newer `.flatpak` and run the same `flatpak install` command. Your settings,
 saves and mods stay. `flatpak update` updates the runtime, but not Moonsprout itself, because the file
-doesn't come from a repository.
+doesn't come from a repository. If Flatpak says this version is already installed, you have it.
+Keep to either `--user` or your software centre: they can install two separate copies.
 
 **Disc image:** use **Choose Disc Image**. Your desktop's file dialog gives Moonsprout access to that
-one file and remembers it. An `.nfs` image is several files, so give Moonsprout its whole folder:
+one file and remembers it. Dropping the image onto the window only works if your file manager
+supports Flatpak's file transfer. An `.nfs` image is several files, so give Moonsprout its whole folder:
 `flatpak override --user --filesystem=/path/to/folder:ro io.github.owallzz.moonsprout`.
 In a terminal, pass a disc with
 `flatpak run --file-forwarding io.github.owallzz.moonsprout @@ /path/to/disc.iso @@`.

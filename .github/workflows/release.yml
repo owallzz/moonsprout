@@ -124,6 +124,8 @@ jobs:
           ref: ${{ env.TAG }}
           fetch-depth: 0
           submodules: recursive
+      - name: Own the checkout # git refuses to read another user's repository
+        run: chown -R "$(id -u)" .
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
         with:
@@ -134,7 +136,6 @@ jobs:
       - name: Build and package
         shell: bash
         run: |
-          chown -R "$(id -u)" . # git refuses to read another user's repository
           tools/release/package-flatpak.sh "${{ needs.meta.outputs.version }}" dist --install-deps-from=flathub
       - uses: actions/upload-artifact@v4
         with:

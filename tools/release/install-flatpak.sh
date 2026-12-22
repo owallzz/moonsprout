@@ -7,6 +7,9 @@ src=$(realpath "$1") build=$(realpath "$2")
 id=$FLATPAK_ID app=$FLATPAK_DEST
 cd "$src"
 
+# Here, because flatpak-builder strips the binary afterwards.
+tools/release/check-websocket.sh "$build/mppm"
+
 # The game finds res/ and the shader list next to its executable (SDL_GetBasePath), so everything
 # goes into one folder and bin/ only links to it.
 install -Dm755 "$build/mppm" "$app/lib/moonsprout/moonsprout"

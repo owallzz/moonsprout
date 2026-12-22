@@ -16,7 +16,6 @@ flatpak-builder --force-clean --ccache --state-dir="$work/state" --repo="$work/r
     "$work/app" "packaging/flatpak/$id.yml"
 
 files="$work/app/files"
-tools/release/check-websocket.sh "$files/lib/moonsprout/moonsprout"
 # The version comes from git describe, as in every other build.
 want=${version/-/\~}
 grep -qF "<release version=\"$want\"" "$files/share/metainfo/$id.metainfo.xml" || {

@@ -305,6 +305,8 @@ jobs:
         with:
           fetch-depth: 0 # the version comes from the tags
           submodules: recursive
+      - name: Own the checkout # git refuses to read another user's repository
+        run: chown -R "$(id -u)" .
       # flatpak-builder keeps its ccache in its state folder; kept between runs, see the macOS job.
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
@@ -316,7 +318,6 @@ jobs:
         id: build
         shell: bash
         run: |
-          chown -R "$(id -u)" . # git refuses to read another user's repository
           mkdir -p build-flatpak/state/ccache
           printf 'max_size = 1G\ncompression = true\n' > build-flatpak/state/ccache/ccache.conf
           version=$(git describe --tags --match 'v*')
