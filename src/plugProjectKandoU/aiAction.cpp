@@ -85,12 +85,12 @@ void Brain::exec()
 {
 	Action* action = (mActionId != ACT_NULL) ? mActions[mActionId] : nullptr;
 
-	if (action) {
+	if (action) { PC_ONLY(if (p2_modern_chain_stuck(mPiki)) { start(ACT_Free, nullptr); return; })
 		int code = action->exec();
 
 		if (code == ACTEXEC_Success) {
 			Game::Piki::InvokeAIFreeArg freeArg;
-			freeArg.mDoForceInvoke = true;
+			freeArg.mDoForceInvoke = true; PC_ONLY(p2_modern_job_ended(mPiki, mActionId, true);)
 
 			if (!mPiki->invokeAIFree(freeArg)) {
 				switch (action->getNextAIType()) {
@@ -116,7 +116,7 @@ void Brain::exec()
 
 		} else if (code == ACTEXEC_Fail) {
 			Game::Piki::InvokeAIFreeArg freeArg;
-			freeArg.mDoForceInvoke = true;
+			freeArg.mDoForceInvoke = true; PC_ONLY(p2_modern_job_ended(mPiki, mActionId, false);)
 			if (!mPiki->invokeAIFree(freeArg)) {
 				switch (action->getNextAIType()) {
 				case ACT_Formation: PC_SCOPE_BEGIN
@@ -167,7 +167,7 @@ bool Brain::start(int nextID, ActionArg* actionArg)
 		action->cleanup();
 	}
 
-	mActionId = nextID;
+	mActionId = nextID; PC_ONLY(if (nextID == ACT_Formation) mPiki->mP2Chain = P2ChainState();)
 
 	Action* nextAction;
 	if (mActionId != ACT_NULL) {

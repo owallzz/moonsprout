@@ -299,7 +299,7 @@ struct Piki : public FakePiki {
 	u8 mHappaKind;                    // _2B9, aka Happa kind (leaf, bud, flower)
 	SysShape::Model* mLeafModel;      // _2BC
 	int mMgrIndex;                    // _2C0
-	Navi* mNavi; PC_ONLY(u8 mP2Owner; s8 mP2Team;) // _2C4; PC: M5.3a owner navi (0xFF none), team
+	Navi* mNavi; PC_ONLY(u8 mP2Owner; s8 mP2Team; P2ChainState mP2Chain;) // _2C4; PC: M5.3a owner navi (0xFF none), team; game.taskChaining
 };
 } // namespace Game
 

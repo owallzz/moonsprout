@@ -11,6 +11,7 @@
 #ifdef __cplusplus
 
 namespace Game {
+struct Creature;
 struct FakePiki;
 struct Navi;
 struct Piki;
@@ -40,6 +41,30 @@ int p2_modern_throw_release(Game::Navi* navi, Game::Piki* piki, unsigned char* h
 bool p2_modern_keep_in_hand(Game::Navi* navi, Game::Piki* piki);
 // Piki::update, after its state: stops one in the group from walking into water.
 void p2_modern_keep_dry(Game::Piki* piki);
+
+// ---- Jobs handed out by the Modern Controls: port/game/modern/jobs.cpp ----
+// The job (PikiAI::ACT_*) a Pikmin can do with a target and how far off it is, or ACT_NULL.
+int p2_modern_job_for(Game::Piki* piki, Game::Creature* target, float* distance);
+bool p2_modern_start_job(Game::Piki* piki, int job, Game::Creature* target);
+bool p2_modern_path_clear(Game::Piki* piki, Game::Creature* target, float distance);
+
+// ---- Task Chaining (game.taskChaining): port/game/modern/task_chain.cpp ----
+// Kept in every Pikmin (Piki::mP2Chain).
+struct P2ChainState {
+	unsigned char mJob;     // the kind of job that ended last
+	unsigned char mWalking; // on the way to one found by chaining
+	int mTicks;             // since the last look at whether it gets anywhere
+	unsigned mUntil;        // GameSystem frame the search ends; 0 = none
+	float mDistance;        // to the job, and where it set off from
+	float mStartX, mStartZ;
+	float mLastX, mLastZ;
+};
+// Brain::exec, before the game looks for another job itself.
+void p2_modern_job_ended(Game::Piki* piki, int job, bool success);
+// Piki::checkInvokeAI, when the game found nothing near: the job to start and its target, else `action`.
+int p2_modern_next_job(Game::Piki* piki, int action, Game::Creature** target);
+// Brain::exec: true to give up a job the Pikmin cannot get to.
+bool p2_modern_chain_stuck(Game::Piki* piki);
 
 // ---- Scripted checks (MPPM_MODERN_TEST): port/game/modern/modern_test.cpp ----
 // From the story smoke test's pad hook while an area or cave is in play: 1 once a check has taken

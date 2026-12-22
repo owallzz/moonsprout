@@ -859,7 +859,7 @@ bool Piki::checkInvokeAI(bool isSimpleCheck)
 	int action;
 	// sGraspSituationOptimise is always true, so graspSituation goes unused
 	if (sGraspSituationOptimise) {
-		action = graspSituation_Fast(&target);
+		action = graspSituation_Fast(&target); PC_ONLY(if (!target) { action = p2_modern_next_job(this, action, &target); })
 	} else {
 		action = graspSituation(&target);
 	}

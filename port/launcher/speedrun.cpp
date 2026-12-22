@@ -109,7 +109,8 @@ bool cheats_active() {
     return c.unlockChallenge.modified() || c.daySpeed.modified() || c.sunsetOnDayOne.modified() ||
            c.invincibleCaptains.modified() || c.infiniteSprays.modified() || c.pikminLimit.modified() ||
            settings().game.fastForward.get() || settings().game.fastPluck.get() ||
-           settings().game.bluesOnlyInWater.get();
+           settings().game.bluesOnlyInWater.get() ||
+           settings().game.taskChaining.get();
 }
 
 // Whether this frame's time belongs to the run: not while the port holds the game behind its menu,
