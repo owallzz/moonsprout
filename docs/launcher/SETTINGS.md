@@ -138,7 +138,7 @@ Uses: the environment overlay (1.3), restart detection (section 11), the netplay
 |---|---|---|
 | Live | every Runtime key, plus `video.msaa`, `interface.liveBackground`, `sceneArea`, `sceneTime`, `sceneMusic` | applies at once |
 | AtBoot | `backend.discPath`, `backend.cardFileType`, `audio.enabled`, `audio.outputDevice`, `tools.audioDumpPath` | nothing before the game boots (the boot reads them); a relaunch once it has booted behind the menu |
-| Relaunch | the other Restart keys: `backend.graphicsBackend`, `video.allowCpuAdapter` | a short relaunch back to the same Settings row (section 11) |
+| Relaunch | the other Restart keys: `backend.graphicsBackend`, `video.allowCpuAdapter`, `tools.gxThread` | a short relaunch back to the same Settings row (section 11) |
 | None | the NextLaunch keys | read each time the app starts; no badge |
 
 `menu_action(meta, gameBooted)` turns the class into Nothing, Live or Relaunch.
@@ -1183,6 +1183,7 @@ key and ignored. Reduce Motion no longer changes `effective_launch_animation()`.
 | Developer (Adv) | Scheduler Log | `tools.schedDebug` | bool | `false` | RT | L | v1 |
 | Developer (Adv) | Audio Log | `tools.audioDebug` | bool | `false` | RT | L | v1 |
 | Developer (Adv) | Audio Voice Log | `tools.audioVoiceLog` | bool | `false` | RT | L | v1 |
+| Developer (Adv) | Threaded Graphics Commands | `tools.gxThread` (env `MPPM_GX_THREAD`) | bool | `true` | RS (`AuroraConfig.gxProcessingMode`: worker thread, or inline with each draw) | L | v1.x |
 | Developer (Adv) | Dump Textures | `tools.dumpTextures` (env `MPPM_DUMP_TEXTURES`) | bool | `false` | RS (`AuroraConfig.allowTextureDumps`; files in `<user data>/texture_dumps/`) | L | v1 |
 | (no UI) | | `tools.audioDumpPath` | string, `persist = false` | `""` | RS | L | v1 |
 
@@ -1250,7 +1251,7 @@ Rules:
 
 **Keys that need a restart (Apply::Restart):** `backend.discPath` (once a game is booted),
 `backend.graphicsBackend`, `backend.cardFileType`, `video.msaa`, `video.allowCpuAdapter`,
-`audio.enabled`, `audio.outputDevice`, `tools.audioDumpPath`. Plus two non-setting sources: saves
+`audio.enabled`, `audio.outputDevice`, `tools.audioDumpPath`, `tools.gxThread`. Plus two non-setting sources: saves
 changed by the Save Manager while a game is booted (section 10), and a mod list changed in the Mods
 window that no longer matches the mods the boot mounted (section 17, `ui::mods_restart_pending()`).
 On the start menu these follow their

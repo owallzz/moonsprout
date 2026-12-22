@@ -224,6 +224,7 @@ std::vector<Meta> build_meta() {
         meta(s.tools.schedDebug, {.env = "MPPM_SCHED_DEBUG"}),
         meta(s.tools.audioDebug, {.env = "MPPM_AUDIO_DEBUG"}),
         meta(s.tools.audioVoiceLog, {.env = "MPPM_AUDIO_VLOG"}),
+        meta(s.tools.gxThread, {.apply = RS, .env = "MPPM_GX_THREAD"}),
         meta(s.tools.dumpTextures, {.apply = RS, .env = "MPPM_DUMP_TEXTURES"}),
         meta(s.tools.audioDumpPath, {.apply = RS, .env = "MPPM_AUDIO_DUMP"}),
         // ONLINE: local to each player (the host's Synced values travel in the session, not these).
@@ -391,6 +392,7 @@ Settings::Settings()
           .schedDebug{"tools.schedDebug", false},
           .audioDebug{"tools.audioDebug", false},
           .audioVoiceLog{"tools.audioVoiceLog", false},
+          .gxThread{"tools.gxThread", true},
           .dumpTextures{"tools.dumpTextures", false},
           .audioDumpPath{"tools.audioDumpPath", "", {.persist = false}},
       }

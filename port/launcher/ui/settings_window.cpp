@@ -2656,6 +2656,13 @@ void SettingsWindow::build_tools(Rml::Element* content) {
             .help = "Print every sound voice as it starts and stops to the terminal. Very noisy.",
             .tier = adv,
         });
+    rows.toggle(s.tools.gxThread,
+        {
+            .label = "Threaded Graphics Commands",
+            .help = "Process the game's graphics commands on their own CPU core. Turn off only to "
+                    "check whether a graphics problem comes from it; the game then runs slower.",
+            .tier = adv,
+        });
     rows.toggle(s.tools.dumpTextures,
         {
             .label = "Dump Textures",
