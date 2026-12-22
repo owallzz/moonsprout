@@ -2,9 +2,9 @@
   "arenas": [
     {"name": "Crossroads", "cave": "mppm_crossroads.txt", "layout": "mppm_crossroads_edit.txt", "picture": "crossroads.bti", "marbles": 7},
     {"name": "Twin Lanes", "cave": "mppm_twin_lanes.txt", "layout": "mppm_twin_lanes_edit.txt", "picture": "twin_lanes.bti", "marbles": 7},
-    {"name": "Short Fuse", "cave": "mppm_short_fuse.txt", "layout": "mppm_short_fuse_edit.txt", "picture": "short_fuse.bti", "marbles": 5},
+    {"name": "Short Fuse", "cave": "mppm_short_fuse.txt", "layout": "mppm_short_fuse_edit.txt", "picture": "short_fuse.bti", "marbles": 7},
     {"name": "Toy Box", "cave": "mppm_toy_box.txt", "layout": "mppm_toy_box_edit.txt", "picture": "toy_box.bti", "marbles": 7},
     {"name": "Four Corners", "cave": "mppm_four_corners.txt", "layout": "mppm_four_corners_edit.txt", "picture": "four_corners.bti", "marbles": 7},
-    {"name": "Hedge Maze", "cave": "mppm_hedge_maze.txt", "layout": "mppm_hedge_maze_edit.txt", "picture": "hedge_maze.bti", "marbles": 5}
+    {"name": "Hedge Maze", "cave": "mppm_hedge_maze.txt", "layout": "mppm_hedge_maze_edit.txt", "picture": "hedge_maze.bti", "marbles": 7}
   ]
 }

@@ -270,7 +270,7 @@ own, `files/user/mppm/vs/arenas.json`:
 | `layout` | Needed. The map layout, in `user/Abe/vs/`. |
 | `picture` | The stage select picture, in `user/mppm/vs/`: a `.bti` in CMPR format. The disc's are 336 x 240. |
 | `spicy`, `bitter` | Sprays each side starts with, 0 to 99. Normally 2. |
-| `marbles` | Yellow marbles, 1 to 7. Normally 7. |
+| `marbles` | Yellow marbles, 1 to 7. Normally 7. Four win, so with fewer than 7 it can happen that neither side gets there. |
 | `seconds` | Time limit, 0 to 5999. Normally 0, no limit. |
 
 There can be 16 arenas. If more than one mod has this file, the last one in the load order is used,
@@ -291,7 +291,7 @@ python3 tools/mods/check_arenas.py "<your disc>" "<mod folder>"
 ```
 
 The Battle Arenas mod that comes with Moonsprout (`port/launcher/res/mods/battle-arenas/`) is a full
-example.
+example. `tools/mods/arenas_game_test.py` plays its arenas in the game, alone and online.
 
 ## 11. Example
 
