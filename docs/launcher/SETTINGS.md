@@ -567,6 +567,9 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
 | Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | v1.1 |
+| Touch | Touch Controls | `input.touchControls` | bool | `true` | RT | L | v1.1 |
+| Touch | Touch Control Size | `input.touchSize` | int 70-140 (%) | `100` | RT | L | v1.1 |
+| Touch | Touch Control Opacity | `input.touchOpacity` | int 20-100 (%) | `60` | RT | L | v1.1 |
 | Motion | Gyro Aiming | `input.gyroAim` | bool | `false` | RT | L | later |
 
 **Configure Controllers**
@@ -638,6 +641,20 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   inside that player's half of the screen.
 - Test hook: `MPPM_POINTER_AIM=1` turns it on, `MPPM_POINTER_AIM_TEST=fx,fy` stands in for the
   mouse (fractions of the picture) on a headless run.
+
+**Touch Controls** (with Touch Control Size and Opacity; the group shows on Android and where SDL
+reports a touchscreen)
+- Help: "Show a stick and buttons on the screen while you play by touch. They step aside when you use
+  a controller, and come back when you touch the screen."
+- An on-screen GameCube pad for Player 1: stick (in play it also starts anywhere in the free lower
+  left), C-stick, D-pad, A, B, X, Y, Z, L, R, Start, and a button that opens the launcher's menu.
+  Shown after a touch (on Android also from the start without a controller), hidden by a
+  controller, a mouse click or a key, while any launcher window is open, and on the start menu. While it is up
+  Pointer Aim rests, since SDL's mouse is then a finger. A finger on a control never clicks in the
+  game's menus; a tap elsewhere does (Mouse in Game Menus).
+- Hook: `M:port/launcher/touch_controls.cpp` (fingers to `PADSetVirtualStatus`, the document
+  `res/rml/touch.rcss`), `touch_layout.hpp` (positions, hit test, stick maths; `tests/touch_controls_test.cpp`).
+  A press shorter than one pad read is kept until a read has seen it. Test hook: `MPPM_TOUCH_TEST`.
 
 **Mouse in Game Menus**
 - Help: "Use the mouse in the game's own menus: point at an option to select it, left click to

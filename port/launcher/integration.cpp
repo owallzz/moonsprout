@@ -12,6 +12,7 @@
 #include "restart.hpp"
 #include "disc.hpp"
 #include "saves_window.hpp"
+#include "touch_controls.hpp"
 #include "settings.hpp"
 #include "update_check.hpp"
 #include "verify_window.hpp"
@@ -290,6 +291,7 @@ void set_game_held(bool held) {
 
 void update() {
     apply_player_leds(false);
+    touch::update();
     ui::online_ui::update();
 }
 

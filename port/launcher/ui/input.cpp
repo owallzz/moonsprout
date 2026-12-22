@@ -950,6 +950,13 @@ void reset_input_state() noexcept {
     sNavAxisSource = 0;
 }
 
+void press_menu_key() noexcept {
+    if (auto* context = aurora::rmlui::get_context()) {
+        dispatch_menu_key(*context);
+        sync_input_block();
+    }
+}
+
 bool last_input_gamepad() noexcept {
     return sLastInputGamepad;
 }

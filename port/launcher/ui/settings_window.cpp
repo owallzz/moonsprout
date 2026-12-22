@@ -34,6 +34,7 @@
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_touch.h>
 
 #include <algorithm>
 #include <array>
@@ -69,6 +70,18 @@ constexpr bool kWideAspects = true;
 // shots, buries the cast's feet and keeps large leaves over the logo; Valley of Repose renders its
 // rock ridge as vertical streaks on about half of launches. A stored value still loads the area.
 constexpr bool kAllSceneAreas = false;
+
+// Whether the Touch settings have a use here. Android always: a phone's screen is there even before
+// SDL has seen a finger on it.
+bool touch_available() {
+#ifdef __ANDROID__
+    return true;
+#else
+    int count = 0;
+    SDL_free(SDL_GetTouchDevices(&count));
+    return count > 0;
+#endif
+}
 
 // ---- Hooks registered by the packages that own a button's feature ----
 
@@ -2011,6 +2024,21 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "to choose it, right click to go back, and scroll to move up and down. A left click "
                     "also moves message boxes on. Controllers and keys work as before.",
         });
+
+    if (touch_available()) {
+        rows.section("Touch");
+        rows.toggle(s.input.touchControls,
+            {
+                .label = "Touch Controls",
+                .help = "Show a stick and buttons on the screen while you play by touch. They step aside "
+                        "when you use a controller, and come back when you touch the screen.",
+            });
+        rows.number(s.input.touchSize, {.min = 70, .max = 140, .step = 10, .suffix = "%"},
+            {.label = "Touch Control Size", .help = "How large the on-screen controls are. They never grow past "
+                                                    "what fits the screen."});
+        rows.number(s.input.touchOpacity, {.min = 20, .max = 100, .step = 10, .suffix = "%"},
+            {.label = "Touch Control Opacity", .help = "How solid the on-screen controls look over the game."});
+    }
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {

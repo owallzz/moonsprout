@@ -13,6 +13,7 @@
 #include "menu_mouse_host.hpp"
 
 #include "settings.hpp"
+#include "touch_controls.hpp"
 #include "ui/ui.hpp"
 
 #include <p2_menu_mouse.h>
@@ -253,7 +254,7 @@ extern "C" int p2_host_menu_mouse(int port, P2MenuMouse* out) {
     }
 
     SDL_Window* window = aurora::window::get_sdl_window();
-    if (window == nullptr || !game_has_mouse()) {
+    if (window == nullptr || !game_has_mouse() || mppm::touch::owns_pointer()) {
         drop_input(); // and the pointer moved over the launcher's window is not a move in the game
         return 1;
     }

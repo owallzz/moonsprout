@@ -4,6 +4,7 @@
 #include "mppm/controller_layout.hpp"
 
 #include "settings.hpp"
+#include "touch_controls.hpp"
 
 #include <SDL3/SDL_gamepad.h>
 #include <dolphin/pad.h>
@@ -357,6 +358,9 @@ std::string summary(unsigned port) {
 extern "C" unsigned short p2_host_menu_pad(unsigned port, unsigned short buttons, int menu, int connected) {
     using namespace mppm::controls;
     static MenuEdgeState sEdge[PAD_MAX_CONTROLLERS];
+    if (port == 0) {
+        mppm::touch::after_pad_read(menu != 0);
+    }
     if (port >= PAD_MAX_CONTROLLERS) {
         return buttons;
     }

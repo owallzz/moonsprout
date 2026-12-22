@@ -3,7 +3,7 @@
 
     <!-- Aurora renders with Vulkan through Dawn. -->
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
-    <!-- Controllers are the main input; a touchscreen only drives the menus for now. -->
+    <!-- Controllers are the main input; a touchscreen gets on-screen ones (touch_controls.cpp). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />

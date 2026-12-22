@@ -5,6 +5,7 @@
 #include "restart.hpp"
 #include "settings.hpp"
 #include "speedrun.hpp"
+#include "touch_controls.hpp"
 
 #include "ui/ui.hpp"
 #include "ui/window.hpp"
@@ -143,6 +144,12 @@ Rml::Element* create_menu_hint(Rml::Element* parent) {
     elem->SetClass("menu-notification", true);
     auto* message = append(elem, "message");
     auto* row = append(message, "row");
+    if (touch::active()) {
+        append_text_element(row, "span", "Tap");
+        append(row, "icon")->SetClass("settings", true);
+        append_text_element(row, "span", "to open the menu");
+        return elem;
+    }
     append_text_element(row, "span", "Press");
     append_text_element(row, "key-cap", "F1");
     if (const Rml::String pad = menu_button_name(); !pad.empty()) {
@@ -648,7 +655,7 @@ void Overlay::update_controller_warning() {
     for_each_visible_document([&windowOpen](Document& doc) {
         windowOpen = windowOpen || doc.scope() == DocumentScope::Window;
     });
-    const bool show = noInput && !windowOpen && !is_prelaunch_open() && mFrames > 2;
+    const bool show = noInput && !touch::active() && !windowOpen && !is_prelaunch_open() && mFrames > 2;
     if (show) {
         if (mControllerWarning == nullptr) {
             mControllerWarning = create_controller_warning(mDocument);

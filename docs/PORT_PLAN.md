@@ -50,7 +50,7 @@ CMakeLists.txt          native build (the MWCC matching build stays as it is)
 | M4.1 | Regions | PAL `GPVP01` verifies, extracts and plays through day 3 and a Challenge cave on desktop, with its language choice; JP `GPVJ01` follows the same path |
 | M5 | Online 2P | Delay-based lockstep input sync for 2P Challenge/Battle, lobby with join codes, periodic desync checksum (every 30 ticks). Extended to 2+ players and new modes in [ONLINE_MULTIPLAYER.md](ONLINE_MULTIPLAYER.md) |
 | M6 | Co-op story | New mode: Player 2 controls Louie in the story, reusing the 2P split-screen/camera code. Works locally and online |
-| M7 | Mobile | iOS (Metal), then Android (Vulkan). Touch controls + controller support |
+| M7 | Mobile | iOS (Metal), then Android (Vulkan). Touch controls + controller support. Android builds and has touch controls ([ANDROID.md](ANDROID.md)); iOS not started |
 | P1–P3 | Post-launch tracks | Optional modern controls, replayability modes, creator tools. After M5/M6, independent of M7 (see [Post-launch tracks](#post-launch-tracks-after-m5m6)) |
 | Stretch | | Rollback netcode (snapshot JKRHeap arenas + game globals), map and cave authoring tools. (HD texture packs shipped in the launcher, SETTINGS.md 3) |
 

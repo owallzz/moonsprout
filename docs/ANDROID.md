@@ -2,7 +2,7 @@
 
 Moonsprout builds for Android (arm64) on top of the Android kits that Aurora and Borealis already
 ship. This is the first step of plan milestone M7 ([PORT_PLAN.md](PORT_PLAN.md)): the game, the
-start menu and settings run with a controller; touch controls for gameplay are not done yet.
+start menu and settings run with a controller or by touch.
 
 ## How it fits together
 
@@ -28,6 +28,10 @@ start menu and settings run with a controller; touch controls for gameplay are n
 - **Disc.** "Choose disc image" opens the system document picker. The disc setting then holds a
   `content://` URI. The app keeps read access to it across restarts, and SDL opens it as a file
   (`port/launcher/disc.cpp` checks and fingerprints it through `borealis::io`).
+- **Touch.** `port/launcher/touch_controls.cpp` draws an on-screen GameCube pad over the game and
+  feeds the fingers to Aurora's virtual pad (Player 1). It is there from the start when no
+  controller is connected, hides when one is used, and comes back at the next touch (Settings →
+  Input → Touch; SETTINGS.md 4). The menus take taps as mouse clicks.
 - **Graphics.** Dawn over Vulkan. Dawn's prebuilt package is arm64 only, so the APK is
   `arm64-v8a` only. The manifest requires Vulkan 1.1.
 
@@ -103,7 +107,6 @@ gh secret set ANDROID_KEYSTORE_PASSWORD   # and ANDROID_KEY_ALIAS (moonsprout), 
 
 ## Not done yet
 
-- Touch controls for gameplay (the menus already take taps as mouse clicks).
 - Pausing the game and audio cleanly when the app goes to the background.
 - Online play is built in (the lobby uses Borealis' Android WebSocket client) but untested on a
   device.
