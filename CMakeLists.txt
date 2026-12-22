@@ -558,6 +558,7 @@ target_include_directories(pointer_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/inc
 add_executable(gyro_aim_test EXCLUDE_FROM_ALL tests/gyro_aim_test.cpp)
 target_compile_features(gyro_aim_test PRIVATE cxx_std_20)
 target_include_directories(gyro_aim_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+target_compile_definitions(gyro_aim_test PRIVATE "MPPM_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 target_link_libraries(gyro_aim_test PRIVATE ${AURORA_SDL3_TARGET})
 
 # Menu mouse self-test (port/include/p2_menu_mouse.h: pointer mapping, hit test, walk / click / wheel):
