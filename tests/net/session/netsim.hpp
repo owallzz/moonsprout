@@ -33,6 +33,7 @@ struct PeerSpec {
 	uint32_t crashAt   = 0;                 // the crash screen after this tick: GameLink::leaveReq, the game stops
 	uint32_t freezeAt  = 0;                 // the game stops after consuming this tick; the net side runs on
 	int64_t hangLoadAt = -1;                // the load at this barrier tick never ends; the net side runs on
+	float aimWindowW = 0, aimWindowH = 0;   // > 0: this seat aims with the pointer, in a window of this size
 	uint32_t lobbyHostLeftAt = 0;           // client: the lobby server says "closed host_left" after this tick
 };
 
@@ -55,7 +56,8 @@ struct Options {
 
 struct PeerResult {
 	uint32_t consumed = 0;
-	uint64_t streamHash = 0;                // FNV over every consumed bundle up to `ticks`
+	uint64_t streamHash = 0;                // FNV over every consumed bundle up to `ticks`, and the cursors it moved
+	uint32_t aimTicks[kMaxSeats] = {};      // ticks whose consumed input carried pointer aim, per seat
 	std::vector<uint64_t> hashAt;           // hash after each 1000 ticks
 	StallStats stats;
 	int endReason = kEndNone;
@@ -88,5 +90,16 @@ Result run(const Options& o);
 
 // Synthetic input of `seat` at tick t (held for a few ticks, like a player).
 Input gen_input(int seat, uint32_t t);
+
+// A stand-in for the captain and his cursor, moved by consumed inputs only (as Navi::makeVelocity does).
+struct Captain {
+	float x = 0, z = 0;         // where he stands
+	float curX = 0, curZ = 20;  // the cursor, from him
+};
+constexpr float kMaxCursor = 180.0f;
+void move_captain(Captain& c, const Input& in);
+// The pointer aim of `seat` at tick t: its mouse in its own window, through its own camera behind its
+// captain, packed into `in` (port/include/p2_pointer_aim.h, as port/game/pointer_aim.cpp does).
+void aim_input(Input& in, int seat, uint32_t t, const Captain& c, float windowW, float windowH);
 
 } // namespace netsim

@@ -18,7 +18,7 @@ logs still match, and 1-2 captain Battle recordings stay version 3 byte for byte
 
 | File | Content |
 |---|---|
-| `port/net/session/types.hpp` | seats, ticks (`P` = 2 x 1001/60000 s), `Input` (8 bytes), `SessionConfig`, end reasons |
+| `port/net/session/types.hpp` | seats, ticks (`P` = 2 x 1001/60000 s), `Input` (10 bytes), `SessionConfig`, end reasons |
 | `port/net/session/wire.{hpp,cpp}` | message structs, encoders, bounds-checked decoders |
 | `port/net/session/clock_sync.{hpp,cpp}` | offset estimator, one-way p99 trackers, phase controller |
 | `port/net/session/delay.{hpp,cpp}` | the input delay formula and its change rules |
@@ -117,6 +117,15 @@ Every datagram starts with an 8-byte header: `u8 0xB5`, `u8 version 1`, `u8 type
 `u32 sessionTag` (0 before START; a datagram with another session's tag is dropped silently).
 Little-endian; ENet carries the length; u32 microsecond fields wrap (differences are `int32`).
 
+The session protocol (`wire::kProto`, in HELLO) is **2**. Protocol 1 had 8-byte inputs, without pointer
+aim. The host refuses another protocol with REJECT reason 1 ("This game uses another version of the
+online protocol."); the header version stays 1 so that both sides can still read HELLO and REJECT.
+
+An **input** is 10 bytes: `u16 buttons`, `s8 stickX, stickY, substickX, substickY`, `u8 triggerL,
+triggerR`, `u8 aimDir, aimDist`. The last two are `PADStatus.analogA / analogB` as pointer aim packs them
+(`port/include/p2_pointer_aim.h`): the cursor's offset from the captain, 256 directions and 1..255 for 0
+to the largest cursor distance; `aimDist` 0 = no pointer (Classic aim), and `aimDir` must then be 0.
+
 Control channel (reliable, ordered):
 
 | Type | Name | Direction | Payload |
@@ -138,7 +147,7 @@ Control channel (reliable, ordered):
 Input channel (unreliable, unsequenced, flushed at once; the newest packet goes again 16.7 ms later,
 and one goes at least every 33 ms):
 
-- **INPUT** (32, client and spectator -> host), 50 bytes + 8 per input: `u32 tSendUs`, `u32 echoUs`,
+- **INPUT** (32, client and spectator -> host), 50 bytes + 10 per input: `u32 tSendUs`, `u32 echoUs`,
   `u32 holdUs`, `u32 ackBundle` (every bundle <= it received), `u32 firstTag`, `u8 count` (0..32),
   `u8 slot` (255 spectator), `u8 delay`, `u8 flags`, `u32 loadedTick`, `u16 loadCount`, `u32 cksTick`,
   `u32 cksTotal`, `u16 downP99` (0.1 ms), `u16 stallPermille`, then `count` inputs.
@@ -147,13 +156,16 @@ and one goes at least every 33 ms):
   `u8 slotMask`, `u8 nEvents` (0..8), `u8 flags` (bit 0 release valid), `u32 releaseTick`,
   `u32 releaseHostUs`, `u16 releaseCount`, `u8 waitMask`, `u8 pad`, `u32 reserved`, `u8 upP99[4]`,
   `u8 downP99[4]` (ms, 255 unknown), `u8 blame[4]` (permille / 4), then `count` bundles of
-  `popcount(slotMask) x 8` bytes (seat order), then `nEvents` x `{u32 tick, u8 id, u8 arg, u16 seq}`
-  (id 1 = drop notice, arg = seat). Largest: 64 + 32 x 32 + 64 = 1152 bytes.
+  `popcount(slotMask) x 10` bytes (seat order), then `nEvents` x `{u32 tick, u8 id, u8 arg, u16 seq}`
+  (id 1 = drop notice, arg = seat). At most 32 bundles, 26 with 4 seats
+  (`wire::bundle_window`), so the largest is 64 + 26 x 40 + 64 = 1168 bytes; the rest of a longer window
+  follows the next ack.
 
 Validation (plan section 10): a datagram shorter than its header or than its fields imply, or with
 `count > 32` / `nEvents > 8`, is **malformed** and its sender is disconnected (a seated player is then
 dropped); an unknown type, a wrong direction, a name or list over its limit, a slot other than the
-sender's seat, inputs from a spectator or tags above `completed + 64` are **invalid**: dropped and
+sender's seat, an `aimDir` without an `aimDist`,
+inputs from a spectator or tags above `completed + 64` are **invalid**: dropped and
 counted, and more than 50 in one second disconnect the sender. Tags at or below the newest complete
 bundle are normal redundancy and ignored.
 
@@ -162,7 +174,7 @@ bundle are normal redundancy and ignored.
 - The host keeps every bundle of the session and, per seat, a 128-entry ring of inputs by tag. Bundle
   X is complete when every seat has its input for X (a dropped seat is neutral from its effective
   tick). On completion it sends each client and spectator its window from `ackBundle + 1` to the
-  newest complete bundle (at most 32; normally 1-8), schedules the duplicate send, and hands bundle X
+  newest complete bundle (at most 32, 26 with 4 seats; normally 1-8), schedules the duplicate send, and hands bundle X
   to its own game thread. `waitMask` = the seats whose input for the oldest incomplete bundle is missing.
 - A client stores every received bundle once (any order) and hands it to its game thread; its ack is
   the newest contiguous one. It resends its own unacknowledged tags (from `ack + 1`, at most 32) in
@@ -170,8 +182,8 @@ bundle are normal redundancy and ignored.
 - `p2_net_tick_ready(t)` (game thread) = bundle t is in the game side's table, no unreleased barrier
   before t, and at the first tick after a release the release time minus the late-sampling margin
   reached.
-- Bundle t is written into all four `PADStatus` slots: seated ports get the 8 bytes (`err` 0, analog
-  A/B 0), the other ports are released with `PAD_ERR_NO_CONTROLLER`. Pre-session and nonsim reads are
+- Bundle t is written into all four `PADStatus` slots: seated ports get the 10 bytes (`err` 0,
+  pointer aim in analog A/B), the other ports are released with `PAD_ERR_NO_CONTROLLER`. Pre-session and nonsim reads are
   as in the harness (released, `err` live, D18).
 
 ## Timing: late sampling, the stall loop, the hold loop
@@ -485,6 +497,12 @@ instead of playing into a desync.
 | probe | `--latency-probe` in a bots session (host on live keyboard, 15 ms each way) | 29 samples, median 58.8 ms at d = 1 |
 | Challenge offline | `--replay C2.mpnl` (v5, course 0, 5400 ticks): headless twice, `MPPM_RNG_PERTURB`, paced | all identical, `other-in-session=0` |
 | golden | `MPPM_GOLDEN=strict tools/net/desync_ci.sh --quick -d 63`; `tools/net/m53a_test.sh -q -d 64` | PASS (50 PASS lines, golden L10/Ls/Le identical); PASS (lines, selftest, golden, v4, activity, deaths, view, neg, shots, perf) |
+
+Pointer aim (protocol 2) added the self-test cases `pointer2` (both players aim, in windows of different
+shapes), `pointermixed` (one aims, one plays Classic), `pointer4` (2v2, two aim, plus a spectator 350 ms
+away) and `protocol` (a protocol 1 player is refused and told why); the first three run with 2% loss and
+compare every peer's inputs and the cursors they move. `tools/net/pointer_online_test.py` plays the same
+mixes in real games over loopback (on Windows on a hidden desktop) and compares their checksum logs.
 
 The two-process tests (lobby server, real transport, relay, ICE, TURN, drop by `kill -9`, leave,
 desync with a spectator, the UI) are the done test of [M5_3B_NETCODE.md](M5_3B_NETCODE.md) after the

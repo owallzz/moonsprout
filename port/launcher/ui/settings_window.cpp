@@ -2002,7 +2002,7 @@ void SettingsWindow::build_input(Rml::Element* content) {
             .help = "The throw cursor follows the mouse, like pointer controls on the Wii: point where "
                     "you want to throw or whistle and the captain turns to face it. The stick or "
                     "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
-                    "over the game. Online games use Classic aim for now.",
+                    "over the game. Works in online games too, also when others use Classic aim.",
         });
     rows.toggle(s.input.menuPointer,
         {

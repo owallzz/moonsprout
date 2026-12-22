@@ -1502,6 +1502,9 @@ static void online_exchange(PADStatus* st)
 	in.b[5] = (uint8_t)st[0].substickY;
 	in.b[6] = st[0].triggerLeft;
 	in.b[7] = st[0].triggerRight;
+	in.b[8] = st[0].analogA; // pointer aim (p2_game_pointer_aim), 0 0 with Classic aim
+	in.b[9] = st[0].analogB;
+	in.clean_aim();
 	const long long due   = p2_host_next_tick_due_ns();
 	const bool barrier    = barrier_pending();
 	push_read(t, due, p2_vi_phase_slew_get(), seat >= 0, in);
@@ -1535,6 +1538,8 @@ static void online_exchange(PADStatus* st)
 			st[p].substickY    = (s8)b[p].b[5];
 			st[p].triggerLeft  = b[p].b[6];
 			st[p].triggerRight = b[p].b[7];
+			st[p].analogA      = b[p].b[8];
+			st[p].analogB      = b[p].b[9];
 			st[p].err          = PAD_ERR_NONE;
 		} else {
 			st[p].err = PAD_ERR_NO_CONTROLLER;
