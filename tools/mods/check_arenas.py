@@ -12,7 +12,8 @@ the disc and checks what the game would only show by crashing or by an unfair ma
   - half a turn maps the layout onto itself, so both sides are the same;
   - wherever the game starts looking, it puts the two Onions into the same two rooms, one each way
     round, and each of those rooms has a single place for an Onion;
-  - every cave, light, surroundings and enemy file the arena names exists on the disc.
+  - the cave and layout files are in the mod or on the disc, and the light and surroundings files on
+    the disc.
 
 Prints one line per arena. Exits 1 when a check fails. Nothing is written.
 """
@@ -117,6 +118,8 @@ def read_layout(data, units):
                 raise Bad("%s is not in the unit list" % name)
             rows.append(Placed(units[name], turns, x, y))
         layouts.append(rows)
+    if not layouts:
+        raise Bad("no layout in the file, so the game would make a random map")
     return layouts
 
 
@@ -212,7 +215,11 @@ def check_layout(layout, marbles):
 
 def check_arena(disc, mod, arena):
     def own(*parts):
-        with open(os.path.join(mod, "files", *parts), "rb") as f:
+        """A file of the mod, else the disc's, as in the game."""
+        path = os.path.join(mod, "files", *parts)
+        if not os.path.exists(path):
+            return disc.read("/".join(parts))
+        with open(path, "rb") as f:
             return f.read()
 
     cave = own("user", "Mukki", "mapunits", "caveinfo", arena["cave"])
