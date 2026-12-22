@@ -499,6 +499,7 @@ extern "C" void p2_story_pad(PADStatus* st)
 		sLastState = state;
 		sInState   = 0;
 	}
+	if ((state == Game::SingleGame::SGS_Game || state == Game::SingleGame::SGS_Cave) && p2_modern_test_pad(st)) return;
 	switch (sTarget.kind) {
 	case K_Area: drive_area(game, state, st); break;
 	case K_Cave: drive_cave(game, state, st); break;

@@ -1646,7 +1646,7 @@ void NaviNukuState::init(Navi* navi, StateArg* stateArg)
 	} else {
 		mIsFollower = false;
 	}
-	if (navi->mPluckingCounter != 0) {
+	if (navi->mPluckingCounter != 0 PC_ONLY(|| gP2Config.fastPluck)) { // PC: game.fastPluck, the short pull from the first sprout
 		mAnimID = IPikiAnims::NUKU3;
 	} else {
 		mAnimID = IPikiAnims::NUKU;
@@ -1722,7 +1722,7 @@ void NaviNukuState::onKeyEvent(Navi* navi, SysShape::KeyEvent const& key)
 			mDidPluckSE = true;
 		}
 		break;
-	case KEYEVENT_END:
+	case KEYEVENT_END: PC_ONLY(if (!mIsFollower && p2_modern_keep_plucking(navi)) { mIsActive = true; navi->mPluckingCounter++; })
 		if (mIsActive) {
 			if (mIsFollower || !navi->procActionButton()) {
 				mIsActive = false;
@@ -1893,7 +1893,7 @@ void NaviNukuAdjustState::exec(Navi* navi)
 		mPikiHead = nullptr;
 
 		NukareStateArg nukareArg;
-		nukareArg.mIsPlucking = navi->mPluckingCounter != 0;
+		nukareArg.mIsPlucking = navi->mPluckingCounter != 0 PC_ONLY(|| gP2Config.fastPluck);
 		nukareArg.mNavi       = navi;
 		piki->mFsm->transit(piki, PIKISTATE_Nukare, &nukareArg);
 

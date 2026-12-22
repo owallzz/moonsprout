@@ -316,7 +316,15 @@ void preinit(AuroraConfig& config, int argc, char** argv) {
     // Synced var above all other layers. A harness run locks the Synced ones to their defaults; M5.3b
     // locks them to the host's values at the start barrier.
     if (p2_net_active()) {
-        if (net_lock_settings(nlohmann::json::object())) {
+        // MPPM_NET_TEST_SYNCED={"game.fastPluck":true,...}: other values than the defaults, to test a
+        // synced setting in a harness run, or as the host of a command-line online game.
+        const char* test = std::getenv("MPPM_NET_TEST_SYNCED");
+        nlohmann::json values = nlohmann::json::parse(test != nullptr ? test : "{}", nullptr, false);
+        if (!values.is_object()) {
+            std::fprintf(stderr, "mppm: net: ignoring MPPM_NET_TEST_SYNCED (not a JSON object)\n");
+            values = nlohmann::json::object();
+        }
+        if (net_lock_settings(values)) {
             p2_net_set_synced_hash(net_synced_hash(net_synced_settings()));
             std::fprintf(stderr, "mppm: net: settings locked (%d forced, %d synced)\n", net_forced_count(), net_synced_count());
         }

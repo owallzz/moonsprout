@@ -132,7 +132,7 @@ A "Modern controls" group in Settings > Gameplay, each a separate toggle, all of
 - **Swarm to cursor:** hold a button and the group runs to the throw cursor, pointer style.
 - **Lock-on and charge:** lock the cursor on a target, then send the group at it.
 - **Blues only in water:** non-Blue Pikmin are not thrown into water, and they stay out of it while following.
-- **Fast pluck:** the plucking speed-up from the backlog (`naviState.cpp:1655`, SETTINGS.md 6).
+- **Fast pluck:** the plucking speed-up from the backlog. Shipped as Gameplay → Modern Controls → **Fast Pluck** (`game.fastPluck`, SETTINGS.md 6).
 - **Pikmin AI polish:** task chaining (idle Pikmin pick up the next nearby job of the same kind) and pathfinding fixes for known snags.
 
 Each is a `PC_ONLY` branch on a `gP2Config` flag, so the matching build is unaffected.

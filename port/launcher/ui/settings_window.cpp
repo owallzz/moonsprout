@@ -2088,6 +2088,17 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
                     "last save above ground.",
         });
 
+    // Optional changes from later Pikmin games (SETTINGS 6). They change how the game plays, so all are
+    // off by default, no preset turns them on, and online the host's choice applies to everyone.
+    rows.section("Modern Controls");
+    rows.toggle(s.game.fastPluck,
+        {
+            .label = "Fast Pluck",
+            .help = "Pull Pikmin out of the ground faster, and hold A to go on to the next "
+                    "one instead of pressing it for each. In an online game the host's choice applies to "
+                    "everyone.",
+        });
+
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,
         {

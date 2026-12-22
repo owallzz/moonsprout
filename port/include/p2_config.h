@@ -28,6 +28,7 @@ typedef struct P2Config {
 	int titleSeason;        /* -1 = original behaviour, 0..3 = spring, summer, autumn, winter (game.titleSeason) */
 	int cutsceneSkip;       /* 0 = original rules, 1 = any button skips any cutscene, 2 = skip automatically (game.cutsceneSkip) */
 	int caveSaves;          /* 0 = save before every floor (original), 1 = only on entering a cave, 2 = never (game.caveSaves) */
+	int fastPluck;          /* Modern Controls: quicker pulls, and A held goes on to the next sprout (game.fastPluck) */
 	int hideHud;            /* hide the in-game HUD (interface.hideHud) */
 	/* boot-time */
 	int cardFileType;       /* CARDFileType: 0 CARD_RAWIMAGE, 1 CARD_GCIFOLDER (backend.cardFileType) */

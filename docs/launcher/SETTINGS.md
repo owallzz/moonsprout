@@ -774,7 +774,7 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 | Modern Controls | Swarm to Cursor | `game.swarmToCursor` | bool | `false` | | RT | S | later |
 | Modern Controls | Lock-On and Charge | `game.lockOn` | bool | `false` | | RT | S | later |
 | Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | later |
-| Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | later |
+| Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | later |
 | Modern Controls | Free Camera | `game.freeCamera` | bool | `false` | | RT | S | later |
 
@@ -850,12 +850,26 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 - Hook: `PC_ONLY(if (gP2Config.titleSeason >= 0) sSeasonIndex = gP2Config.titleSeason;)` before
   `mMainTitleMgr.setMode(sSeasonIndex)` at `titleSection.cpp:773` (original logic at `:718-768`).
 
-**Modern Controls** (keys reserved, specified in PORT_PLAN.md P1 and "Input and camera additions")
-- Each is a `PC_ONLY` branch on a `gP2Config` flag. Fast Pluck starts from
-  `M:src/plugProjectKandoU/naviState.cpp:1655`. Free Camera is Synced because the camera is stepped
-  in the tick and the stick is camera-relative (ONLINE_MULTIPLAYER.md 2.10 item 4).
+**Modern Controls** (rows marked "later" are reserved keys, specified in PORT_PLAN.md P1 and "Input and camera additions")
+- Each is a `PC_ONLY` branch on a `gP2Config` flag; the code is in `M:port/game/modern/`, declared in
+  `M:port/include/p2_modern.h`. Free Camera is Synced because the camera is stepped in the tick and
+  the stick is camera-relative (ONLINE_MULTIPLAYER.md 2.10 item 4).
+- A speedrun with one of them on is timed, but never becomes a personal best (as with cheats).
+- Scripted checks, off and on: `MPPM_MODERN_TEST` (`M:port/game/modern/modern_test.cpp`). Harness runs
+  and command-line online games lock synced settings to their defaults; `MPPM_NET_TEST_SYNCED` with a
+  JSON object, e.g. `{"game.fastPluck":true}`, gives them other values.
 - Help pane for the group: "Optional changes from later Pikmin games. They change how the game
   plays. In an online game the host's choice applies to everyone."
+
+**Fast Pluck**
+- Help: "Pull Pikmin out of the ground faster, and hold A to go on to the next one
+  instead of pressing it for each. In an online game the host's choice applies to everyone."
+- The game already has a shorter pull for the second sprout of a row (`NUKU3` / `NUKARE3`); the
+  setting uses it from the first one and plays it at 60 frames a second instead of 30. A held at the
+  end of a pull counts as the tap the original wants. How far the captain reaches for the next
+  sprout, and a second captain helping, stay the game's own.
+- Hooks: `NaviNukuState::init` and `onKeyEvent`, `NaviNukuAdjustState::exec` (`naviState.cpp`),
+  `FakePiki::updateWalkAnimation` (`fakePiki.cpp`).
 
 Backlog, not specified here: autosave control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD
 scale.
@@ -1389,7 +1403,7 @@ Online PvP will run Pikmin 2's two-player modes with both machines simulating. C
   the replay header), whatever the window's shape. Offline they still follow the window.
 - **S, synced.** Part of the simulation. The host's values are sent in the lobby handshake and
   forced on every peer: all of `cheat.*` (six keys, `cheat.pikminLimit` included), and the Modern
-  Controls keys of section 6 when they land (`game.swarmToCursor`, `game.lockOn`,
+  Controls keys of section 6 as they land (`game.swarmToCursor`, `game.lockOn`,
   `game.bluesOnlyInWater`, `game.fastPluck`, `game.taskChaining`, `game.freeCamera`). Later
   gameplay modifiers (PORT_PLAN.md P2) travel in `SessionConfig` instead.
 - **X, forced.** Fixed while online: `game.pauseInMenu = false`, `game.pauseInBackground = false`,

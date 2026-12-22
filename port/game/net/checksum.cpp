@@ -172,6 +172,11 @@ void hash_timers(P2NetChecksum& out)
 	if (gP2PikiCap != 100) {
 		h.i(gP2PikiCap); // cheat.pikminLimit; left out at the stock cap so the golden logs still match
 	}
+	// Modern Controls, left out while all are off for the same reason.
+	const int modern = (gP2Config.fastPluck ? 1 : 0);
+	if (modern != 0) {
+		h.i(modern);
+	}
 	out.timers = h.mHash;
 }
 
