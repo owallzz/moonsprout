@@ -18,6 +18,7 @@
 #include <borealis/file_select.hpp>
 #include <nlohmann/json.hpp>
 #include <p2_host.h>
+#include <p2_rando.h>
 
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
@@ -263,6 +264,9 @@ void begin_relaunch() {
     for (const VarBase* var : sRelaunchVars) {
         keys += (keys.empty() ? "" : ",") + std::string(var->key());
     }
+    if (p2_rando_restart_pending() != 0) {
+        keys += std::string(keys.empty() ? "" : ",") + "--rando";
+    }
     std::fprintf(stderr, "mppm: relaunch: for %s\n", keys.c_str());
     const std::string resume = resume_text();
     SDL_setenv_unsafe(kResumeEnv, resume.c_str(), 1);
@@ -427,7 +431,7 @@ void update() {
             settings_rebase_boot_snapshot(*var);
         }
     }
-    if (sRelaunchVars.empty()) {
+    if (sRelaunchVars.empty() && p2_rando_restart_pending() == 0) {
         sRelaunchSinceMs = 0;
         return;
     }
@@ -453,7 +457,7 @@ bool relaunching() {
 }
 
 bool pending_relaunch() {
-    return !sRelaunchVars.empty() || sRelaunching;
+    return !sRelaunchVars.empty() || p2_rando_restart_pending() != 0 || sRelaunching;
 }
 
 bool busy(const VarBase& var) {

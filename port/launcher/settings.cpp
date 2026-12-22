@@ -94,6 +94,41 @@ void check_text(VarBase& base, std::string_view text) {
 }
 
 template <typename T>
+nlohmann::json user_json(const VarBase& base) {
+    const auto& var = *base.as<T>();
+    return borealis::config::Codec<T>::encode(var.user_value().value_or(var.default_value()));
+}
+
+template <typename T>
+nlohmann::json default_json(const VarBase& base) {
+    return borealis::config::Codec<T>::encode(base.as<T>()->default_value());
+}
+
+template <typename T>
+nlohmann::json normalize_json(const VarBase& base, const nlohmann::json& value) {
+    const auto& options = base.as<T>()->options();
+    T v;
+    try {
+        v = borealis::config::Codec<T>::decode(value);
+    } catch (const nlohmann::json::exception& e) {
+        throw borealis::config::InvalidValueError(e.what());
+    }
+    // What Var<T>::set does to a value (borealis Var<T>::constrain, private there).
+    if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+        if (options.min) {
+            v = std::max(v, *options.min);
+        }
+        if (options.max) {
+            v = std::min(v, *options.max);
+        }
+    }
+    if (options.sanitize != nullptr) {
+        v = options.sanitize(std::move(v));
+    }
+    return borealis::config::Codec<T>::encode(v);
+}
+
+template <typename T>
 void set_user_from_text(VarBase& base, std::string_view text) {
     auto* var = base.as<T>();
     if (var == nullptr) {
@@ -116,7 +151,7 @@ Meta meta(Var<T>& var, MetaOptions o = {}) {
         o.envFormat = EnvFormat::Flag; // every boolean MPPM_* switch uses the flag rule
     }
     return Meta{&var, o.apply, o.net, o.env, o.netValue, o.envFormat, &set_overlay_from_text<T>, &set_user_from_text<T>,
-        &set_overlay_default<T>, &check_text<T>};
+        &set_overlay_default<T>, &check_text<T>, &user_json<T>, &default_json<T>, &normalize_json<T>};
 }
 
 std::vector<Meta> build_meta() {
@@ -464,6 +499,38 @@ MenuAction menu_action(const Meta& m, bool gameBooted) {
     return MenuAction::Nothing;
 }
 
+bool settings_shareable(const Meta& m) {
+    auto& s = settings();
+    const std::string& key = m.var->key();
+    // This computer, its diagnostics and the player's online identity: never, whatever the type.
+    for (const std::string_view section : {"backend.", "tools.", "online."}) {
+        if (key.starts_with(section)) {
+            return false;
+        }
+    }
+    if (!m.var->persistent()) {
+        return false;
+    }
+    // The only text presets carry: a frame rate and the seeds, which are made to be shared.
+    const VarBase* const kText[] = {&s.video.frameRate, &s.interface.speedrunSeed, &s.rando.seed, &s.rando.permalink};
+    if (m.var->as<std::string>() != nullptr) {
+        return std::ranges::find(kText, m.var) != std::end(kText);
+    }
+    // About this computer, or a choice only its owner should make (network access, first-run answers).
+    const VarBase* const kPrivate[] = {&s.video.windowWidth, &s.video.windowHeight, &s.video.allowCpuAdapter,
+        &s.audio.enabled, &s.interface.checkForUpdates, &s.interface.speedrunLiveSplit,
+        &s.interface.advancedSettings, &s.interface.presetChosen};
+    return std::ranges::find(kPrivate, m.var) == std::end(kPrivate);
+}
+
+bool settings_race_relevant(const Meta& m) {
+    auto& s = settings();
+    if (m.var == &s.video.smoothMotion) {
+        return false; // Forced online only until its purity check; it changes the picture, not the game
+    }
+    return m.net != Net::Local || m.var == &s.interface.speedrunVanilla || m.var->key().starts_with("rando.");
+}
+
 const Meta* find_meta(const VarBase& var) {
     for (const Meta& m : settings_meta()) {
         if (m.var == &var) {
@@ -592,6 +659,34 @@ int count_net(Net net) {
 }
 
 } // namespace
+
+Overlay& race_overlay() {
+    static Overlay sOverlay{"race", {.priority = 450, .releaseOnUserSet = false}};
+    return sOverlay;
+}
+
+void lock_race_settings(const nlohmann::json& values) {
+    race_overlay().clear();
+    for (const Meta& m : settings_meta()) {
+        if (!settings_race_relevant(m)) {
+            continue;
+        }
+        const auto it = values.find(m.var->key());
+        try {
+            if (it != values.end()) {
+                m.setOverlay(race_overlay(), *m.var, json_to_text(*it));
+                continue;
+            }
+        } catch (const borealis::config::InvalidValueError& e) {
+            std::fprintf(stderr, "mppm: race: %s: %s\n", m.var->key().c_str(), e.what());
+        }
+        m.setOverlayDefault(race_overlay(), *m.var);
+    }
+}
+
+void unlock_race_settings() {
+    race_overlay().clear();
+}
 
 bool net_lock_settings(const nlohmann::json& hostSynced) {
     if (!hostSynced.is_object()) {

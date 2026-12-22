@@ -2,6 +2,7 @@
 
 #include "menu_registry.hpp"
 #include "prelaunch.hpp"
+#include "presets_window.hpp"
 
 #include "controller_config.hpp"
 #include "menu_bar.hpp"
@@ -114,6 +115,7 @@ void register_settings_actions() {
             update_check::poll();
             return update_check::summary();
         });
+    ui::set_settings_action(SettingsAction::PresetManager, [] { ui::open_presets_window(); });
     // A remembered verification belongs to one file (SETTINGS 2, Verify Disc).
     sConnections.push_back(settings().backend.discPath.on_change([] { disc::forget_verification(); }));
 }
