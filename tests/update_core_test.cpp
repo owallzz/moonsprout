@@ -350,6 +350,12 @@ void test_layout() {
     const Layout l = detect_layout(root / name, {}, {});
     CHECK(l.package != Package::None && l.root == root && l.program == name);
     CHECK(detect_layout(root / "mppm.exe", {}, {}).package == Package::None); // a local build
+    // A Flatpak is told apart by the sandbox's own file, and its player gets the command to run.
+    CHECK(!in_flatpak(root / "flatpak-info") && !in_flatpak(root));
+    std::ofstream(root / "flatpak-info") << "[Application]\n";
+    CHECK(in_flatpak(root / "flatpak-info"));
+    fs::remove(root / "flatpak-info");
+    CHECK(flatpak_steps("0.2.0-rc.1").find("flatpak install --user Moonsprout-0.2.0-rc.1-linux-x86_64.flatpak") != std::string::npos);
     std::string error;
     CHECK(can_write(l, error));
 #endif

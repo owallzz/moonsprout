@@ -137,8 +137,8 @@ void open_offer() {
                                                "checks it, and installs it when it restarts. Your settings, saves and mods "
                                                "stay as they are.",
                                        branding::kVersion, branding::kProductName)
-                                 : fmt::format("A new version is available. You have v{}. {} Get it from the release page.",
-                                       branding::kVersion, can.reason),
+                                 : fmt::format("A new version is available. You have v{}. {}{}", branding::kVersion, can.reason,
+                                       check::in_flatpak() ? "" : " Get it from the release page."),
         .onDismiss = close,
         .icon = "download",
     };

@@ -287,7 +287,7 @@ std::string download_failure(const borealis::http::Result& r) {
 } // namespace
 
 void on_process_start() {
-    if (update_check::managed() || layout().package == core::Package::None) {
+    if (update_check::managed() || update_check::in_flatpak() || layout().package == core::Package::None) {
         return;
     }
     std::error_code ec;
@@ -352,6 +352,9 @@ Availability availability() {
     const std::string name = branding::kProductName;
     if (update_check::managed()) {
         return {false, update_check::summary()};
+    }
+    if (update_check::in_flatpak()) {
+        return {false, core::flatpak_steps(update_check::latest_version())};
     }
     if (layout().package == core::Package::None) {
 #if defined(__APPLE__) || defined(__ANDROID__)

@@ -2325,9 +2325,7 @@ void SettingsWindow::build_interface(Rml::Element* content) {
     using launcher::update_check::Manager;
     if (const Manager manager = launcher::update_check::manager(); manager != Manager::None) {
         // Something else installs every release; the update check is off (update_check.hpp).
-        const char* who = manager == Manager::RecompLauncher ? "RecompLauncher"
-                          : manager == Manager::Flatpak      ? "Flatpak"
-                                                             : "your package manager";
+        const char* who = manager == Manager::RecompLauncher ? "RecompLauncher" : "your package manager";
         rows.info(
             {
                 .label = "Updates",
@@ -2362,10 +2360,14 @@ void SettingsWindow::build_interface(Rml::Element* content) {
             [] { return sCheckNowPressed ? action_status(SettingsAction::CheckForUpdates) : Rml::String{}; });
         rows.add_action(
             {
-                .label = "Install Update",
-                .help = fmt::format("Download the new release, check it, and install it when {} restarts. Your settings, "
-                                    "saves and mods stay as they are.",
-                    product()),
+                .label = launcher::update_check::in_flatpak() ? "Get Update" : "Install Update",
+                .help = launcher::update_check::in_flatpak()
+                            ? fmt::format("Shows how to install the new {} Flatpak. Your settings, saves and mods stay as "
+                                          "they are.",
+                                  product())
+                            : fmt::format("Download the new release, check it, and install it when {} restarts. Your "
+                                          "settings, saves and mods stay as they are.",
+                                  product()),
                 .isDisabled =
                     [] {
                         return launcher::update_check::state() != launcher::update_check::State::Available ||

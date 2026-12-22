@@ -14,10 +14,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <filesystem>
 #include <optional>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace mppm::launcher::update_check {
@@ -126,13 +124,6 @@ Manager manager() {
         if (started_by_recomplauncher()) {
             return Manager::RecompLauncher;
         }
-#if defined(__linux__) && !defined(__ANDROID__)
-        // Every Flatpak sandbox has this file (flatpak-metadata(5)).
-        std::error_code ec;
-        if (std::filesystem::exists("/.flatpak-info", ec)) {
-            return Manager::Flatpak;
-        }
-#endif
 #if !MPPM_SELF_UPDATE
         return Manager::Package;
 #else
@@ -144,6 +135,14 @@ Manager manager() {
 
 bool managed() {
     return manager() != Manager::None;
+}
+
+bool in_flatpak() {
+    static const bool sFlatpak = [] {
+        const char* test = std::getenv("MPPM_FLATPAK_INFO");
+        return test != nullptr && test[0] != '\0' ? update_core::in_flatpak(test) : update_core::in_flatpak();
+    }();
+    return sFlatpak;
 }
 
 void begin(bool force) {
@@ -240,8 +239,6 @@ std::string summary() {
     switch (manager()) {
     case Manager::RecompLauncher:
         return fmt::format("RecompLauncher keeps {} up to date.", branding::kProductName);
-    case Manager::Flatpak:
-        return fmt::format("Flatpak keeps {} up to date.", branding::kProductName);
     case Manager::Package:
         return fmt::format("{} is kept up to date by the package it came in.", branding::kProductName);
     case Manager::None:

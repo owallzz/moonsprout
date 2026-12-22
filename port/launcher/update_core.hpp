@@ -60,6 +60,13 @@ struct Layout {
 // are inherited by programs started from another AppImage. Package::None: not a released copy.
 Layout detect_layout(const fs::path& executable, const fs::path& appImage, const fs::path& appDir);
 
+// Whether this process runs in a Flatpak sandbox: each one has the file /.flatpak-info
+// (flatpak-metadata(5)). The program is read-only there, so it never replaces itself.
+bool in_flatpak(const fs::path& infoFile = "/.flatpak-info");
+// What a Flatpak player does to get `version`: it ships as a file on the release page, not from a
+// remote, so nothing else updates it.
+std::string flatpak_steps(std::string_view version);
+
 // Creates the work folder and proves a file can be renamed between it and the root.
 bool can_write(const Layout& layout, std::string& error);
 

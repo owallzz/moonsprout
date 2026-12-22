@@ -447,8 +447,8 @@ target_link_libraries(mppm_launcher PRIVATE borealis::config borealis::io boreal
         borealis::disc borealis::update borealis::log borealis::http aurora::core aurora::card aurora::gx aurora::pad aurora::vi
         fmt::fmt ZLIB::ZLIB) # http + zlib: texture pack download and unzip (texture_pack_install.cpp)
 # Moonsprout looks for new releases and installs them itself (docs/launcher/UPDATES.md). Turn it off for
-# a build that something else keeps up to date, such as a distribution's package. A Flatpak is also
-# recognised when it runs.
+# a build that something else keeps up to date, such as a distribution's package. Leave it on for the
+# Flatpak: it only tells the player there (it is recognised when it runs).
 option(MPPM_SELF_UPDATE "Look for new releases on GitHub and install them on request" ON)
 target_compile_definitions(mppm_launcher PRIVATE MPPM_SELF_UPDATE=$<BOOL:${MPPM_SELF_UPDATE}>)
 if (WIN32)

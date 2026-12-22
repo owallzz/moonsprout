@@ -22,13 +22,16 @@ namespace mppm::launcher::update_check {
 enum class Manager {
     None,
     RecompLauncher, // it started this process (RECOMPLAUNCHER=1)
-    Flatpak,        // running in a Flatpak sandbox
     Package,        // built with -DMPPM_SELF_UPDATE=OFF, for a distribution's package
 };
 Manager manager();
 // manager() != None: begin() does nothing, even forced, nothing is installed, and summary() says who
 // brings updates. The settings window and the first-run card hide their update controls.
 bool managed();
+// Running in a Flatpak sandbox: it is checked for updates like other copies, but never replaces itself
+// (update_core::flatpak_steps says what the player does). Test hook: MPPM_FLATPAK_INFO names another
+// file than /.flatpak-info.
+bool in_flatpak();
 
 enum class State {
     Idle,      // not started (checks off, or the start menu has not asked yet)

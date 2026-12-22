@@ -11,15 +11,21 @@ install it. Nothing is downloaded before the player presses **Update Now**.
 | Installed for all users, or in a folder the player can't write to | Tells the player and opens the release page |
 | Built from source | Tells the player at most; never replaces itself |
 | Started by RecompLauncher | Off: RecompLauncher updates it |
-| Flatpak | Off: Flatpak updates it |
+| Flatpak | Tells the player, opens the release page and shows the `flatpak install` command |
 | Built with `-DMPPM_SELF_UPDATE=OFF` | Off: the package updates it |
 
 "Off" means GitHub is not contacted at all, not even by Check Now.
 
 ## For packagers
 
-Configure with `-DMPPM_SELF_UPDATE=OFF` when something else delivers new versions. A Flatpak needs no
-option: Moonsprout recognises the sandbox by `/.flatpak-info`.
+Configure with `-DMPPM_SELF_UPDATE=OFF` when something else delivers new versions. The option also
+turns the check off.
+
+Leave it on for the Flatpak. That is a file on the release page, not on Flathub, so nothing else tells the
+player about a new one. Moonsprout recognises the sandbox by `/.flatpak-info`. It never installs an update
+there: `/app` is read-only. The player downloads the newer `.flatpak` and runs
+`flatpak install --user <file>`. The sandbox needs `--share=network` for the check. The release page opens
+through the desktop's OpenURI portal, which needs no permission.
 
 ## Which release is offered
 

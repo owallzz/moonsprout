@@ -460,6 +460,18 @@ Layout detect_layout(const fs::path& executable, const fs::path& appImage, const
     return layout;
 }
 
+bool in_flatpak(const fs::path& infoFile) {
+    std::error_code ec;
+    return fs::is_regular_file(infoFile, ec);
+}
+
+std::string flatpak_steps(std::string_view version) {
+    // The name tools/release/package-flatpak.sh gives the file.
+    const std::string file = "Moonsprout-" + std::string(version) + "-linux-x86_64.flatpak";
+    return "This is the Flatpak version, which can't replace itself. Download " + file +
+           " from the release page, then install it with: flatpak install --user " + file;
+}
+
 bool can_write(const Layout& layout, std::string& error) {
     std::error_code ec;
     fs::create_directories(layout.work_dir(), ec);
