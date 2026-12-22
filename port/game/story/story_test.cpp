@@ -18,10 +18,11 @@
 //   ending:debt       the ending after paying the debt (movie, credits, final results).
 //   ending:complete   the ending after collecting every treasure.
 //
-// MPPM_STORY_ENEMIES=1 logs every enemy of each area or floor once (`mppm: story: enemy <name> health
-// H/MAX attack A`), then lets the first one that can hurt a captain hit them through the game's own
-// attack call and logs the captains' health before and after (`mppm: story: hit ...`). For checking
-// mods that change enemies, such as Hard Mode.
+// MPPM_STORY_ENEMIES=<name> logs every enemy of each area or floor once (`mppm: story: enemy <name>
+// health H/MAX attack A`), then has the first enemy of that name (1: the first with an attack value)
+// hit the captains through the game's own attack call and logs what it cost them (`mppm: story: hit
+// by <name>: captain health X -> Y`). For checking mods that change enemies, such as Hard Mode. Use at
+// least 200 MPPM_STORY_TICKS with it: leaving the last floor sooner after the hit stops the game.
 //
 // The run ends with one line, `mppm: story: RESULT <target> PASS|FAIL <detail>`, and exit code 0
 // (PASS) or 10 (FAIL: the expected state never came, or the game left it early). A crash ends the
@@ -42,6 +43,7 @@
 #include "Game/EnemyFunc.h"
 #include "Game/generalEnemyMgr.h"
 #include "Game/Navi.h"
+#include "Game/NaviParms.h"
 #include "Game/PikiMgr.h"
 #include "Game/Entities/ItemHole.h"
 #include "Game/Entities/ItemCave.h"
@@ -226,9 +228,12 @@ void press(PADStatus* st, u16 buttons)
 // MPPM_STORY_ENEMIES: see the top of the file.
 void log_enemies()
 {
-	static const bool sOn = getenv("MPPM_STORY_ENEMIES") != nullptr;
-	if (!sOn || Game::generalEnemyMgr == nullptr || Game::naviMgr == nullptr) return;
-	if (sInState != 90) return;
+	static const char* const sAttacker = getenv("MPPM_STORY_ENEMIES");
+	static bool sHit                   = false; // done on this floor
+	if (sAttacker == nullptr || Game::generalEnemyMgr == nullptr || Game::naviMgr == nullptr) return;
+	if (sInState <= 90) sHit = false;
+	if (sInState < 90 || sHit) return;
+	const bool any            = strcmp(sAttacker, "1") == 0;
 	Game::EnemyBase* attacker = nullptr;
 	GeneralMgrIterator<Game::EnemyBase> it(Game::generalEnemyMgr);
 	CI_LOOP(it)
@@ -236,16 +241,26 @@ void log_enemies()
 		Game::EnemyBase* enemy = it.getObject();
 		if (!enemy->isAlive()) continue;
 		const f32 attack = enemy->getParms().mAttackDamage.mValue;
-		printf("mppm: story: enemy %s health %.2f/%.2f attack %.2f\n",
-		       Game::EnemyInfoFunc::getEnemyName(enemy->getEnemyTypeID(), 0xFFFF), enemy->mHealth, enemy->mMaxHealth, attack);
-		if (attacker == nullptr && attack > 0.0f) attacker = enemy;
+		const char* name = Game::EnemyInfoFunc::getEnemyName(enemy->getEnemyTypeID(), 0xFFFF);
+		if (sInState == 90) {
+			printf("mppm: story: enemy %s health %.2f/%.2f attack %.2f\n", name, enemy->mHealth, enemy->mMaxHealth, attack);
+		}
+		if (attacker == nullptr && (any ? attack > 0.0f : strcmp(name, sAttacker) == 0)) attacker = enemy;
 	}
+	// The captains cannot be hurt before the story reunites them, during a movie or just after a hit, so
+	// this is tried on every read until it lands. A run that starts in a cave gives them no health.
 	Game::Navi* navi = Game::naviMgr->getActiveNavi();
-	if (attacker != nullptr && navi != nullptr) {
-		const f32 before = navi->mHealth;
-		Game::EnemyFunc::attackNavi(attacker, 1.0e6f, 7.0f, attacker->getParms().mAttackDamage.mValue, nullptr, nullptr);
-		printf("mppm: story: hit by %s: captain health %.2f -> %.2f\n",
-		       Game::EnemyInfoFunc::getEnemyName(attacker->getEnemyTypeID(), 0xFFFF), before, navi->mHealth);
+	if (attacker != nullptr && navi != nullptr && !movie_busy()) {
+		const f32 full = Game::naviMgr->mNaviParms->mNaviParms.mMaxHealth;
+		Iterator<Game::Navi> captains(Game::naviMgr);
+		CI_LOOP(captains) { (*captains)->mHealth = full; }
+		Game::playData->setDemoFlag(Game::DEMO_Reunite_Captains);
+		Game::EnemyFunc::attackNavi(attacker, 1.0e6f, 360.0f, attacker->getParms().mAttackDamage.mValue, nullptr, nullptr);
+		if (navi->mHealth != full) {
+			sHit = true;
+			printf("mppm: story: hit by %s: captain health %.2f -> %.2f\n",
+			       Game::EnemyInfoFunc::getEnemyName(attacker->getEnemyTypeID(), 0xFFFF), full, navi->mHealth);
+		}
 	}
 	fflush(stdout);
 }

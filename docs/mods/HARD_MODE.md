@@ -5,7 +5,7 @@ A mod that comes with Moonsprout, off by default. Turn it on in the start menu u
 | What | Change |
 |---|---|
 | Health of hostile enemies and bosses | × 1.5 |
-| Attack damage to captains | × 2 (most attacks: 20 instead of 10, of a captain's 100 health) |
+| Attack damage to captains | × 2 (most attacks: 20 instead of 10, of a captain's 50 health) |
 
 It is only a `mod.json` (`port/launcher/res/mods/hard-mode/`): the numbers come from the player's own disc
 ([README 5a](README.md)). To make your own version, copy the folder into your mods folder under another id
