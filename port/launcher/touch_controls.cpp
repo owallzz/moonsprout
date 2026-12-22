@@ -9,6 +9,7 @@
 #include "touch_controls.hpp"
 #include "touch_layout.hpp"
 
+#include "restart.hpp"
 #include "settings.hpp"
 #include "ui/document.hpp"
 #include "ui/input.hpp"
