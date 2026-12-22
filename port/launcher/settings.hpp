@@ -235,6 +235,7 @@ struct Settings {
         Var<CutsceneSkip> cutsceneSkip;           // original = the GameCube's skip rules
         Var<CaveSaves> caveSaves;                 // every-floor = the GameCube's save before each sublevel
         Var<bool> fastForward;                    // later
+        Var<bool> freeCamera;                     // Modern Controls: port/include/p2_free_camera.h
     } game;
 
     // CHEATS (SETTINGS 7).
@@ -427,12 +428,16 @@ const char* env_override_name(const VarBase& var);
 // Fills net_overlay(): every Net::Forced var takes Meta::netValue; every Net::Synced var takes
 // hostSynced[key] (the var's to_json() form), or its default when the key is absent. Returns false
 // and locks nothing when a value does not parse or a key is not a Synced var (the reason is
-// printed). Harness runs call it with an empty object (launcher::preinit); M5.3b calls it at the
+// printed). Harness runs call it with net_harness_synced() (launcher::preinit); M5.3b calls it at the
 // start barrier with the host's values.
 bool net_lock_settings(const nlohmann::json& hostSynced);
 // Releases every var of the lock (net_overlay().clear()).
 void net_unlock_settings();
 bool net_settings_locked();
+// The Synced values a harness run locks: MPPM_NET_SYNCED, a JSON object such as
+// {"game.freeCamera":true}, so tests can cover a setting that is on. Unset: none, i.e. the defaults.
+nlohmann::json net_harness_synced();
+
 // {key: effective value (to_json())} of every Net::Synced var: the M5.3b handshake payload.
 nlohmann::json net_synced_settings();
 // FNV-1a 32 over one line "key=<value.dump()>\n" per key, keys sorted.

@@ -370,7 +370,7 @@ extern "C" void p2_launcher_net_unlock(void) {
     mppm::net_unlock_settings();
     if (p2_net_active()) {
         // A harness run (--record, --checksum-log, ...) keeps its own lock (SETTINGS 14).
-        mppm::net_lock_settings(nlohmann::json::object());
+        mppm::net_lock_settings(mppm::net_harness_synced());
     }
 }
 

@@ -217,6 +217,8 @@ std::vector<Meta> build_meta() {
         meta(s.game.cutsceneSkip, {.net = S}),
         meta(s.game.caveSaves, {.net = S}),
         meta(s.game.fastForward, {.net = X, .netValue = "false"}),
+        // The camera is stepped in the tick and the control stick is relative to it.
+        meta(s.game.freeCamera, {.net = S}),
         // CHEATS: all part of the simulation.
         meta(s.cheat.unlockChallenge, {.net = S, .env = "MPPM_UNLOCK_CHALLENGE"}),
         meta(s.cheat.daySpeed, {.net = S, .env = "MPPM_TIME_SCALE", .envFormat = EnvFormat::Percent}),
@@ -379,6 +381,7 @@ Settings::Settings()
           .cutsceneSkip{"game.cutsceneSkip", CutsceneSkip::Original},
           .caveSaves{"game.caveSaves", CaveSaves::EveryFloor},
           .fastForward{"game.fastForward", false},
+          .freeCamera{"game.freeCamera", false},
       }
     , cheat{
           .unlockChallenge{"cheat.unlockChallenge", false},
@@ -739,6 +742,19 @@ bool net_settings_locked() {
     return !net_overlay().empty();
 }
 
+nlohmann::json net_harness_synced() {
+    const char* text = std::getenv("MPPM_NET_SYNCED");
+    if (text == nullptr || text[0] == '\0') {
+        return nlohmann::json::object();
+    }
+    nlohmann::json values = nlohmann::json::parse(text, nullptr, false);
+    if (!values.is_object()) {
+        std::fprintf(stderr, "mppm: net: MPPM_NET_SYNCED is not a JSON object, using the defaults\n");
+        return nlohmann::json::object();
+    }
+    return values;
+}
+
 nlohmann::json net_synced_settings() {
     nlohmann::json out = nlohmann::json::object();
     for (const Meta& m : settings_meta()) {
@@ -794,6 +810,7 @@ void bind_game_config() {
     });
     mirror(s.game.cutsceneSkip, [](CutsceneSkip v) { gP2Config.cutsceneSkip = static_cast<int>(v); });
     mirror(s.game.caveSaves, [](CaveSaves v) { gP2Config.caveSaves = static_cast<int>(v); });
+    mirror(s.game.freeCamera, [](bool v) { gP2Config.freeCamera = v; });
     mirror(s.interface.hideHud, [](bool v) { gP2Config.hideHud = v; });
     mirror(s.backend.cardFileType, [](CardFileType v) {
         gP2Config.cardFileType = v == CardFileType::CardImage ? CARD_RAWIMAGE : CARD_GCIFOLDER;
