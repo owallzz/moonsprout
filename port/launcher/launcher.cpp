@@ -356,6 +356,7 @@ bool init(const AuroraInfo& info) {
 void before_events() {
     if (sInitialized) {
         menu_mouse::before_events();
+        touch::before_events();
     }
 }
 

@@ -279,8 +279,8 @@ private:
         return dy > 0.0f ? kPadDown : kPadUp;
     }
 
-    // The game drops the first 15 of 127 and is at full tilt from 72 (59 on the C-stick), as on a
-    // GameCube controller: start just past the first and end past the second in every direction.
+    // PADClamp drops the first 15 on each axis and scales the rest up to 127 to the game's full tilt:
+    // start where it starts and end at 127, so a diagonal reaches full speed too.
     static void tilt(const Finger& f, int8_t& outX, int8_t& outY) {
         const float dx = f.x - f.originX;
         const float dy = f.y - f.originY;
@@ -289,7 +289,7 @@ private:
         if (at < 0.1f) {
             return;
         }
-        const float magnitude = 15.0f + (at - 0.1f) / 0.9f * 85.0f;
+        const float magnitude = 15.0f + (at - 0.1f) / 0.9f * 112.0f;
         outX = static_cast<int8_t>(std::lround(dx / d * magnitude));
         outY = static_cast<int8_t>(std::lround(-dy / d * magnitude));
     }

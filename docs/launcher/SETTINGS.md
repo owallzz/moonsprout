@@ -648,8 +648,9 @@ reports a touchscreen)
   a controller, and come back when you touch the screen."
 - An on-screen GameCube pad for Player 1: stick (in play it also starts anywhere in the free lower
   left), C-stick, D-pad, A, B, X, Y, Z, L, R, Start, and a button that opens the launcher's menu.
-  Shown after a touch (on Android also from the start without a controller), hidden by a
-  controller, a mouse click or a key, while any launcher window is open, and on the start menu. While it is up
+  Shown after a touch (on Android also from the start without a controller), hidden when Player 1
+  uses a controller, a bound key or a mouse button, while any launcher window is open, and on the
+  start menu. Player 2's controller leaves it up. Menu Buttons does not remap it. While it is up
   Pointer Aim rests, since SDL's mouse is then a finger. A finger on a control never clicks in the
   game's menus; a tap elsewhere does (Mouse in Game Menus).
 - Hook: `M:port/launcher/touch_controls.cpp` (fingers to `PADSetVirtualStatus`, the document

@@ -52,14 +52,21 @@ Layout sLayout;
 bool sTouchMode    = false; // the last input was a finger (Android: also before any input)
 bool sGameMenu     = true;  // one of the game's own menus or a cutscene is up
 bool sVirtual      = false; // Aurora's virtual pad is on
-bool sMouseControl = false;
+bool sMouseControl = false; // owns_pointer()
+bool sBatchMenu    = false; // a launcher menu was up before this batch of events
 bool sTest         = false;
 Pad sLogged;
 
-bool shown() {
-    return sTouchMode && settings().input.touchControls.get() && launcher::game_booted() &&
-           !launcher::prelaunch_open() && !ui::is_prelaunch_open() && !ui::any_document_visible();
+bool launcher_menu_up() {
+    return !launcher::game_booted() || launcher::prelaunch_open() || ui::is_prelaunch_open() ||
+           ui::any_document_visible();
 }
+
+bool shown() { return active() && !launcher_menu_up(); }
+
+// A finger in this batch may act on the controls. A tap that just closed a launcher menu may not:
+// the UI has handled the whole batch already, so that menu is gone by now.
+bool takes_fingers() { return !sBatchMenu && !launcher_menu_up(); }
 
 void refresh_layout() {
     auto* context = aurora::rmlui::get_context();
@@ -69,8 +76,12 @@ void refresh_layout() {
     }
     const Rml::Vector2i size = context->GetDimensions();
     const ui::Insets safe    = ui::safe_area_insets(context);
-    sLayout = make_layout(static_cast<float>(size.x), static_cast<float>(size.y),
-                          {safe.top, safe.right, safe.bottom, safe.left}, settings().input.touchSize.get());
+    const Layout layout = make_layout(static_cast<float>(size.x), static_cast<float>(size.y),
+                                      {safe.top, safe.right, safe.bottom, safe.left}, settings().input.touchSize.get());
+    if (layout.width != sLayout.width || layout.height != sLayout.height) {
+        sFingers.reset(); // where they landed means nothing on the new size
+    }
+    sLayout = layout;
 }
 
 // Hands the fingers to Aurora. The pad stays connected (neutral) while the controls are only hidden
@@ -103,28 +114,64 @@ void publish() {
 
 void set_touch_mode(bool on) {
     if (on != sTouchMode) {
-        sTouchMode = on;
+        sTouchMode    = on;
+        sMouseControl = sMouseControl && on;
         sFingers.reset();
         publish();
     }
 }
 
-// Another device took over: the controls leave the screen.
+// Player 1's own controller. Player 2 may well play on one next to Player 1's touchscreen.
+bool is_player1_gamepad(SDL_JoystickID which) {
+    const s32 index      = PADGetIndexForPort(PAD_CHAN0);
+    SDL_Gamepad* gamepad = index >= 0 ? PADGetSDLGamepadForIndex(static_cast<u32>(index)) : nullptr;
+    return gamepad != nullptr && SDL_GetGamepadID(gamepad) == which;
+}
+
+bool is_player1_key(SDL_Scancode scancode) {
+    u32 count = 0;
+    const PADKeyButtonBinding* buttons = PADGetKeyButtonBindings(PAD_CHAN0, &count);
+    if (buttons != nullptr && std::any_of(buttons, buttons + count, [&](const auto& b) { return b.scancode == scancode; })) {
+        return true;
+    }
+    count = 0;
+    const PADKeyAxisBinding* axes = PADGetKeyAxisBindings(PAD_CHAN0, &count);
+    return axes != nullptr && std::any_of(axes, axes + count, [&](const auto& b) { return b.scancode == scancode; });
+}
+
+// A trackpad reports fingers too (every MacBook's), but only a touchscreen's are on the picture.
+bool is_touchscreen(SDL_TouchID device) {
+    return sTest || SDL_GetTouchDeviceType(device) == SDL_TOUCH_DEVICE_DIRECT;
+}
+
+// Player 1 took another device: the controls leave the screen.
 void watch_other_devices(const SDL_Event& event) {
     switch (event.type) {
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        set_touch_mode(false);
-        break;
-    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-        if (event.gaxis.value >= kAxisWake || event.gaxis.value <= -kAxisWake) {
+    case SDL_EVENT_GAMEPAD_ADDED: // also sent at startup for the ones already connected
+        if (is_player1_gamepad(event.gdevice.which)) {
             set_touch_mode(false);
         }
         break;
-#ifndef __ANDROID__ // there the volume and back keys arrive as a keyboard's
-    case SDL_EVENT_KEY_DOWN:
-        set_touch_mode(false);
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (is_player1_gamepad(event.gbutton.which)) {
+            set_touch_mode(false);
+        }
         break;
-#endif
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        if ((event.gaxis.value >= kAxisWake || event.gaxis.value <= -kAxisWake) &&
+            is_player1_gamepad(event.gaxis.which))
+        {
+            set_touch_mode(false);
+        }
+        break;
+    case SDL_EVENT_KEY_DOWN:
+        if (is_player1_key(event.key.scancode)) {
+            set_touch_mode(false);
+        }
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        sMouseControl = false;
+        break;
     case SDL_EVENT_MOUSE_MOTION:
         if (event.motion.which != SDL_TOUCH_MOUSEID) {
             sMouseControl = false;
@@ -137,14 +184,11 @@ void watch_other_devices(const SDL_Event& event) {
         }
         break;
 #ifdef __ANDROID__
-    case SDL_EVENT_GAMEPAD_REMOVED: {
-        int count = 0;
-        SDL_free(SDL_GetGamepads(&count));
-        if (count == 0) {
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        if (PADGetIndexForPort(PAD_CHAN0) < 0) {
             set_touch_mode(true);
         }
         break;
-    }
 #endif
     default:
         break;
@@ -210,11 +254,16 @@ public:
         const bool up = shown();
         if (up != mUp) {
             mUp = up;
-            mDocument->SetClass("open", up);
+            if (up) {
+                show();
+            } else {
+                hide(false);
+            }
         }
         if (!up) {
             return;
         }
+        refresh_layout(); // this runs before touch::update, and the window or the size may have changed
         const int opacity = settings().input.touchOpacity.get();
         for (size_t i = 0; i < kControlCount; ++i) {
             const auto control = static_cast<Control>(i);
@@ -346,22 +395,25 @@ void run_test_script() {
 
 void install() {
 #ifdef __ANDROID__
-    int count = 0;
-    SDL_free(SDL_GetGamepads(&count));
-    sTouchMode = count == 0; // a phone on its own: the controls are there before the first touch
+    sTouchMode = true; // a phone on its own: there before the first touch. SDL_EVENT_GAMEPAD_ADDED ends it
 #endif
-    ui::push_document(std::make_unique<TouchDocument>(), true, true);
+    ui::push_document(std::make_unique<TouchDocument>(), false, true); // it shows itself (update)
 }
+
+void before_events() { sBatchMenu = launcher_menu_up(); }
 
 bool handle_event(const SDL_Event& event) {
     watch_other_devices(event);
     switch (event.type) {
     case SDL_EVENT_FINGER_DOWN: {
+        if (!is_touchscreen(event.tfinger.touchID)) {
+            return false;
+        }
         if (!sTouchMode) {
             set_touch_mode(true); // brings the controls up; this finger did not aim at one
             return false;
         }
-        if (!shown()) {
+        if (!active() || !takes_fingers()) {
             return false;
         }
         refresh_layout();
@@ -399,7 +451,8 @@ bool handle_event(const SDL_Event& event) {
         sMouseControl = false;
         SDL_Window* window = aurora::window::get_sdl_window();
         int w = 0, h = 0;
-        if (window == nullptr || !shown() || !SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0) {
+        // Also for the touch that brings the controls up: it must not click under the one it lands on.
+        if (window == nullptr || !settings().input.touchControls.get() || !takes_fingers() || !SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0) {
             return false;
         }
         refresh_layout();

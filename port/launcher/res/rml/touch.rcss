@@ -11,10 +11,7 @@ body.touch-controls {
     margin: 0;
     padding: 0;
     pointer-events: none;
-    visibility: hidden;
 }
-
-body.touch-controls.open { visibility: visible; }
 
 touch-control {
     position: absolute;

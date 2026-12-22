@@ -72,14 +72,18 @@ constexpr bool kWideAspects = true;
 constexpr bool kAllSceneAreas = false;
 
 // Whether the Touch settings have a use here. Android always: a phone's screen is there even before
-// SDL has seen a finger on it.
+// SDL has seen a finger on it. A laptop's trackpad is a touch device to SDL too, but not a direct one.
 bool touch_available() {
 #ifdef __ANDROID__
     return true;
 #else
     int count = 0;
-    SDL_free(SDL_GetTouchDevices(&count));
-    return count > 0;
+    SDL_TouchID* devices = SDL_GetTouchDevices(&count);
+    const bool found = devices != nullptr && std::any_of(devices, devices + count, [](SDL_TouchID id) {
+        return SDL_GetTouchDeviceType(id) == SDL_TOUCH_DEVICE_DIRECT;
+    });
+    SDL_free(devices);
+    return found;
 #endif
 }
 

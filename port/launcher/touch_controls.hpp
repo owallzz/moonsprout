@@ -2,8 +2,8 @@
 // Touch controls over the game (input.touchControls, docs/launcher/SETTINGS.md 4): an on-screen
 // GameCube pad for Player 1, for phones and tablets without a controller. The fingers feed Aurora's
 // virtual pad, so the presses go through JUTGamePad::read like a controller's (Menu Buttons, the
-// online exchange). They show after a touch and step aside for a controller, keyboard or mouse,
-// and while a launcher menu is open. Layout and finger tracking: touch_layout.hpp.
+// online exchange). They show after a touch, step aside when Player 1 uses a controller, a
+// bound key or a mouse button, and hide while a launcher menu is open. Layout and finger tracking: touch_layout.hpp.
 
 union SDL_Event;
 
@@ -11,6 +11,10 @@ namespace mppm::touch {
 
 // Adds the (passive) document that draws the controls. After ui::initialize.
 void install();
+
+// From launcher::before_events, before each poll: the UI handles a batch of events before
+// handle_event sees it, so whether a launcher menu was up is noted here.
+void before_events();
 
 // Every SDL event, before the launcher's other handlers. True: the event belongs to a control, and
 // nothing else may act on it.

@@ -74,14 +74,19 @@ static void test_stick()
     CHECK(f.down(1, s.x, s.y, l, true) == Control::Stick);
     CHECK(f.pad() == Pad{});
     CHECK(f.move(1, s.x + s.r, s.y));
-    CHECK(f.pad().stickX == 100 && f.pad().stickY == 0);
+    CHECK(f.pad().stickX == 127 && f.pad().stickY == 0);
     f.move(1, s.x, s.y - s.r); // up on the screen is up on the stick
-    CHECK(f.pad().stickX == 0 && f.pad().stickY == 100);
+    CHECK(f.pad().stickX == 0 && f.pad().stickY == 127);
+    // Past PADClamp (15 off each axis, 112 left scaled to 72) a diagonal is still at full speed: the
+    // game divides by 54.
+    f.move(1, s.x + s.r * 0.7072f, s.y - s.r * 0.7072f);
+    const float clamped = static_cast<float>((f.pad().stickX - 15) * 72 / 112);
+    CHECK(f.pad().stickX == f.pad().stickY && std::hypot(clamped, clamped) >= 54.0f);
     f.move(1, s.x + s.r * 0.5f, s.y);
     CHECK(f.pad().stickX > 20 && f.pad().stickX < 72); // half way is a walk
     // Far past the rim and a little back: the stick followed, so it already points the other way.
     f.move(1, s.x + s.r * 3, s.y);
-    CHECK(f.pad().stickX == 100);
+    CHECK(f.pad().stickX == 127);
     f.move(1, s.x + s.r * 1.5f, s.y);
     CHECK(f.pad().stickX < 0);
     CHECK(f.down(2, s.x, s.y, l, true) == Control::None); // one thumb per stick
@@ -91,7 +96,7 @@ static void test_stick()
     CHECK(f.down(3, 480, 400, l, true) == Control::Stick);
     CHECK(f.pad() == Pad{});
     f.move(3, 480 - s.r, 400);
-    CHECK(f.pad().stickX == -100);
+    CHECK(f.pad().stickX == -127);
     f.reset();
     CHECK(f.pad() == Pad{});
 }
@@ -107,7 +112,7 @@ static void test_buttons()
     f.down(2, at(Control::A).x, at(Control::A).y, l, true);
     f.down(3, at(Control::CStick).x, at(Control::CStick).y, l, true);
     f.move(3, at(Control::CStick).x, at(Control::CStick).y + at(Control::CStick).r);
-    CHECK((f.pad() == Pad{kPadA, 100, 0, 0, -100}));
+    CHECK((f.pad() == Pad{kPadA, 127, 0, 0, -127}));
     f.after_read();
     CHECK(f.pad().buttons == kPadA); // still held
     f.move(2, 800, 100);             // sliding off does not let go

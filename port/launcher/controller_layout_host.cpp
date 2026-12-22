@@ -283,8 +283,8 @@ uint16_t remap_menu_buttons(unsigned port, uint16_t buttons) {
         return buttons;
     }
     const MenuButtons mode = menu_buttons(port);
-    if (mode == MenuButtons::Match || PADGetIndexForPort(port) < 0) {
-        return buttons; // keyboard keys are bound to GameCube buttons directly
+    if (mode == MenuButtons::Match || PADGetIndexForPort(port) < 0 || (port == 0 && mppm::touch::active())) {
+        return buttons; // keyboard keys and the on-screen pad are GameCube buttons already
     }
     const auto layout = read_layout(port);
     return layout ? remap_menu_buttons(buttons, mode, &*layout) : buttons;
