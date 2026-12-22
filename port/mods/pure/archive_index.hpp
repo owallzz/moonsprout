@@ -46,6 +46,10 @@ struct Index {
 // once, depth <= kMaxDepth) skipping "." and "..", and records every file and folder.
 Index rarc_index(const uint8_t* data, size_t n);
 
+// The bytes of file `fileIndex` (Node::fileIndex) of an archive rarc_index accepted, Yaz0-decoded when
+// the file is compressed inside the archive. False when it is out of range or a folder.
+bool rarc_file(const uint8_t* data, size_t n, uint32_t fileIndex, std::vector<uint8_t>& out);
+
 // FNV-1a 64 over the raw (disc byte order) info block [0, end), end = be32(+0x14) + be32(+0x10)
 // (string table offset plus length). 0 when avail < 0x20, end < 0x20, end > kMaxInfoKeyBytes or
 // end > avail.

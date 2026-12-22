@@ -65,7 +65,8 @@ mods/
 |---|---|---|
 | `id` | yes | 1 to 64 characters of `a-z`, `0-9` and `-`. Must equal the folder name. |
 | `version` | yes | `MAJOR.MINOR.PATCH`, for example `1.2.0`. An optional `-pre` or `+build` part may follow. At most 32 characters. |
-| `files` | yes | A list of 1 to 4096 paths. Every file the mod ships must be listed. |
+| `files` | yes, unless `scale` is there | A list of 1 to 4096 paths. Every file the mod ships must be listed. |
+| `scale` | no | Numbers to multiply in files from the player's disc. See section 5a. |
 | `name` | no | The name shown in the launcher, 1 to 64 characters. Default: the id. |
 | `mppm` | no | The oldest Moonsprout the mod works with: `>=0.1`, `>=0.1.0` or `>=1`. |
 | `author` | no | At most 64 characters. |
@@ -136,6 +137,35 @@ What works in this version:
   - One mod may replace an archive and also list inner files of it; its inner files go on top of
     its own archive.
 
+## 5a. Multiplying numbers without shipping a file
+
+A mod can multiply numbers in the game's parameter files (the `{fp00} 4 200.000000` kind, such as
+`enemyparm.txt`). Moonsprout reads the file from the player's own disc when the game starts and changes
+only those numbers. So the mod holds none of the game's data, and it works on top of other mods.
+
+```json
+"scale": [
+  {
+    "files": ["archives/enemy/parm/enemyParms.szs/kochappy/enemyparm.txt"],
+    "values": { "2": { "fp00": 1.5, "fp24": 2 } }
+  }
+]
+```
+
+- `files`: one or more files inside archives. Loose files cannot be scaled yet.
+- `values`: for each group, the ids to multiply. A group is one `{ }` block of the file, counted from 1
+  (the same id can mean something else in the next block). In `enemyparm.txt`, group 2 holds what all
+  enemies have (`fp00` health, `fp24` attack damage) and group 3 the enemy's own values.
+- A multiplier is a number from 0.001 to 100 with at most 3 decimals. A whole number in the file stays
+  whole.
+- A file may be listed once in a mod, in `files` or in `scale`.
+- If the file lacks one of the values, the mod does not load.
+- Load order: the numbers are taken from the mod before it that changes the same file, or from the disc
+  ("X overrides Y: … (scales its numbers)"). A mod after it that replaces the file or the whole archive
+  wins, and the multipliers are not used. Two mods that scale the same number multiply it twice.
+
+The Hard Mode mod that comes with Moonsprout (`port/launcher/res/mods/hard-mode/mod.json`) is an example.
+
 ## 6. Load order and conflicts
 
 `load_order.txt` lists the mods that are on, one id per line:
@@ -156,7 +186,7 @@ better-caves
 
 When two mods that are on change the same file (the same key), the mod lower in the list wins.
 The launcher shows this as "**X overrides Y**: user/abe/vs/stages.txt". File contents are never
-merged: the whole file comes from the winner.
+merged: the whole file comes from the winner. (The exception is `scale`, section 5a.)
 
 ## 7. Checks and limits
 

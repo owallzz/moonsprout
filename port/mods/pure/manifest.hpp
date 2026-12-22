@@ -2,6 +2,7 @@
 // Data-mod overlay (M5.2): mod.json (design 4.2). Pure: no Aurora, SDL or p2_net.
 
 #include "p2_mods.hpp"
+#include "scale.hpp"
 
 #include <cstddef>
 #include <string>
@@ -14,6 +15,12 @@ constexpr size_t kManifestMaxBytes = 64 * 1024;
 constexpr int kManifestMaxDepth    = 16;
 constexpr size_t kManifestMaxFiles = 4096;
 
+// One file of the "scale" key: numbers in a file of the disc that the mod multiplies.
+struct ScaledFile {
+	std::string entry;              // the raw path (checked later with entry_key)
+	std::vector<ScaleValue> values; // sorted by group, then id
+};
+
 struct Manifest {
 	std::string id;          // as written when it is a valid id
 	std::string version;     // "" when missing or malformed
@@ -23,6 +30,7 @@ struct Manifest {
 	std::string minMppm;     // as written (">=0.1"), control characters removed
 	bool cosmetic = false;
 	std::vector<std::string> files; // the raw "files" strings (checked later with entry_key)
+	std::vector<ScaledFile> scaled; // "scale"
 	std::vector<Issue> issues;      // Error / Warning, path "" (the manifest itself)
 };
 

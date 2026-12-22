@@ -156,7 +156,7 @@ void check_mod(ModInfo& mod, std::vector<FileRec>& files, std::string_view build
 	mod.minMppm     = m.minMppm;
 	mod.cosmetic    = m.cosmetic;
 	mod.issues.insert(mod.issues.end(), m.issues.begin(), m.issues.end());
-	mod.fileCount = (uint32_t)m.files.size();
+	mod.fileCount = (uint32_t)(m.files.size() + m.scaled.size());
 
 	const fs::path canonMod = fs::canonical(mod.dir, ec);
 	if (ec) {
@@ -186,6 +186,35 @@ void check_mod(ModInfo& mod, std::vector<FileRec>& files, std::string_view build
 		mod.totalBytes += rec.size;
 		files.push_back(std::move(rec));
 	}
+	for (const ScaledFile& s : m.scaled) {
+		FileRec rec;
+		rec.entry = clip_text(s.entry, 240);
+		EntryKey k = entry_key(s.entry);
+		if (!k.ok || !k.archive) {
+			add(mod.issues, Severity::Error, rec.entry,
+			    k.ok ? "Only files inside archives (archives/...) can be scaled." : k.error);
+			files.push_back(std::move(rec));
+			continue;
+		}
+		rec.key         = k.key;
+		rec.archive     = true;
+		rec.archivePath = k.archivePath;
+		rec.innerPath   = k.innerPath;
+		if (!seen.emplace(rec.key, files.size()).second) {
+			add(mod.issues, Severity::Error, rec.entry, "Another entry of this mod names the same file (letter case is ignored).");
+			files.push_back(std::move(rec));
+			continue;
+		}
+		const std::string rule = scale_rule_text(s.values);
+		rec.scale  = s.values;
+		rec.size   = rule.size();
+		rec.sha    = Sha256::of(rule.data(), rule.size());
+		rec.hashed = true;
+		rec.ok     = true;
+		mod.scaledKeys.push_back(rec.key);
+		files.push_back(std::move(rec));
+	}
+	std::sort(mod.scaledKeys.begin(), mod.scaledKeys.end());
 	for (const FileRec& f : files) {
 		if (!f.key.empty()) mod.keys.push_back(f.key);
 	}
@@ -203,7 +232,7 @@ void check_mod(ModInfo& mod, std::vector<FileRec>& files, std::string_view build
 	}
 	std::string data;
 	for (FileRec& f : files) {
-		if (!f.ok) continue;
+		if (!f.ok || !f.scale.empty()) continue;
 		if (!read_file(f.path, f.archive ? kMaxInnerFileBytes : kMaxFileBytes, &data) || data.size() != f.size) {
 			add(mod.issues, Severity::Error, f.entry, "The file could not be read.");
 			f.ok = false;
@@ -341,6 +370,8 @@ std::vector<Conflict> find_conflicts(const std::vector<KeyedMod>& mods)
 		c.key        = key;
 		c.winner     = mods[ids.back()].id;
 		c.archiveMod = archiveMod;
+		const auto& scaled = mods[ids.back()].scaled;
+		c.onTop      = std::binary_search(scaled.begin(), scaled.end(), key);
 		for (size_t i = ids.size() - 1; i-- > 0;) c.losers.push_back(mods[ids[i]].id);
 		out.push_back(std::move(c));
 	}
@@ -424,7 +455,7 @@ void finish_set(FullScan& full)
 		}
 		total += mod.totalBytes;
 		scan.enabledValid++;
-		keyed.push_back({mod.id, mod.keys});
+		keyed.push_back({mod.id, mod.keys, mod.scaledKeys});
 		SetMod sm{mod.id, mod.version, {}};
 		for (const FileRec& f : full.files[i]) sm.files.push_back({f.key, f.size, f.sha});
 		set.push_back(std::move(sm));

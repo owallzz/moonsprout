@@ -36,6 +36,7 @@ struct Loaded {
     ReadStatus status = ReadStatus::NotOnDisc;
     std::string why; // reason when NotArchive
     ai::Index index;
+    std::vector<uint8_t> bytes; // the decoded archive
     uint32_t infoEnd = 0; // string table offset + length in the info block (the info_key range)
 };
 
@@ -81,6 +82,7 @@ Loaded load_archive(const std::string& path)
     }
     const uint8_t* info = arc->data() + be32(arc->data() + 0x08);
     out.infoEnd = be32(info + 0x14) + be32(info + 0x10);
+    out.bytes = arc == &raw ? std::move(raw) : std::move(decoded);
     out.status = ReadStatus::Ok;
     return out;
 }
@@ -128,6 +130,33 @@ const char* mode_name(int mode)
 }
 
 } // namespace
+
+struct Reader::Cache {
+    std::map<std::string, Loaded> archives;
+};
+Reader::Reader() : m_cache(std::make_unique<Cache>()) {}
+Reader::~Reader() = default;
+
+std::string Reader::read(const std::string& archivePath, const std::string& innerPath, std::vector<uint8_t>& out)
+{
+    auto it = m_cache->archives.find(archivePath);
+    if (it == m_cache->archives.end()) {
+        it = m_cache->archives.emplace(archivePath, load_archive(archivePath)).first;
+    }
+    const Loaded& loaded = it->second;
+    if (loaded.status == ReadStatus::NotOnDisc) {
+        return "The archive " + archivePath + " is not on the disc.";
+    }
+    if (loaded.status == ReadStatus::NotArchive) {
+        return "The file " + archivePath + " is not an archive (" + loaded.why + ").";
+    }
+    const auto node = loaded.index.paths.find(innerPath);
+    if (node == loaded.index.paths.end() || node->second.isFolder ||
+        !ai::rarc_file(loaded.bytes.data(), loaded.bytes.size(), node->second.fileIndex, out)) {
+        return "The archive " + archivePath + " has no file " + innerPath + " to scale.";
+    }
+    return {};
+}
 
 std::vector<Problem> check(const std::vector<Entry>& entries)
 {

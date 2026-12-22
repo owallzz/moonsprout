@@ -155,7 +155,15 @@ build id `0x0123456789abcdef`; `alpha` `1.0.0` with `/user/abe/vs/stages.txt` = 
 The content hash needs the build id, which hashes the 165 MB executable (about 0.2 s). It is
 computed only with mods on, for a recording, or by the Mods window (on a worker thread).
 
+A file of the `scale` key (`docs/mods/README.md` 5a) counts as a listed file whose bytes are its rule as text
+(`pure::scale_rule_text`): `mppm-scale-v1\n`, then `<group> <id> <thousandths>\n` per value, by group and id.
+
 ## 6. In-archive overrides (v1: replace)
+
+**Scaled files.** In each mount round, after the loose overlay is registered, a winner that comes from `scale`
+gets its bytes made (`scaled_text` in `mods.cpp`, `pure/scale.*`): the file below it (the nearest mod before it
+with that file, unless a whole-archive replacement comes between; else the archive as the game reads it) with
+the numbers multiplied in integer arithmetic. From there it is an override like any other.
 
 **Index.** `yaz0_decode` is bounded (output at most 64 MiB; a back reference before the start or a
 source overrun is an error). `rarc_index` checks the `RARC` magic, the header length and every table

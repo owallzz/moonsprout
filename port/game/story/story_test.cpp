@@ -18,6 +18,11 @@
 //   ending:debt       the ending after paying the debt (movie, credits, final results).
 //   ending:complete   the ending after collecting every treasure.
 //
+// MPPM_STORY_ENEMIES=1 logs every enemy of each area or floor once (`mppm: story: enemy <name> health
+// H/MAX attack A`), then lets the first one that can hurt a captain hit them through the game's own
+// attack call and logs the captains' health before and after (`mppm: story: hit ...`). For checking
+// mods that change enemies, such as Hard Mode.
+//
 // The run ends with one line, `mppm: story: RESULT <target> PASS|FAIL <detail>`, and exit code 0
 // (PASS) or 10 (FAIL: the expected state never came, or the game left it early). A crash ends the
 // run as any other crash does (abort, or exit 5 under --headless-ticks). Each state change is
@@ -33,6 +38,10 @@
 #include "Game/MapMgr.h"
 #include "Iterator.h"
 #include "Game/Piki.h"
+#include "Game/EnemyBase.h"
+#include "Game/EnemyFunc.h"
+#include "Game/generalEnemyMgr.h"
+#include "Game/Navi.h"
 #include "Game/PikiMgr.h"
 #include "Game/Entities/ItemHole.h"
 #include "Game/Entities/ItemCave.h"
@@ -212,6 +221,33 @@ void press(PADStatus* st, u16 buttons)
 {
 	st[0].err = PAD_ERR_NONE;
 	st[0].button |= buttons;
+}
+
+// MPPM_STORY_ENEMIES: see the top of the file.
+void log_enemies()
+{
+	static const bool sOn = getenv("MPPM_STORY_ENEMIES") != nullptr;
+	if (!sOn || Game::generalEnemyMgr == nullptr || Game::naviMgr == nullptr) return;
+	if (sInState != 90) return;
+	Game::EnemyBase* attacker = nullptr;
+	GeneralMgrIterator<Game::EnemyBase> it(Game::generalEnemyMgr);
+	CI_LOOP(it)
+	{
+		Game::EnemyBase* enemy = it.getObject();
+		if (!enemy->isAlive()) continue;
+		const f32 attack = enemy->getParms().mAttackDamage.mValue;
+		printf("mppm: story: enemy %s health %.2f/%.2f attack %.2f\n",
+		       Game::EnemyInfoFunc::getEnemyName(enemy->getEnemyTypeID(), 0xFFFF), enemy->mHealth, enemy->mMaxHealth, attack);
+		if (attacker == nullptr && attack > 0.0f) attacker = enemy;
+	}
+	Game::Navi* navi = Game::naviMgr->getActiveNavi();
+	if (attacker != nullptr && navi != nullptr) {
+		const f32 before = navi->mHealth;
+		Game::EnemyFunc::attackNavi(attacker, 1.0e6f, 7.0f, attacker->getParms().mAttackDamage.mValue, nullptr, nullptr);
+		printf("mppm: story: hit by %s: captain health %.2f -> %.2f\n",
+		       Game::EnemyInfoFunc::getEnemyName(attacker->getEnemyTypeID(), 0xFFFF), before, navi->mHealth);
+	}
+	fflush(stdout);
 }
 
 // ---- per-target drivers, once per pad read -------------------------------------------------------
@@ -499,6 +535,7 @@ extern "C" void p2_story_pad(PADStatus* st)
 		sLastState = state;
 		sInState   = 0;
 	}
+	if (state == Game::SingleGame::SGS_Game || state == Game::SingleGame::SGS_Cave) log_enemies();
 	switch (sTarget.kind) {
 	case K_Area: drive_area(game, state, st); break;
 	case K_Cave: drive_cave(game, state, st); break;

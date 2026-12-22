@@ -44,10 +44,11 @@ struct ModInfo {
     bool present = true;     // the folder exists (false: listed in load_order.txt but missing)
     bool valid = false;      // no Error issue (manifest, files, disc-independent validators;
                              // after the mount also the disc-dependent checks, see mounted())
-    uint32_t fileCount = 0;  // files listed in the manifest
+    uint32_t fileCount = 0;  // files listed in the manifest ("files" and "scale")
     uint64_t totalBytes = 0; // their sizes
     std::vector<std::string> keys; // normalized keys of the listed files, sorted bytewise:
                                    // "/user/abe/vs/stages.txt", "/enemy/parm/enemyparms.szs:kochappy/enemyparm.txt"
+    std::vector<std::string> scaledKeys; // those of `keys` whose numbers the mod multiplies ("scale"), sorted
     std::vector<Issue> issues;
     std::filesystem::path dir;     // the mod's folder
 };
@@ -60,6 +61,7 @@ struct Conflict {
                                      // file replaces the whole archive, when it takes part without
                                      // holding the key itself; "" otherwise. That mod counts as giving
                                      // the key at its place in the load order (README 5).
+    bool onTop = false;              // the winner multiplies numbers in the nearest loser's file
 };
 
 struct Scan {
