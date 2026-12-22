@@ -70,8 +70,8 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 tools/release/package-flatpak.sh <version> dist --install-deps-from=flathub --user
 ```
 
-`<version>` must be what `git describe` gives: `0.2.0` on the tag `v0.2.0`, and
-`0.1.0-dev+<git describe>` between releases. Use a normal clone with submodules and tags, not a
+`<version>` must be what `git describe --tags --match 'v*'` gives, without the `v`: `0.2.0` on the tag
+`v0.2.0`, and `0.2.0-5-g1a2b3c4` five commits later. Use a normal clone with submodules and tags, not a
 `git worktree`: the build copies the folder and reads the version from its `.git`.
 
 - `packaging/flatpak/io.github.owallzz.moonsprout.yml` is the manifest. The build has no network, so

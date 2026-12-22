@@ -319,8 +319,8 @@ jobs:
           chown -R "$(id -u)" . # git refuses to read another user's repository
           mkdir -p build-flatpak/state/ccache
           printf 'max_size = 1G\ncompression = true\n' > build-flatpak/state/ccache/ccache.conf
-          tools/release/package-flatpak.sh "0.1.0-dev+$(git describe --tags --always --match 'v*')" dist \
-            --install-deps-from=flathub
+          version=$(git describe --tags --match 'v*')
+          tools/release/package-flatpak.sh "${version#v}" dist --install-deps-from=flathub
       - name: Upload the bundle
         uses: actions/upload-artifact@v4
         with:

@@ -44,6 +44,9 @@ modules:
       - -DCMAKE_BUILD_TYPE=RelWithDebInfo
       - -DCMAKE_C_COMPILER=clang
       - -DCMAKE_CXX_COMPILER=clang++
+      # flatpak-builder's --ccache only wraps gcc.
+      - -DCMAKE_C_COMPILER_LAUNCHER=ccache
+      - -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - -DAURORA_ENABLE_TESTS=OFF
       - -DAURORA_SDL3_PROVIDER=system
       - -DBOREALIS_CURL_PROVIDER=system
