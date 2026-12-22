@@ -6,6 +6,7 @@
 #include "branding.hpp"
 #include "disc.hpp"
 #include "menu_bar.hpp"
+#include "gyro_aim_host.hpp"
 #include "menu_mouse_host.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
@@ -375,6 +376,7 @@ void handle_event(const SDL_Event& event) {
             handle_drop(event);
         }
         menu_mouse::handle_event(event);
+        gyro_aim::handle_event(event);
         integration::handle_event(event);
         ui::handle_event(event);
     }

@@ -2011,6 +2011,38 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "to choose it, right click to go back, and scroll to move up and down. A left click "
                     "also moves message boxes on. Controllers and keys work as before.",
         });
+
+    rows.section("Motion");
+    rows.toggle(s.input.gyroAim,
+        {
+            .label = "Gyro Aiming",
+            .help = "Aim the throw cursor by turning a controller that has a gyro. The captain faces the "
+                    "cursor and the stick only walks. Takes effect once you turn the controller. Online "
+                    "games use Classic aim for now.",
+        });
+    rows.number(s.input.gyroSensitivity, {.min = 25, .max = 400, .step = 25, .suffix = "%"},
+        {
+            .label = "Gyro Sensitivity",
+            .help = "How far the cursor moves when you turn the controller. At 100% a 30 degree turn "
+                    "crosses the screen.",
+        });
+    const std::vector<Choice<GyroButton>> gyroButtons{{GyroButton::Off, "None"},
+        {GyroButton::LeftStick, "Left Stick Click"}, {GyroButton::RightStick, "Right Stick Click"},
+        {GyroButton::LeftPaddle, "Left Paddle"}, {GyroButton::RightPaddle, "Right Paddle"},
+        {GyroButton::Touchpad, "Touchpad Click"}};
+    rows.choices(s.input.gyroRecentre, gyroButtons,
+        {
+            .label = "Recentre Cursor",
+            .help = "Puts the cursor back just ahead of the captain. A button that your controller layout "
+                    "already uses in play does nothing here.",
+        });
+    rows.choices(s.input.gyroHold, gyroButtons,
+        {
+            .label = "Hold to Pause Gyro",
+            .help = "The cursor stays put while you hold this, so you can turn the controller back to a "
+                    "comfortable position. A button that your controller layout already uses in play does "
+                    "nothing here.",
+        });
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {

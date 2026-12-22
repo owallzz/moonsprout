@@ -115,6 +115,22 @@ inline bool ray_ground(const float eye[3], const float dir[3], float groundY, fl
     return true;
 }
 
+// The other way round: where a point of the world shows up in the picture. False behind the camera.
+inline bool project(const float view[3][4], float fovyDeg, float aspect, const float point[3], float& ndcX, float& ndcY)
+{
+    float v[3];
+    for (int i = 0; i < 3; ++i) {
+        v[i] = view[i][0] * point[0] + view[i][1] * point[1] + view[i][2] * point[2] + view[i][3];
+    }
+    const float t = std::tan(fovyDeg * 0.5f * (kTwoPi / 360.0f));
+    if (!(v[2] < -1.0f) || !(t > 0.0f && aspect > 0.0f)) {
+        return false;
+    }
+    ndcX = v[0] / (-v[2] * t * aspect);
+    ndcY = v[1] / (-v[2] * t);
+    return true;
+}
+
 } // namespace p2pointer
 #endif
 
@@ -132,7 +148,8 @@ int p2_host_pointer_aim(float* fx, float* fy, int* port);
 
 // Game side, port/game/pointer_aim.cpp. JUTGamePad::read, after the Menu Buttons remap and before
 // the netplay exchange: packs the mouse player's cursor into analogA / analogB while a captain of
-// theirs is in play. Leaves every port alone otherwise.
+// theirs is in play, and does the same for each player with gyro aim (p2_gyro_aim.h). Leaves every
+// port alone otherwise.
 void p2_game_pointer_aim(struct PADStatus* status);
 
 #ifdef __cplusplus
