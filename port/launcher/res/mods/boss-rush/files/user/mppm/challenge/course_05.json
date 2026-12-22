@@ -1,0 +1,14 @@
+{
+  "name": "Boss Rush",
+  "cave": "boss_rush.txt",
+  "pikmin": {
+    "blue": [0, 0, 20],
+    "red": [0, 0, 20],
+    "yellow": [0, 0, 20],
+    "purple": [0, 0, 20],
+    "white": [0, 0, 20]
+  },
+  "bitter_sprays": 3,
+  "spicy_sprays": 5,
+  "floor_seconds": [120, 100, 120, 130, 150, 160, 140, 180, 160, 240]
+}

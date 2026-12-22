@@ -1,0 +1,443 @@
+# Boss Rush: one boss per floor, each carrying The Key that opens the way on.
+# Rooms, lights, enemies and The Key are named here and come from the player's own disc.
+{
+	{c000} 4 10 	# floors
+	{_eof}
+}
+10 	# floors
+
+# ---- Floor 1: Empress Bulblax ----
+{
+	{f000} 4 0 	# first floor
+	{f001} 4 0 	# last floor
+	{f002} 4 1 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_queen_c_tsuchi.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 0 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	1
+	Queen_key 10
+	1
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 2: Burrowing Snagret ----
+{
+	{f000} 4 1 	# first floor
+	{f001} 4 1 	# last floor
+	{f002} 4 2 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_snake_tsuchi.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 0 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	SnakeCrow_key 10
+	1
+	Egg 10
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 3: Beady Long Legs ----
+{
+	{f000} 4 2 	# first floor
+	{f001} 4 2 	# last floor
+	{f002} 4 2 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_DKumo_conc.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 2 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	Damagumo_key 10
+	1
+	Egg 10
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 4: Emperor Bulblax ----
+{
+	{f000} 4 3 	# first floor
+	{f001} 4 3 	# last floor
+	{f002} 4 3 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_king_tsuchi.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 0 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	KingChappy_key 10
+	1
+	Egg 20
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 5: Ranging Bloyster ----
+{
+	{f000} 4 4 	# first floor
+	{f001} 4 4 	# last floor
+	{f002} 4 3 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 2 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_a_tile.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 3 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	UmiMushi_key 10
+	8
+	Egg 20
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 6: Man-at-Legs ----
+{
+	{f000} 4 5 	# first floor
+	{f001} 4 5 	# last floor
+	{f002} 4 3 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_houdai_metal.txt 	# room list
+	{f009} -1 houdai_light.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 1 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	Houdai_key 10
+	1
+	Egg 20
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 7: Pileated Snagret ----
+{
+	{f000} 4 6 	# first floor
+	{f001} 4 6 	# last floor
+	{f002} 4 3 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_manh_conc.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 2 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	SnakeWhole_key 10
+	1
+	Egg 20
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 8: Raging Long Legs ----
+{
+	{f000} 4 7 	# first floor
+	{f001} 4 7 	# last floor
+	{f002} 4 3 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 2 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 2_units_Oashi_d_conc.txt 	# room list
+	{f009} -1 normal_light_cha.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 2 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	BigFoot_key 10
+	8
+	Egg 20
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 9: Segmented Crawbster ----
+{
+	{f000} 4 8 	# first floor
+	{f001} 4 8 	# last floor
+	{f002} 4 1 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 0 	# geyser
+	{f008} -1 1_units_dangomushi_tile.txt 	# room list
+	{f009} -1 light.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 3 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	1
+	DangoMushi_key 10
+	1
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}
+
+# ---- Floor 10: Titan Dweevil ----
+{
+	{f000} 4 9 	# first floor
+	{f001} 4 9 	# last floor
+	{f002} 4 3 	# most enemies
+	{f003} 4 0 	# most items
+	{f004} 4 0 	# most gates
+	{f014} 4 0 	# most caps
+	{f005} 4 1 	# rooms
+	{f006} 4 0.000000 	# corridor ratio
+	{f007} 4 1 	# geyser
+	{f008} -1 1_units_otakara_tile.txt 	# room list
+	{f009} -1 oootakara_light.ini 	# light
+	{f00A} -1 none 	# sky
+	{f010} 4 0 	# blocked hole
+	{f011} 4 3 	# floor type
+	{f012} 4 1 	# boss floor
+	{f013} 4 0 	# hidden floor
+	{f015} 4 1 	# version
+	{f016} 4 0.000000 	# Waterwraith timer
+	{f017} 4 0 	# sinking walls
+	{_eof}
+}
+# Enemies: name, tens = how many, then the kind of spawn point
+{
+	2
+	BigTreasure_key 10
+	1
+	Egg 20
+	0
+}
+# Items
+{
+	0
+}
+# Gates
+{
+	0
+}
+# Caps
+{
+	0
+}

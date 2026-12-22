@@ -842,7 +842,7 @@ PSSystem::BgmSeq* PikSceneMgr::initMainBgm(SceneInfo& info, u8* wScene)
 			ConductorList* list = PSSystem::SingletonBase<ConductorList>::getInstance();
 			bool loaded         = list->load(path, JKRDvdRipper::ALLOC_DIR_BOTTOM);
 			P2ASSERTLINE(1417, loaded);
-			ConductorList::AutoBgmInfo bgmInfo = list->getAutoBgmInfo(cinfo.mChallengeModeStageNum, cinfo.mFloorNum);
+			ConductorList::AutoBgmInfo bgmInfo PC_ONLY(; if (const char* p2music = p2_course_music(cinfo.mChallengeModeStageNum, cinfo.mFloorNum, cinfo.mAlphaType)) { bgmInfo.mConductorName = const_cast<char*>(p2music); list->getSeqAndWaveFromConductor(p2music, &bgmInfo.mWaveScene, &bgmInfo.mBmsName); } else bgmInfo) = list->getAutoBgmInfo(cinfo.mChallengeModeStageNum, cinfo.mFloorNum); // PC: the disc's list covers only its own floors (p2_course.h)
 			*wScene                            = bgmInfo.mWaveScene;
 			bgm                                = newAutoBgm(bgmInfo.mConductorName, bgmInfo.mBmsName, soundInfo, mode, info, nullptr);
 			delete PSSystem::SingletonBase<ConductorList>::sInstance;

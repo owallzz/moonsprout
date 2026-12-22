@@ -118,7 +118,7 @@ u32 TProcessor::toMessageCode_messageID(u32 lowerHalfMsg, u32 upperHalfMsg, bool
 	u16 index;
 	if (resource) {
 		index = resource->toMessageIndex_messageID(lowerHalfMsg, upperHalfMsg, isMsgValid);
-		if (index != 0xFFFF) {
+		if (index != 0xFFFF) { PC_ONLY(p2_course_message_id(lowerHalfMsg, upperHalfMsg, index | (resource->getGroupID() << 16));)
 			return index | (resource->getGroupID() << 16);
 		}
 	}
@@ -134,7 +134,7 @@ u32 TProcessor::toMessageCode_messageID(u32 lowerHalfMsg, u32 upperHalfMsg, bool
 		if (newRes != resource) {
 			index = newRes->toMessageIndex_messageID(lowerHalfMsg, upperHalfMsg, isMsgValid);
 			if (index != 0xFFFF) {
-				((TProcessor*)this)->mResourceCache = newRes;
+				((TProcessor*)this)->mResourceCache = newRes; PC_ONLY(p2_course_message_id(lowerHalfMsg, upperHalfMsg, index | (newRes->getGroupID() << 0x10));)
 				return index | (newRes->getGroupID() << 0x10);
 			}
 		}
@@ -363,7 +363,7 @@ const char* TProcessor::getMessageText_messageCode(u32 tag) const
 		return nullptr;
 	}
 
-	return mResourceCache->getMessageText_messageEntry(entry);
+	return PC_SWITCH(p2_course_message_text(tag, mResourceCache->getMessageText_messageEntry(entry)), mResourceCache->getMessageText_messageEntry(entry)); // PC: the names of mods' courses (p2_course.h)
 }
 
 /**

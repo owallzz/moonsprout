@@ -13,6 +13,10 @@
 //                     save would load it, then every floor in turn: play, go down the hole (the real
 //                     hole-in movie and floor load), and on the last floor take the geyser out to
 //                     the cave result screen.
+//   challenge:N[:F]   1P Challenge Mode, course N (1 to 30) picked on the real course select screen
+//                     (from floor F on: 1 is the first).
+//                     On each floor: list the enemies, knock out the one with The Key, take The Key to
+//                     the pod, go down the hole; on the last floor take the geyser to the result.
 //   zukan:teki        the Piklopedia (creatures), every entry shown, stepped through with the d-pad.
 //   zukan:pellet      the Treasure Hoard, the same.
 //   ending:debt       the ending after paying the debt (movie, credits, final results).
@@ -39,6 +43,18 @@
 #include "Game/Entities/ItemBigFountain.h"
 #include "Game/Cave/Info.h"
 #include "Morimura/Zukan.h"
+#include "Game/VsGame.h"
+#include "Game/VsGameSection.h"
+#include "Game/ChallengeGame.h"
+#include "Game/generalEnemyMgr.h"
+#include "Game/EnemyBase.h"
+#include "Game/Entities/BigTreasure.h"
+#include "Game/Entities/KingChappy.h"
+#include "Game/Entities/PelletItem.h"
+#include "Game/Entities/ItemOnyon.h"
+#include "Game/Navi.h"
+#include "Game/pelletMgr.h"
+#include "Game/Data.h"
 #include "Screen/Game2DMgr.h"
 #include "Screen/screenMgr.h"
 #include "Dolphin/pad.h"
@@ -51,7 +67,7 @@
 
 namespace {
 
-enum Kind { K_None = 0, K_Area, K_Cave, K_Zukan, K_Ending };
+enum Kind { K_None = 0, K_Area, K_Cave, K_Zukan, K_Ending, K_Challenge };
 
 struct Target {
 	Kind kind     = K_None;
@@ -141,6 +157,10 @@ void parse()
 		t.kind            = K_Cave;
 		const char* colon = strchr(v + 5, ':');
 		ok                = colon != nullptr && parse_int(v + 5, 0, MAX_LEVELS - 1, &t.course) && parse_int(colon + 1, 0, 15, &t.cave);
+	} else if (strncmp(v, "challenge:", 10) == 0) {
+		t.kind = K_Challenge;
+		ok     = parse_int(v + 10, 1, 30, &t.course);
+		if (const char* rest = strchr(v + 10, ':')) ok = ok && parse_int(rest + 1, 1, 100, &t.cave) && strchr(rest + 1, ':') == nullptr;
 	} else if (strcmp(v, "zukan:teki") == 0 || strcmp(v, "zukan:pellet") == 0) {
 		t.kind = K_Zukan;
 		t.sub  = strcmp(v, "zukan:pellet") == 0 ? 1 : 0;
@@ -152,7 +172,7 @@ void parse()
 	}
 	if (!ok) {
 		fprintf(stderr,
-		        "mppm: story: bad MPPM_STORY_TEST '%s' (area:C[:enter], cave:C:K, zukan:teki|pellet, ending:debt|complete); "
+		        "mppm: story: bad MPPM_STORY_TEST '%s' (area:C[:enter], cave:C:K, challenge:N[:F], zukan:teki|pellet, ending:debt|complete); "
 		        "ignored\n",
 		        v);
 		return;
@@ -175,6 +195,12 @@ void parse()
 	_Exit(pass ? 0 : 10);
 }
 
+const char* vs_state_name(int id)
+{
+	static const char* const names[] = { "Title", "Load", "Game", "VS", "Result" };
+	return (id >= 0 && id < (int)(sizeof(names) / sizeof(names[0]))) ? names[id] : "none";
+}
+
 void wait_for(const char* what)
 {
 	sWaitFor   = what;
@@ -184,7 +210,8 @@ void wait_for(const char* what)
 void check_wait()
 {
 	if (sWaitFor != nullptr && sReads - sWaitSince > sTimeout) {
-		finish(false, "timed out waiting for %s (state %s)", sWaitFor, state_name(sLastState));
+		finish(false, "timed out waiting for %s (state %s)", sWaitFor,
+		       sTarget.kind == K_Challenge ? vs_state_name(sLastState) : state_name(sLastState));
 	}
 }
 
@@ -383,7 +410,221 @@ void drive_ending(Game::SingleGameSection* game, int state, PADStatus* st)
 	if (sInState >= sTicks * 4) finish(true, "ending reached step %d", sLastEnding);
 }
 
+// ---- challenge:N ---------------------------------------------------------------------------------
+
+Game::VsGameSection* sVsSection = nullptr;
+bool sKeyDelivered              = false;
+bool sKeySeen                   = false;
+bool sWayOpen                   = false; // the movie of the hole or the geyser has played
+int sBossType                   = -1;
+
+bool is_key(Game::Pellet* pellet)
+{
+	const char* name = pellet->mConfig != nullptr ? pellet->mConfig->mParams.mName.mData : nullptr;
+	return name != nullptr && strcmp(name, "key") == 0;
+}
+
+// The Key as a pellet in the room: 0 while an enemy still has it.
+Game::Pellet* find_key()
+{
+	if (Game::PelletItem::mgr == nullptr) return nullptr;
+	Iterator<Game::PelletItem::Object> it(Game::PelletItem::mgr);
+	CI_LOOP(it)
+	{
+		if ((*it)->isAlive() && is_key(*it)) return *it;
+	}
+	return nullptr;
+}
+
+bool holds_key(Game::EnemyBase* enemy)
+{
+	if (enemy->mPelletDropCode.isNull()) return false;
+	Game::PelletInitArg arg;
+	return Game::pelletMgr->makePelletInitArg(arg, enemy->mPelletDropCode) && arg.mTextIdentifier != nullptr
+	    && strcmp(arg.mTextIdentifier, "key") == 0;
+}
+
+// The living enemy with The Key; `log` prints every living enemy.
+Game::EnemyBase* find_boss(bool log)
+{
+	Game::EnemyBase* boss = nullptr;
+	if (Game::generalEnemyMgr == nullptr) return nullptr;
+	GeneralMgrIterator<Game::EnemyBase> it(Game::generalEnemyMgr);
+	CI_LOOP(it)
+	{
+		Game::EnemyBase* enemy = it.getObject();
+		if (enemy == nullptr || !enemy->isAlive()) continue;
+		const bool key = holds_key(enemy);
+		if (key) boss = enemy;
+		if (log) {
+			const Vector3f pos = enemy->getPosition();
+			printf("mppm: story: floor %d enemy %s health %.0f at %.0f %.0f %.0f%s\n", sLastFloor + 1,
+			       Game::EnemyInfoFunc::getEnemyName(enemy->getEnemyTypeID(), 0xFFFF), enemy->mHealth, pos.x, pos.y, pos.z,
+			       key ? " KEY" : "");
+		}
+	}
+	return boss;
+}
+
+void drive_challenge(PADStatus* st)
+{
+	note_movie();
+	const int state = sVsSection->getCurrState()->mId;
+	if (state != sLastState) {
+		printf("mppm: story: state %s (read %ld)\n", vs_state_name(state), sReads);
+		fflush(stdout);
+		if (state == Game::VsGame::VGS_Title && sLastState >= 0 && sLastFloor >= 0) finish(false, "went back to the course select");
+		sLastState = state;
+		sInState   = 0;
+	}
+	if (state == Game::VsGame::VGS_Title) {
+		if (sInState % 90 == 60) press(st, PAD_BUTTON_A); // the course, then one player
+		return;
+	}
+	if (state == Game::VsGame::VGS_Result) {
+		if (!sActionTaken || sFloorsDone < sFloorMax) {
+			finish(false, "left the course early on floor %d of %d (last movie %s)", sLastFloor + 1, sFloorMax, sLastMovie);
+		}
+		if (sInState < 600) return; // the result screen has come up and counted
+		finish(true, "%d of %d floors, every key taken to the pod, out through the geyser (%s, course cleared: %d)", sFloorsDone,
+		       sFloorMax, sVsSection->mCaveInfoFilename, (int)sys->getPlayCommonData()->challenge_checkClear(sTarget.course - 1));
+	}
+	if (state != Game::VsGame::VGS_Game) return;
+
+	Game::RoomMapMgr* map = static_cast<Game::RoomMapMgr*>(Game::mapMgr);
+	if (map == nullptr || map->mCaveInfo == nullptr) return;
+	const int floor = sVsSection->getCurrFloor();
+	if (floor != sLastFloor) {
+		if (sVsSection->mChallengeStageNum != sTarget.course - 1) finish(false, "course %d was opened", sVsSection->mChallengeStageNum + 1);
+		sLastFloor    = floor;
+		sFloorMax     = map->mCaveInfo->getFloorMax();
+		sInState      = 0;
+		sActionTaken  = false;
+		sKeyDelivered = false;
+		sKeySeen      = false;
+		sWayOpen      = false;
+		sBossType     = -1;
+		sWaitFor      = nullptr;
+		printf("mppm: story: floor %d of %d loaded (%s, time %.0f)\n", floor + 1, sFloorMax, sVsSection->mCaveInfoFilename,
+		       sVsSection->mTimeLimit);
+		Game::EnemyBase* boss = find_boss(true);
+		if (boss != nullptr) sBossType = boss->getEnemyTypeID();
+		fflush(stdout);
+		if (boss == nullptr && find_key() == nullptr) finish(false, "nobody has The Key on floor %d of %d", floor + 1, sFloorMax);
+	}
+	if (sInState % 1800 == 1799 && !sActionTaken) { // what holds a floor up, in case the run times out
+		printf("mppm: story: floor %d waits: movie %d (%s), soft pause %d, pause %d, time %.0f\n", floor + 1, (int)movie_busy(), sLastMovie,
+		       (int)Game::gameSystem->paused_soft(), (int)Game::gameSystem->paused(), sVsSection->mTimeLimit);
+		fflush(stdout);
+	}
+	if (sInState % 90 == 30) press(st, PAD_BUTTON_A); // through the first-time movies' message boxes
+	if (movie_busy()) {
+		Game::MovieConfig* config = Game::moviePlayer->mCurrentConfig;
+		if (config != nullptr && (config->is("g2F_appear_hole") || config->is("g30_appear_fountain"))) sWayOpen = true;
+		return;
+	}
+	if (sInState < sTicks || sActionTaken || Game::gameSystem->paused_soft()) return;
+
+	if (!sKeyDelivered) {
+		if (sWaitFor == nullptr) wait_for("The Key");
+		if (Game::Pellet* key = find_key()) {
+			if (!sKeySeen) {
+				sKeySeen = true;
+				sInState = sTicks - 120; // let it land
+				printf("mppm: story: floor %d The Key is out\n", floor + 1);
+				fflush(stdout);
+				return;
+			}
+			Game::Onyon* pod = Game::ItemOnyon::mgr->mPod;
+			if (pod == nullptr) finish(false, "no pod on floor %d", floor + 1);
+			Vector3f pos = pod->getPosition();
+			key->setPosition(pos, false);
+			Game::PelletGoalStateArg arg(pod);
+			key->mPelletSM->transit(key, Game::PELSTATE_Goal, &arg);
+			sKeyDelivered = true;
+			wait_for("the way out");
+			return;
+		}
+		// Knock the boss out as Pikmin would: damage while the captain is near, so that a buried or
+		// sleeping one comes out first.
+		Game::EnemyBase* boss = find_boss(false);
+		if (boss == nullptr) return; // its death animation
+		Game::Navi* navi = Game::naviMgr->getActiveNavi();
+		const long waited = sReads - sWaitSince;
+		if (waited % 600 == 0) {
+			const Vector3f at = boss->getPosition();
+			printf("mppm: story: floor %d boss state %d health %.0f at %.0f %.0f %.0f\n", floor + 1, boss->getStateID(), boss->mHealth, at.x,
+			       at.y, at.z);
+			fflush(stdout);
+		}
+		if (navi != nullptr && sInState % 240 == 0) {
+			Vector3f pos = boss->mHomePosition; // the sleeping and buried ones wake up for a captain there
+			pos.x += 40.0f; // the Emperor Bulblax comes up only within 60
+			pos.y = Game::mapMgr->getMinY(pos);
+			navi->setPosition(pos, false);
+		}
+		// Nothing can hurt the Emperor Bulblax while he is still in the ground, and he would never come out.
+		const bool buried = boss->getEnemyTypeID() == Game::EnemyTypeID::EnemyID_KingChappy
+		                 && boss->getStateID() == Game::KingChappy::KINGCHAPPY_HideWait;
+		if (sInState % 30 == 0 && !buried) {
+			if (boss->getEnemyTypeID() == Game::EnemyTypeID::EnemyID_BigTreasure) {
+				Game::BigTreasure::Obj* titan = static_cast<Game::BigTreasure::Obj*>(boss);
+				for (int i = 0; i < 4; i++) titan->mTreasureHealth[i] = 0.0f; // its four weapons first
+			}
+			boss->addDamage(boss->mMaxHealth * 0.1f + 100.0f, 1.0f);
+			// The Crawbster can be hurt only after it has rolled into a wall; do not wait for that.
+			if (waited > 1800 && boss->mHealth > 0.0f && boss->isEvent(0, Game::EB_Invulnerable)
+			    && boss->getEnemyTypeID() == Game::EnemyTypeID::EnemyID_DangoMushi) {
+				printf("mppm: story: floor %d boss worn down by hand\n", floor + 1);
+				boss->mHealth = 0.0f;
+			}
+		}
+		return;
+	}
+
+	if (floor < sFloorMax - 1) {
+		Game::ItemHole::Item* hole = first_item<Game::ItemHole::Item>(Game::ItemHole::mgr);
+		if (hole == nullptr) finish(false, "no hole on floor %d of %d", floor + 1, sFloorMax);
+		if (sInState % 90 != 0 || !sWayOpen) return; // The Key opens it
+		sFloorsDone       = floor + 1;
+		sVsSection->mHole = hole;
+		sActionTaken      = true;
+		sVsSection->goNextFloor(hole);
+		wait_for("the next floor");
+	} else {
+		Game::ItemBigFountain::Item* geyser = first_item<Game::ItemBigFountain::Item>(Game::ItemBigFountain::mgr);
+		if (geyser == nullptr) finish(false, "no geyser on the last floor (%d)", sFloorMax);
+		if (sInState % 90 != 0 || !sWayOpen) return;
+		sFloorsDone           = floor + 1;
+		sVsSection->mFountain = geyser;
+		sActionTaken          = true;
+		// VsGameSection::updateCaveMenus after "yes".
+		Game::MoviePlayArg arg("s0C_cv_escape", nullptr, sVsSection->mMovieFinishCallback, 0);
+		arg.mOrigin        = geyser->getPosition();
+		arg.mAngle         = geyser->getFaceDir();
+		arg.mDelegateStart = sVsSection->mMovieStartCallback;
+		geyser->movie_begin(false);
+		Game::moviePlayer->mTargetObject = geyser;
+		Game::moviePlayer->play(arg);
+		wait_for("the result");
+	}
+}
+
 } // namespace
+
+extern "C" int p2_story_challenge(void)
+{
+	return p2_story_active() && sTarget.kind == K_Challenge;
+}
+
+extern "C" void p2_story_challenge_select(void* sectionPtr)
+{
+	if (!p2_story_challenge()) return;
+	sVsSection                     = (Game::VsGameSection*)sectionPtr;
+	sVsSection->mChallengeStageNum = sTarget.course - 1; // the cursor's first place
+	if (sTarget.cave > 0) sVsSection->mCurrentFloor = sTarget.cave - 1;
+	wait_for("the first floor");
+}
 
 extern "C" int p2_story_active(void)
 {
@@ -485,6 +726,13 @@ extern "C" void p2_story_pad(PADStatus* st)
 	if (!p2_story_active() || st == nullptr) return;
 	sReads++;
 	sInState++;
+
+	if (sTarget.kind == K_Challenge) {
+		if (sVsSection != nullptr && sVsSection->getCurrState() != nullptr) drive_challenge(st);
+		if (sReads > sTimeout * 3 && sVsSection == nullptr) finish(false, "Challenge Mode never started");
+		check_wait();
+		return;
+	}
 
 	Game::SingleGameSection* game = story_section();
 	if (game == nullptr || game->mCurrentState == nullptr) {

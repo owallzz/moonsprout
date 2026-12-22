@@ -341,7 +341,7 @@ void VsGameSection::onSetSoundScene()
 	}
 
 	floorInfo.mAlphaType = static_cast<RoomMapMgr*>(mapMgr)->mFloorInfo->mParms.mFloorAlphaType.mValue;
-	floorInfo.mBetaType  = PSGame::CaveFloorInfo::BetaType_Normal; // hardcoded mBetaType to 0; ignores floorinfo f012 setting
+	floorInfo.mBetaType  = PC_ONLY(gameSystem->isChallengeMode() && PSM::EnemyBigBoss::sBigBoss ? PSGame::CaveFloorInfo::BetaType_Boss : /* PC: the Titan Dweevil's music hangs the audio thread unless it waits for its boss (mods) */) PSGame::CaveFloorInfo::BetaType_Normal; // hardcoded mBetaType to 0; ignores floorinfo f012 setting
 
 	if (!gameSystem->isMultiplayerMode()) {
 		floorInfo.setStageFlag(PSGame::SceneInfo::SCENEFLAG_Unk0, PSGame::SceneInfo::SFBS_1);

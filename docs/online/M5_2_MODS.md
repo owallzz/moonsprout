@@ -53,6 +53,13 @@ APK's assets are not files, so on Android `mods.cpp` first unpacks them to `<dat
 found with `--mods-dir` too, and not with `--no-mods`. Only mods that are on are in the hashes, so the
 bundled ones that are off do not affect online matching or replays.
 
+**Challenge courses.** A mod file `/user/mppm/challenge/course_NN.json` replaces course NN of the Challenge
+list ([`docs/mods/README.md`](../mods/README.md) section 13). `p2_course_apply()` (`port/mods/course.cpp`)
+runs right after `p2_mods_mount()`: it reads the list through DVD (so another mod's list counts), puts the
+course's block in, and serves the result with `register_extra_files`. The parser and the splice are pure
+(`port/mods/pure/course.cpp`). The game side (`port/game/challenge_course.cpp`, `port/include/p2_course.h`)
+gives a replaced course a state of its own, so the save never records it, and its name.
+
 ## 3. Mount sequence
 
 `p2_mods_mount()` runs once, right after the disc is open (DVD reads work then: `aurora_dvd_open`

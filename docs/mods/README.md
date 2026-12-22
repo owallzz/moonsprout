@@ -166,6 +166,7 @@ Moonsprout checks some known files before it loads a mod.
 |---|---|---|
 | `user/Abe/vs/stages.txt` | The first number equals the number of `{ }` blocks, from 1 to 10. The stage select shows at most 10. | Error |
 | `user/Matoba/challenge/stages.txt`, `kfes-stages.txt` | The same count, at least 30. | Error |
+| `user/mppm/challenge/course_NN.json` | A Challenge course, see section 13. | Error |
 | Any loose `.szs` or `.arc` | Starts with `Yaz0` or `RARC`. | Error |
 | `.txt` and `.ini` | No NUL byte; `{` and `}` pair up (after `#` comments are removed). | Warning |
 
@@ -319,3 +320,50 @@ Rules the game follows:
 
 To try one: build, turn it on in the Mods window, or start with a test folder whose `load_order.txt`
 has the id: `MPPM_MODS_DIR=<folder>`.
+
+## 13. A Challenge Mode course
+
+A mod can put its own cave into the Challenge Mode list without a copy of the disc's list. It ships
+two files:
+
+- the cave: `files/user/Mukki/mapunits/caveinfo/<name>.txt`
+- the course: `files/user/mppm/challenge/course_NN.json`, where `NN` is the place in the list, `01`
+  to `30`
+
+```json
+{
+  "name": "Boss Rush",
+  "cave": "boss_rush.txt",
+  "pikmin": { "red": [0, 0, 50], "blue": [0, 0, 50] },
+  "bitter_sprays": 3,
+  "spicy_sprays": 5,
+  "floor_seconds": [120, 100, 120]
+}
+```
+
+| Key | Required | Rule |
+|---|---|---|
+| `name` | yes | 1 to 32 plain ASCII characters. Shown on the course select, at each floor and on the result. |
+| `cave` | yes | The cave's file name, ending in `.txt`, at most 63 characters of `A-Z a-z 0-9 _ - .`. |
+| `pikmin` | yes | Leaf, bud and flower counts for `blue`, `red`, `yellow`, `purple`, `white` and `bulbmin`. 1 to 100 Pikmin in all. |
+| `bitter_sprays`, `spicy_sprays` | no | 0 to 99. Default 0. |
+| `floor_seconds` | yes | The time each floor adds to the clock. Exactly one number (1 to 9999) per floor of the cave. |
+
+Good to know:
+
+- While the mod is on, its course **takes the place** of course `NN`. Turn the mod off and the disc's
+  course is back. The 30 places are fixed, so a course cannot be added at the end.
+- Use `01` to `05`. The cursor stops at the first locked course, and only the first five are open on
+  a new save.
+- The save is not touched. The course is always open, and its record lasts until the game is closed.
+  The player's record on the disc's own course is kept.
+- Two mods with the same `NN`: the one lower in the load order wins, as with any file.
+- Every floor needs `key` (The Key): as an item, or held by an enemy (`Queen_key`). Without it the way
+  out never opens.
+- The music follows the kind of floor (`{f011}` in the cave file: 0 soil, 1 metal, 2 concrete, 3 tile,
+  4 garden, 5 toy) and the depth.
+- A course that does not fit its cave (wrong number of floors, cave not found) is skipped when the
+  game starts, with a line on the console: `mppm: mods: Challenge course 5 stays as on the disc: ...`.
+
+The Boss Rush mod (`port/launcher/res/mods/boss-rush/`) is a full example. To test a course, floor by
+floor and without playing it: `MPPM_STORY_TEST=challenge:5` (docs/STORY_MATRIX.md).

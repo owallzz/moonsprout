@@ -1,6 +1,8 @@
 // Data-mod overlay (M5.2): see validate.hpp.
 #include "validate.hpp"
 
+#include "course.hpp"
+
 #include <cstring>
 
 namespace mppm::mods::pure {
@@ -106,6 +108,12 @@ void validate_file(const std::string& key, const std::string& entry, const uint8
 			                  "The Challenge stage list has " + std::to_string(c.blocks) +
 			                      " stages; it needs at least 30."});
 		}
+	}
+
+	if (const int course = loose ? course_number(key) : -1; course == 0) {
+		issues.push_back({Severity::Error, entry, "A Challenge course file is named course_01.json to course_30.json."});
+	} else if (std::string why; course > 0 && !parse_course(text, &why)) {
+		issues.push_back({Severity::Error, entry, why});
 	}
 
 	if (loose && (ends_with(key, ".szs") || ends_with(key, ".arc"))) {
