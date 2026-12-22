@@ -1,6 +1,0 @@
-/* Preset Manager (port/launcher/presets_window.cpp, docs/launcher/PRESETS.md), on top of mods.rcss.
-   The selected preset takes the width the list leaves: it is no help pane (window.rcss, 34%). */
-
-window.presets content pane.detail:last-of-type:not(:first-of-type) {
-    flex: 1 1 0;
-}

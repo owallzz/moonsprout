@@ -1241,26 +1241,28 @@ body.reduce-motion * {
 `interface.uiScale` exists: percent, 0 = automatic, max 200 (`M:port/launcher/settings.cpp:13`).
 
 - Present it as a slider from 75% to 130% in steps of 5% (the layout holds at most 133%; older stored values above that load and show "(using 133%)"), plus an "Automatic" value at the far left. It applies live (`apply_scale`, `M:port/launcher/ui/ui.cpp:601-610`).
-- Automatic today equals the OS display scale. On a 4K television at 100% OS scaling, that makes a 20dp label 20 pixels tall, which is too small from a sofa. Proposed automatic rule, in window pixels `w`, `h` and OS display scale `ds`:
+- The base (Automatic and 100%) is `automatic_ui_scale` in `port/launcher/ui/ui_scale.hpp`, checked by `tests/ui_scale_test.cpp`. With the window `w` x `h` in framebuffer pixels, the part of it the picture fills `pw` x `ph` (smaller than the window when an aspect ratio adds bars; the menus are drawn in it) and the OS display scale `ds` (taken as 1 on Android):
 
   ```
-  fit  = min(w / 1920, h / 1080)
-  auto = max(fit, min(ds, min(w / 960, h / 540)))
-  auto = max(auto, 0.6667)
+  fit  = min(w / 1280, h / 720)
+  room = min(pw / 960, ph / 540)
+  base = max(fit, min(ds, room), 0.6667)
   ```
 
-  | Window | ds | auto | Viewport in dp |
+  From 720p up the layout is a 1280x720 dp frame stretched to the window. In a smaller window that alone would shrink the text with the window, so the menus stay at the display's own size for as long as the compact layout fits, and only then shrink.
+
+  | Window | ds | base | Viewport in dp |
   |---|---|---|---|
-  | 1920x1080 | 1 | 1.0 | 1920x1080 |
-  | 3840x2160 | 1 | 2.0 | 1920x1080 |
-  | 3840x2160 | 2 | 2.0 | 1920x1080 |
-  | 2880x1800 | 2 | 2.0 | 1440x900 |
-  | 1280x720 | 1 | 1.0 | 1280x720 |
+  | 1920x1080 | 1 | 1.5 | 1280x720 |
+  | 3840x2160 | 2 | 3.0 | 1280x720 |
   | 1280x800 (handheld) | 1 | 1.0 | 1280x800 |
-  | 640x480 | 1 | 0.667 | 960x720 |
+  | 1280x720 | 1.5 | 1.333 | 960x540 |
+  | 1024x576 | 1 | 1.0 | 1024x576 |
+  | 800x600 | 1 | 0.833 | 960x720 |
+  | 640x480 (the smallest) | 1 | 0.667 | 960x720 |
 
-  A manual percentage multiplies `ds`, as it does now.
-- The layout must hold from 960x540 dp upward. That is the smallest viewport the automatic rule produces for a 16:9 window; a manual 200% can go lower, which lands in the compact layout.
+  A manual percentage multiplies the base and is capped at `room`.
+- The layout must hold from 960x540 dp upward: no automatic or manual scale leaves less, except a window that is under 640 pixels wide or 360 high once its bars are taken off.
 - Because breakpoints are in dp, raising the scale moves the layout to the compact variants on its own.
 - Minimum sizes at any scale: text 12dp, interactive targets 44dp x 44dp (compact buttons 32dp tall are mouse-only extras and always have a 44dp alternative), 6dp between adjacent targets.
 

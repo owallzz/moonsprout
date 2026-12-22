@@ -3,6 +3,7 @@
 #include "gallery.hpp"
 #include "input.hpp"
 #include "prelaunch.hpp"
+#include "ui_scale.hpp"
 #include "window.hpp"
 
 #include "settings.hpp"
@@ -106,10 +107,6 @@ bool sMenuNotificationRequested = false;
 // disconnected gamepad. Storing IDs here lets use only show disconnected
 // notifications for gamepads that we sent a connected notification for.
 std::unordered_set<SDL_JoystickID> sConnectedGamepads;
-
-// The window size the current automatic scale was computed for.
-uint32_t sScaledForWidth = 0;
-uint32_t sScaledForHeight = 0;
 
 // MPPM_UI_GALLERY=1 opens the component gallery on the first UI frame (ui/gallery.cpp).
 bool sGalleryPending = false;
@@ -450,14 +447,9 @@ void update() noexcept {
     }
 
     input::update_input();
-    // The scale follows the window, and a resize arrives as an Aurora event the UI does not see:
-    // compare the size each frame (two loads and a compare).
-    {
-        const AuroraWindowSize size = aurora::window::get_window_size();
-        if (size.native_fb_width != sScaledForWidth || size.native_fb_height != sScaledForHeight) {
-            apply_scale();
-        }
-    }
+    // The scale follows the window, its display and the picture's aspect ratio. None of them reaches
+    // the UI as an event: compare each frame.
+    follow_window_scale();
     if (std::exchange(sGalleryPending, false)) {
         open_gallery();
     }
@@ -669,56 +661,63 @@ bool consume_menu_notification_request() noexcept {
     return requested;
 }
 
-float automatic_ui_scale(float width, float height, float displayScale) noexcept {
-    // One rule for every document (start menu, windows, overlay): the menus are laid out for a
-    // 1280x720 dp frame and that frame is stretched to the window, so the settings window keeps the
-    // same share of a 1920x1080 or 3840x2160 window as of a 720p one. The window is measured in
-    // framebuffer pixels, which already include the OS display scale. Nothing goes below 2/3, the
-    // scale that keeps a 640x480 window at the 960x720 dp the layout is made for.
-    if (width <= 0.0f || height <= 0.0f) {
-        return displayScale > 0.0f ? displayScale : 1.0f;
-    }
-    const float fit = std::min(width / 1280.0f, height / 720.0f);
-    return std::max(fit, 2.0f / 3.0f);
-}
-
 namespace {
 
-// The largest scale that still leaves the 960x540 dp viewport the layout holds at (DESIGN 9.3).
-float max_ui_scale(float width, float height) noexcept {
-    if (width <= 0.0f || height <= 0.0f) {
-        return 4.0f;
-    }
-    return std::max(std::min(width / 960.0f, height / 540.0f), 2.0f / 3.0f);
+// What the scale depends on, in framebuffer pixels (which already include the OS display scale).
+struct ScaleInputs {
+    Size2f window;
+    Size2f picture;
+    float displayScale = 1.0f;
+
+    bool operator==(const ScaleInputs&) const = default;
+};
+
+ScaleInputs sScaledFor; // what the current scale was computed for
+
+ScaleInputs scale_inputs() noexcept {
+    const AuroraWindowSize size = aurora::window::get_window_size();
+    const Size2f window{static_cast<float>(size.native_fb_width), static_cast<float>(size.native_fb_height)};
+    const Size2f content{static_cast<float>(size.fb_width), static_cast<float>(size.fb_height)};
+#if defined(__ANDROID__)
+    // Phones report a density of 2 to 3 for a screen that fits the menus as it is.
+    const float displayScale = 1.0f;
+#else
+    const float displayScale = size.scale;
+#endif
+    return {window, picture_size(window, content), displayScale};
+}
+
+float base_scale(const ScaleInputs& in) noexcept {
+    return automatic_ui_scale(in.window, in.picture, in.displayScale);
 }
 
 }  // namespace
 
 int max_ui_scale_percent() noexcept {
-    const AuroraWindowSize size = aurora::window::get_window_size();
-    const float w = static_cast<float>(size.native_fb_width);
-    const float h = static_cast<float>(size.native_fb_height);
-    const float base = automatic_ui_scale(w, h, size.scale);
-    return static_cast<int>(std::floor(max_ui_scale(w, h) / base * 100.0f + 0.01f));
+    const ScaleInputs in = scale_inputs();
+    return static_cast<int>(std::floor(max_ui_scale(in.picture) / base_scale(in) * 100.0f + 0.01f));
 }
 
 void apply_scale() noexcept {
-    const AuroraWindowSize size = aurora::window::get_window_size();
-    const float w = static_cast<float>(size.native_fb_width);
-    const float h = static_cast<float>(size.native_fb_height);
+    const ScaleInputs in = scale_inputs();
     // Menu Size is a percentage of the window-following base (0, "Automatic", is the base itself).
     // Large sizes are capped at what the window holds, so 200% never squeezes the layout below
     // 960x540 dp; small sizes are the user's choice.
     const int userScale = settings().interface.uiScale.get();
     const float percent = userScale > 0 ? static_cast<float>(userScale) / 100.0f : 1.0f;
-    const float base = automatic_ui_scale(w, h, size.scale);
+    const float base = base_scale(in);
     float scale = base * percent;
     if (percent > 1.0f) {
-        scale = std::max(base, std::min(scale, max_ui_scale(w, h)));
+        scale = std::max(base, std::min(scale, max_ui_scale(in.picture)));
     }
-    sScaledForWidth = size.native_fb_width;
-    sScaledForHeight = size.native_fb_height;
+    sScaledFor = in;
     aurora::rmlui::set_ui_scale(scale);
+}
+
+void follow_window_scale() noexcept {
+    if (scale_inputs() != sScaledFor) {
+        apply_scale();
+    }
 }
 
 void set_sound_handler(SoundHandler handler) noexcept {

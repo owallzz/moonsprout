@@ -418,6 +418,9 @@ void MenuBar::fit_to_width() {
     const bool stripFits = strip->GetScrollWidth() <= strip->GetClientWidth() + 0.5f;
     const float barRight = mRoot->GetAbsoluteLeft() + mRoot->GetOffsetWidth();
     const float statusRight = mStatus->GetAbsoluteLeft() + mStatus->GetOffsetWidth();
+    // The shadow's texture reaches 1.5 x 28dp of blur past the bar on each side (popup.rcss). RmlUi
+    // clips it to the viewport and stretches it back, a second rim running off the picture.
+    mDocument->SetClass("no-shadow", mRoot->GetOffsetWidth() + 2.0f * 42.0f * ratio > static_cast<float>(dims.x));
     const bool barFits = statusRight <= barRight + 0.5f && barRight <= static_cast<float>(dims.x) + 0.5f;
     if ((stripFits && barFits) || mFitLevel >= kMaxFitLevel) {
         mFitSettled = true;

@@ -234,7 +234,7 @@ select-button value {
  * out a pixel wider, which RmlUi answers with an ellipsis ("Time of D..." at 120%). Its ellipsis
  * test counts the right padding, so 3dp of padding (taken back by the margin) absorbs that. */
 select-button key {
-    flex: 0 1 auto;
+    flex: 0 1 auto; /* gives way only after the value (below) */
     padding-right: 3dp;
     margin-right: -3dp;
     font-family: var(--font-family-heading);
@@ -245,9 +245,10 @@ select-button key {
 
 /* The value hugs the right edge at its own width, so the modified dot sits right before it. It is
  * measured the same way as the label and shows the same rounding ("105..." at 105%, "Ster..." at
- * 110%), so it gets the same 3dp of ellipsis slack, taken back by the margin. */
+ * 110%), so it gets the same 3dp of ellipsis slack, taken back by the margin.
+ * A value too long for the row (a folder path) is the one that is cut, never the label beside it. */
 select-button value {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     margin-left: auto;
     padding-right: 3dp;
     margin-right: -3dp;
