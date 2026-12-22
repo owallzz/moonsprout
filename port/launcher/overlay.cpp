@@ -4,6 +4,7 @@
 #include "menu_bar.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
+#include "presets.hpp"
 #include "speedrun.hpp"
 
 #include "ui/ui.hpp"
@@ -14,6 +15,8 @@
 #include <fmt/format.h>
 #include <mppm/launcher.hpp>
 #include <p2_host.h>
+#include <p2_mods.hpp>
+#include <p2_net.h>
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_timer.h>
@@ -36,6 +39,7 @@ const Rml::String kDocumentSource = R"RML(
     <hud-corner id="corner" corner="tl">
         <fps id="fps" />
         <speedrun id="speedrun"><run-time id="run-time" /><run-split id="run-split" /></speedrun>
+        <race-badge id="race" />
         <cheats-badge id="cheats"><icon class="warning" /><span>Cheats on</span></cheats-badge>
     </hud-corner>
     <pipeline-progress id="pipeline-progress">
@@ -257,6 +261,7 @@ Overlay::Overlay() : Document(kDocumentSource, true, DocumentScope::Overlay) {
     mCorner = mDocument->GetElementById("corner");
     mFps = mDocument->GetElementById("fps");
     mCheats = mDocument->GetElementById("cheats");
+    mRace = mDocument->GetElementById("race");
     mSpeedrun = mDocument->GetElementById("speedrun");
     mRunTime = mDocument->GetElementById("run-time");
     mRunSplit = mDocument->GetElementById("run-split");
@@ -299,6 +304,7 @@ void Overlay::update() {
     mBarOpen = in_game_menu_open();
     update_corner();
     update_speedrun();
+    update_race();
     const auto* bar = MenuBar::current();
     const float cornerLeft = mCorner->GetAbsoluteLeft();
     const bool underBar = mBarOpen && bar != nullptr &&
@@ -323,7 +329,8 @@ void Overlay::update() {
 bool Overlay::corner_covered() const {
     auto* context = mDocument->GetContext();
     if (context == nullptr ||
-        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open")))
+        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open") &&
+            !mRace->HasAttribute("open")))
     {
         return false;
     }
@@ -382,6 +389,33 @@ void Overlay::update_corner() {
             mCheats->RemoveAttribute("open");
         }
     }
+}
+
+// The code every racer should see (presets.hpp): shown while the locked settings are the ones in
+// force, so never online, where the host's are.
+void Overlay::update_race() {
+    // Not before the boot has mounted the mods: frames drawn earlier (the shader warm-up) would show
+    // the code of a game without them.
+    const bool show = presets::race() != nullptr && launcher::game_booted() && !launcher::prelaunch_open() &&
+                      mods::mounted().ran && !p2_net_active();
+    if (!show) {
+        if (mRace->HasAttribute("open")) {
+            mRace->RemoveAttribute("open");
+        }
+        return;
+    }
+    // Checked again every second: the randomizer and Vanilla Rules come in after the mods.
+    const auto now = clock::now();
+    if (mRace->HasAttribute("open") && now - mRaceChecked < std::chrono::seconds(1)) {
+        return;
+    }
+    mRaceChecked = now;
+    if (std::string code = presets::running_race_code(); code != mRaceCode) {
+        mRaceCode = std::move(code);
+        std::fprintf(stderr, "mppm: race: code %s\n", mRaceCode.c_str());
+        set_text_content(mRace, "Race " + mRaceCode);
+    }
+    mRace->SetAttribute("open", "");
 }
 
 void Overlay::update_speedrun() {
@@ -487,7 +521,8 @@ void Overlay::update_toasts() {
     float y = (mBarOpen ? kToastTopUnderBarDp : compact ? kToastTopCompactDp : kToastTopDp) * ratio;
     // Keep clear of the FPS pill / cheats badge when they share the top-right corner.
     if (mCorner->GetAttribute<Rml::String>("corner", "") == "tr" &&
-        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open")))
+        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open") ||
+            mRace->HasAttribute("open")))
     {
         y = std::max(y, ((mCornerUnderBar ? 92.0f : 12.0f) + 26.0f + 10.0f) * ratio);
     }
@@ -572,7 +607,8 @@ void Overlay::update_pipeline_progress() {
     } else {
         const float ratio = dp_ratio(mDocument);
         const bool sharesCorner = mCorner->GetAttribute<Rml::String>("corner", "") == "bl" &&
-                                  (mFps->HasAttribute("open") || mCheats->HasAttribute("open"));
+                                  (mFps->HasAttribute("open") || mCheats->HasAttribute("open") ||
+                                      mRace->HasAttribute("open"));
         mPipeline->SetProperty(Rml::PropertyId::Bottom,
             Rml::Property((sharesCorner ? 16.0f + 26.0f + 8.0f : 16.0f) * ratio, Rml::Unit::PX));
     }

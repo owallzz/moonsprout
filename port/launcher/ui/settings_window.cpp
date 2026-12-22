@@ -17,6 +17,7 @@
 #include "../restart.hpp"
 #include "../settings.hpp"
 #include "../livesplit.hpp"
+#include "../presets.hpp"
 #include "../speedrun.hpp"
 #include "../video.hpp"
 #include "mppm/launcher.hpp"
@@ -739,6 +740,10 @@ Rml::String lock_reason(const VarBase& var) {
     }
     if (speedrun_overlay().contains(var)) {
         return "Locked by Vanilla Rules speedrun mode.";
+    }
+    if (const auto* race = presets::race(); race != nullptr && race_overlay().contains(var)) {
+        return fmt::format("Locked by the race \xE2\x80\x9C{}\xE2\x80\x9D. End it in the Preset Manager on the start menu.",
+            escape(race->name));
     }
     if (const char* env = env_override_name(var)) {
         return fmt::format("Set by the environment variable <b>{}</b>. Remove it to change this here.", env);
@@ -2490,6 +2495,21 @@ void SettingsWindow::build_interface(Rml::Element* content) {
     }
     rows.add_action(
         {
+            .label = "Race",
+            .help = "Lock every setting that changes the game to the same values as the other racers, from a "
+                    "preset, and show a code to compare. Opens the Preset Manager.",
+        },
+        [] {
+            if (const auto& open = action_handler(SettingsAction::PresetManager)) {
+                open();
+            }
+        },
+        [] {
+            const auto* race = presets::race();
+            return race != nullptr ? Rml::String{race->name} : Rml::String{"Off"};
+        });
+    rows.add_action(
+        {
             .label = "Clear Personal Best",
             .help = "Forget your best run and its split times. The next finished run becomes the new best.",
             .isDisabled = [] { return !speedrun::has_best(); },
@@ -2568,6 +2588,15 @@ void SettingsWindow::build_tools(Rml::Element* content) {
             .disabledNote = "Return to the start menu to manage saves.",
         },
         SettingsAction::SaveManager);
+
+    rows.section("Presets");
+    rows.external_action(
+        {
+            .label = "Preset Manager",
+            .help = "Keep your settings as presets, share them as files, and use presets from other players. "
+                    "A preset can also lock the settings for a race.",
+        },
+        SettingsAction::PresetManager);
 
     rows.section("Maintenance");
     add_data_folder_row(rows);

@@ -93,6 +93,12 @@ applies at Play, or by a short relaunch once the game has booted behind the menu
   on.
 - **Personal best**: `speedrun-vanilla.json`.
 
+## Races
+
+A preset can lock Set Seed, Vanilla Rules, the cheats, the gameplay options and the randomizer to the
+same values for every racer, and show a code to compare: see PRESETS.md. The race lock sits at
+priority 450, below this mode's, so a race preset can turn Vanilla Rules on.
+
 ## LiveSplit
 
 `interface.speedrunLiveSplit` and `interface.speedrunLiveSplitAddress` (default

@@ -26,6 +26,10 @@ void p2_rando_prepare(void);
  * taken back out of the content hash. Returns 1 when the randomizer is on. Runs once. */
 int p2_rando_apply(void);
 
+/* 1 when a race was started or ended since p2_rando_prepare and --rando/MPPM_RANDO was given: the
+ * flag counts outside a race only, so the booted game no longer has the content it should. */
+int p2_rando_restart_pending(void);
+
 /* The permalink of this run ("" when the randomizer is off). The pointer stays valid. */
 const char* p2_rando_permalink(void);
 

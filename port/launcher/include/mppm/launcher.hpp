@@ -112,6 +112,7 @@ struct RandoSettings {
     bool layouts = true;
     bool onions = false;
     std::string permalink; // "" = the options above
+    bool race = false;     // locked by a race (presets.hpp): --rando and MPPM_RANDO don't count
 };
 RandoSettings rando_settings();
 
