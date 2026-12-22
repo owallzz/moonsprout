@@ -55,7 +55,7 @@ struct Member {
 
 struct Config {                 // chosen by the host, shown to everyone
     Mode mode = Mode::Battle;
-    int stage = 0;              // Battle: VS stage index (0..9 on the stock list); Challenge: course index (0..29)
+    int stage = 0;              // Battle: VS stage index (0..9 on the stock list, then a mod's arenas); Challenge: course index (0..29)
     int handicap[2] = {0, 0};   // Battle (1v1) only: 0 = stock (3), else 1..10; [0] Red, [1] Blue
 };
 

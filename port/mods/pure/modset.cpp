@@ -1,6 +1,8 @@
 // Data-mod overlay (M5.2): see modset.hpp.
 #include "modset.hpp"
 
+#include "arenas.hpp"
+
 #include "load_order.hpp"
 #include "manifest.hpp"
 #include "paths.hpp"
@@ -463,6 +465,21 @@ void finish_set(FullScan& full)
 	scan.conflicts = find_conflicts(keyed);
 	scan.setBytes  = serialize_set(set);
 	scan.modsHash  = mods_hash_of(scan.setBytes, scan.enabledValid);
+
+	// The Battle arenas of the mod whose list is used: the last one, like any other file.
+	scan.arenas.clear();
+	for (size_t i = scan.mods.size(); i-- > 0;) {
+		const ModInfo& mod = scan.mods[i];
+		if (!(mod.enabled && mod.present && mod.valid)) continue;
+		const auto f = std::find_if(full.files[i].begin(), full.files[i].end(),
+		                            [](const FileRec& r) { return r.ok && r.key == kArenaListKey; });
+		if (f == full.files[i].end()) continue;
+		std::string text;
+		if (read_file(f->path, kMaxArenaListSize, &text)) {
+			for (Arena& a : parse_arenas(text).arenas) scan.arenas.push_back(std::move(a.name));
+		}
+		break;
+	}
 }
 
 FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const ScanOptions& options)
@@ -570,7 +587,7 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 		for (size_t i = 0; i < scan.mods.size(); i++) {
 			ModInfo& mod = scan.mods[i];
 			if (!mod.present) continue;
-			check_mod(mod, full.files[i], buildVersion, options.readAll || mod.enabled,
+			check_mod(mod, full.files[i], buildVersion, !options.namesOnly && (options.readAll || mod.enabled),
 			          mod.enabled ? nullptr : &offBudget);
 			mod.valid = !has_error(mod.issues);
 		}

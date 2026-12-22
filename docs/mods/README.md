@@ -196,6 +196,8 @@ Moonsprout checks some known files before it loads a mod.
 |---|---|---|
 | `user/Abe/vs/stages.txt` | The first number equals the number of `{ }` blocks, from 1 to 10. The stage select shows at most 10. | Error |
 | `user/Matoba/challenge/stages.txt`, `kfes-stages.txt` | The same count, at least 30. | Error |
+| `user/mppm/vs/arenas.json` | See [Adding Battle arenas](#adding-battle-arenas). | Error |
+| `.bti` in `user/mppm/vs/` | A CMPR picture, each side a multiple of 8 and at most 1024. | Error |
 | Any loose `.szs` or `.arc` | Starts with `Yaz0` or `RARC`. | Error |
 | `.txt` and `.ini` | No NUL byte; `{` and `}` pair up (after `#` comments are removed). | Warning |
 
@@ -271,6 +273,57 @@ to the mod's id), and a `-<id>` line in `load_order.txt` whose folder is missing
 
 `tools/mods/modhash.py` checks a mods folder without starting the game. It prints the same kind of
 lines and the mods hash. Run it with `python3 -I tools/mods/modhash.py <mods folder>`.
+
+## Adding Battle arenas
+
+`stages.txt` holds the disc's 10 stages and no more. A mod adds arenas after them with a file of its
+own, `files/user/mppm/vs/arenas.json`:
+
+```json
+{
+  "arenas": [
+    {
+      "name": "Crossroads",
+      "cave": "my_crossroads.txt",
+      "layout": "my_crossroads_edit.txt",
+      "picture": "crossroads.bti",
+      "marbles": 7
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Needed. 1 to 24 letters, spaces and `' & ! ? -`. The game's title font has no digits. |
+| `cave` | Needed. The cave file, in `user/Mukki/mapunits/caveinfo/`. |
+| `layout` | Needed. The map layout, in `user/Abe/vs/`. |
+| `picture` | The stage select picture, in `user/mppm/vs/`: a `.bti` in CMPR format. The disc's are 336 x 240. |
+| `spicy`, `bitter` | Sprays each side starts with, 0 to 99. Normally 2. |
+| `marbles` | Yellow marbles, 1 to 7. Normally 7. Four win, so with fewer than 7 it can happen that neither side gets there. |
+| `seconds` | Time limit, 0 to 5999. Normally 0, no limit. |
+
+There can be 16 arenas. If more than one mod has this file, the last one in the load order is used,
+as for any other file. Give your cave and layout files new names, so that the disc's stages stay as
+they are.
+
+A layout is a text file (`#` starts a comment): `1.0`, the number of layouts, and for each layout the
+number of map units and one line per unit: name, quarter turns clockwise, x, y. With `1.0` the game
+never makes up a random map in its place.
+
+The game does not check a layout. A door that leads nowhere, overlapping units, a unit that is not in
+the cave's unit list or too few places for the marbles stop it. This tool finds those, and sides that
+are not equal. It reads the map units from your disc:
+
+```
+python3 tools/mods/check_arenas.py "<your disc>" "<mod folder>"
+```
+
+The Battle Arenas mod that comes with Moonsprout (`port/launcher/res/mods/battle-arenas/`) is a full
+example. `tools/mods/arenas_game_test.py` picks its arenas on the stage
+select and plays them in the game, alone and online. The log names the map of every battle
+(`mppm: battle map: …`), and its pieces too with `MPPM_BATTLE_MAP_LOG=1`. On the original stages, the
+right stick held left as the match starts makes a random map; an added arena keeps its layout.
 
 ## 11. Example
 

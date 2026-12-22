@@ -76,6 +76,7 @@ struct Scan {
     int enabledValid = 0;            // mods that would mount
     Hash modsHash{};                 // of the mods that would mount, in order; zero when none
     std::vector<uint8_t> setBytes;   // the serialized mod set the hashes are computed from
+    std::vector<std::string> arenas; // names of the 2-Player Battle arenas the set adds after the disc's stages
 };
 
 // Reads the mods folder now: load_order.txt, every manifest, every listed file (hashed), the
@@ -104,6 +105,11 @@ struct Mounted {
                        // A folder scan with another mods hash is a change to apply (restart).
 };
 const Mounted& mounted();
+
+// The names of the Battle arenas the mods add (stage 11, 12, ... of the online setup): the mounted
+// set's, or before the mount those of the mods that are on in the folder. The second case reads the
+// folder's manifests and one small file, so ask when a window opens, not every frame.
+std::vector<std::string> arena_names();
 
 // Writes load_order.txt atomically (temporary file, then rename) in the mods folder, creating the
 // folder: a comment header, then one line per entry, top = lowest priority, "-<id>" when off.
