@@ -388,7 +388,9 @@ bool list_folders(const fs::path& dir, std::vector<std::string>* out)
 {
 	std::error_code ec;
 	for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-		const std::string name = it->path().filename().string();
+		// UTF-8: string() throws on Windows for a name outside the system's code page.
+		const std::u8string u8 = it->path().filename().u8string();
+		const std::string name(u8.begin(), u8.end());
 		if (name.empty() || name[0] == '.') continue;
 		std::error_code ec2;
 		if (!fs::is_directory(it->path(), ec2)) continue;
@@ -450,6 +452,7 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 		if (scan.exists && !list_folders(dir, &folders)) {
 			add(scan.issues, Severity::Error, "", "The mods folder could not be read completely.");
 		}
+		const std::vector<std::string> own = folders; // a folder past the limit still replaces its bundled mod
 		if (folders.size() > kMaxModFolders) {
 			add(scan.issues, Severity::Warning, "",
 			    "The mods folder has more than 256 folders; only the first 256 by name are read.");
@@ -458,12 +461,15 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 
 		// Bundled mods, except the ones a folder of the same id in the mods folder takes the place of.
 		std::vector<std::string> bundled, replaced;
-		if (!options.bundledDir.empty() && fs::is_directory(options.bundledDir, ec)) {
+		if (!options.bundledDir.empty() && fs::is_directory(options.bundledDir, ec)
+		    && !fs::equivalent(dir, options.bundledDir, ec)) {
 			std::vector<std::string> all;
-			list_folders(options.bundledDir, &all);
+			if (!list_folders(options.bundledDir, &all)) {
+				add(scan.issues, Severity::Warning, "", "The mods that come with Moonsprout could not be read completely.");
+			}
 			for (const std::string& id : all) {
 				if (!valid_id(id)) continue;
-				(contains(folders, id) ? replaced : bundled).push_back(id);
+				(contains(own, id) ? replaced : bundled).push_back(id);
 			}
 		}
 
@@ -507,7 +513,7 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 			ModInfo mod;
 			mod.id   = strip_controls(folders[i]);
 			mod.name = mod.id;
-			mod.dir  = dir / folders[i];
+			mod.dir  = dir / std::u8string(folders[i].begin(), folders[i].end());
 			if (!valid_id(folders[i])) add(mod.issues, Severity::Warning, "", kBadFolderName);
 			scan.mods.push_back(std::move(mod));
 		}

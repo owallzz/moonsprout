@@ -499,15 +499,16 @@ def read_load_order(mods_dir, folder_issues):
 def scan(mods_dir, mppm_version="0.1.0", bundled_dir=None):
     res = {"dir": mods_dir, "mods": [], "folder_issues": [], "order": None, "conflicts": [],
            "mounted": []}
-    if not os.path.isdir(mods_dir):
+    if not os.path.isdir(mods_dir) and not bundled_dir:
         return res
     folders = []
-    for name in sorted(os.listdir(mods_dir)):
+    for name in sorted(os.listdir(mods_dir)) if os.path.isdir(mods_dir) else []:
         if name.startswith("."):
             continue
         full = os.path.join(mods_dir, name)
         if os.path.isdir(full):  # follows a symlinked mod folder (the player put it there)
             folders.append(name)
+    own = set(folders)
     if len(folders) > MAX_MOD_FOLDERS:
         res["folder_issues"].append(Issue("warning", "-", "More than %d mod folders; the rest are ignored." % MAX_MOD_FOLDERS))
         folders = folders[:MAX_MOD_FOLDERS]
@@ -518,7 +519,7 @@ def scan(mods_dir, mppm_version="0.1.0", bundled_dir=None):
         by_folder[name] = scan_mod(mods_dir, name, mppm_version)
     if bundled_dir and os.path.isdir(bundled_dir):
         for name in sorted(os.listdir(bundled_dir)):
-            if name in by_folder or not ID_RE.match(name) or not os.path.isdir(os.path.join(bundled_dir, name)):
+            if name in own or not ID_RE.match(name) or not os.path.isdir(os.path.join(bundled_dir, name)):
                 continue
             by_folder[name] = scan_mod(bundled_dir, name, mppm_version)
             folders.append(name)

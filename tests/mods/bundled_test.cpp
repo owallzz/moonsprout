@@ -6,6 +6,8 @@
 
 #include "pure/modset.hpp"
 
+#include <mppm_version.h> // generated at configure time (CMakeLists.txt)
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -158,13 +160,30 @@ MODS_TEST(bundled_same_id_as_installed)
 	MODS_CHECK_EQ(broken.enabledValid, 0);
 }
 
+// The player's copy counts even when its folder is past the limit of folders that are read, and a
+// mods folder that is the game's own (--mods-dir) does not replace itself.
+MODS_TEST(bundled_mods_edge_cases)
+{
+	TempDir t("edge");
+	make_mod(t.path / "game", "zzz", "1.0.0", "a");
+	for (size_t i = 0; i < kMaxModFolders; i++) fs::create_directories(t.path / "mods" / ("a" + std::to_string(i)));
+	fs::create_directories(t.path / "mods/zzz");
+	const Scan full = scan_dir(t.path / "mods", "0.1.0", with(t.path / "game")).scan;
+	MODS_CHECK_EQ(full.mods.size(), (size_t)kMaxModFolders);
+	MODS_CHECK(std::none_of(full.mods.begin(), full.mods.end(), [](const ModInfo& m) { return m.id == "zzz"; }));
+
+	const Scan same = scan_dir(t.path / "game", "0.1.0", with(t.path / "game")).scan;
+	MODS_CHECK_EQ(same.mods.size(), (size_t)1);
+	MODS_CHECK(!same.mods[0].bundled && same.mods[0].issues.empty());
+}
+
 // The mods in port/launcher/res/mods/.
 MODS_TEST(bundled_mods_are_valid)
 {
 	const fs::path dir = MPPM_BUNDLED_MODS_DIR;
 	std::error_code ec;
 	if (!fs::is_directory(dir, ec)) return; // none yet
-	const Scan s = scan_dir(fs::temp_directory_path() / "p2mods_no_such_folder", "999.0.0", with(dir)).scan;
+	const Scan s = scan_dir(fs::temp_directory_path() / "p2mods_no_such_folder", MPPM_VERSION_STRING, with(dir)).scan;
 	for (const ModInfo& m : s.mods) {
 		for (const Issue& i : m.issues) mods_test::fail(__FILE__, __LINE__, m.id + ": " + i.path + ": " + i.message);
 		MODS_CHECK(m.valid);
