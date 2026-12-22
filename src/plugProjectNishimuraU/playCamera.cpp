@@ -4,6 +4,12 @@
 #include "Game/MapMgr.h"
 #include "PSSystem/PSSystemIF.h"
 #include "nans.h"
+#if TARGET_PC
+#include "p2_config.h"
+#include "p2_free_camera.h"
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 
 namespace Game {
 
@@ -55,6 +61,7 @@ PlayCamera::PlayCamera(Navi* target)
 	mCameraParms    = nullptr;
 	mVibrationParms = nullptr;
 	mName           = "PlayCamera";
+	PC_ONLY(resetFreeCamera();)
 }
 
 /**
@@ -88,7 +95,7 @@ void PlayCamera::init()
 	mChangePlayerState = CAMCHANGE_None;
 	mCameraZoomLevel   = CAMZOOM_Mid; // (default to medium zoom)
 	mCameraSelAngle    = CAMANGLE_Behind;
-	setTargetParms();
+	PC_ONLY(resetFreeCamera();) setTargetParms();
 	changeTargetAtPosition();
 	mCurrTargetDistance = mGoalTargetDistance;
 
@@ -130,6 +137,7 @@ void PlayCamera::getCameraData(CameraData& data)
 	data.mLookAtPosition = mLookAtPosition;
 	data.mZoomLevel      = mCameraZoomLevel;
 	data.mSelAngle       = mCameraSelAngle;
+	PC_ONLY(data.mFreePitch = mFreePitch; data.mFreeZoom = mFreeZoom;)
 }
 
 /**
@@ -147,6 +155,7 @@ void PlayCamera::setCameraData(CameraData& data)
 	mLookAtPosition     = data.mLookAtPosition;
 	mCameraZoomLevel    = data.mZoomLevel;
 	mCameraSelAngle     = data.mSelAngle;
+	PC_ONLY(mFreePitch = data.mFreePitch; mFreeZoom = data.mFreeZoom;)
 }
 
 /**
@@ -205,7 +214,7 @@ void PlayCamera::doUpdate()
 	changeTargetTheta();
 	changeTargetAtPosition();
 	setCollisionCameraTargetPhi(flags);
-	updateParms(flags);
+	PC_ONLY(updateFreeCamera();) updateParms(flags);
 	for (int i = 0; i < 3; i++) {
 		if (mVibrateEnabled[i]) {
 			updateVibration(i);
@@ -376,7 +385,7 @@ u32 PlayCamera::updateCameraMode()
 	u32 flags       = 0;
 	if (pad && mCanInput) {
 		if (mChangePlayerState == CAMCHANGE_None) {
-			if (pad->getButton() & Controller::PRESS_R) {
+			if (pad->getButton() & Controller::PRESS_R PC_ONLY(&& !gP2Config.freeCamera)) { // PC: with the free camera, R held zooms with the C-stick
 				if (mHoldRTimer < 1.0f) {
 					mHoldRTimer += sys->mDeltaTime;
 					if (mHoldRTimer >= 1.0f) {
@@ -393,10 +402,11 @@ u32 PlayCamera::updateCameraMode()
 			}
 
 			if (!(flags & CAMFLAGS_InZoomCam)) {
-				if (pad->getButtonDown() & Controller::PRESS_R) {
+				// PC: with the free camera a tap steps the zoom when it ends, so holding R to zoom does not
+				if (PC_ONLY(gP2Config.freeCamera ? (pad->getButtonUp() & Controller::PRESS_R) && !mFreeZoomed :) pad->getButtonDown() & Controller::PRESS_R) {
 					flags |= CAMFLAGS_ChangeZoomLevel;
 				}
-				if (pad->getButtonDown() & Controller::PRESS_Z) {
+				if (pad->getButtonDown() & Controller::PRESS_Z PC_ONLY(&& !gP2Config.freeCamera)) { // PC: and Z gives the C-stick to the group
 					flags |= CAMFLAGS_ChangeSelAngle;
 				}
 			}
@@ -441,6 +451,7 @@ void PlayCamera::startGameCamera(int flag)
 		if (mCameraZoomLevel > CAMZOOM_Far) { // only 3 zoom levels and they cycle
 			mCameraZoomLevel = CAMZOOM_Near;
 		}
+		PC_ONLY(mFreeZoom = 1.0f;)
 	}
 	if (flag & CAMFLAGS_ChangeSelAngle) {
 		mCameraSelAngle       = mCameraSelAngle ^ 1;
@@ -821,5 +832,82 @@ f32 PlayCamera::getCollisionCameraTargetPhi(f32 angle, f32 dist)
 
 	return angle;
 }
+
+#if TARGET_PC
+// The camera as the zoom levels have it.
+void PlayCamera::resetFreeCamera()
+{
+	mFreePitch  = -1.0f;
+	mFreeZoom   = 1.0f;
+	mFreeZoomed = false;
+}
+
+// Free camera (game.freeCamera; port/include/p2_free_camera.h): the C-stick turns and tilts the
+// camera, and zooms it while R is held. Runs after the original logic has set this tick's goals and
+// before updateParms moves the camera toward them, so the smoothing, the framing of the squad and
+// the shakes stay the game's own.
+void PlayCamera::updateFreeCamera()
+{
+	if (!gP2Config.freeCamera) {
+		if (mFreePitch >= 0.0f || mFreeZoom != 1.0f) { // switched off mid-game: back to the zoom level
+			resetFreeCamera();
+			setTargetParms();
+			mIsCollisionCamActive = false;
+		}
+		return;
+	}
+	if (!mCanInput) {
+		return; // paused, or a scripted camera (startDemoCamera) has set the goals
+	}
+	Controller* pad = mTargetObj->mController1;
+	if (pad && mChangePlayerState == CAMCHANGE_None) {
+		if (pad->getButtonDown() & Controller::PRESS_R) {
+			mFreeZoomed = false;
+		}
+		if (pad->getButtonDown() & Controller::PRESS_L) {
+			resetFreeCamera();
+			mCameraSelAngle = CAMANGLE_Behind; // Z no longer switches the overhead angle off
+			setTargetParms();
+		}
+		if (p2freecam::steers_camera(true, (pad->getButton() & Controller::PRESS_Z) != 0)) {
+			p2freecam::State state = { mFreePitch >= 0.0f ? mFreePitch : mGoalVerticalAngle, mFreeZoom };
+			const f32 x            = pad->getSubStickX();
+			const f32 y            = pad->getSubStickY();
+			const bool heldR       = (pad->getButton() & Controller::PRESS_R) != 0;
+			const f32 turn         = p2freecam::step(state, x, y, heldR, sys->mDeltaTime);
+			if (turn != 0.0f) {
+				mFollowTime = 0.0f; // the player's hand wins over L's turn to the cursor
+				f32 angle   = mCameraAngleTarget - turn; // as L and the stick turn it: right looks right
+				clampAngle(angle);
+				mCameraAngleTarget = angle;
+			}
+			if (!heldR && p2freecam::shape(y) != 0.0f) {
+				mFreePitch = state.pitch;
+			}
+			if (heldR && p2freecam::shape(y) != 0.0f) {
+				mFreeZoom   = state.zoom;
+				mFreeZoomed = true;
+			}
+		}
+	}
+	if (mFreeZoom != 1.0f) {
+		const f32 pitch = mGoalVerticalAngle;
+		setTargetParms(); // the level's own distance, for the factor
+		mGoalVerticalAngle = pitch;
+		mGoalTargetDistance *= mFreeZoom;
+	}
+	static const bool sLog = getenv("MPPM_FREE_CAMERA_LOG") != nullptr;
+	static int sLogTick[2] = { 0, 0 };
+	const int index        = mTargetObj->mNaviIndex & 1;
+	if (sLog && ++sLogTick[index] % 15 == 0) {
+		fprintf(stderr, "[free-camera] captain %d tick %d yaw %.3f pitch %.3f zoom %.3f level %d dist %.1f\n", index, sLogTick[index],
+		        mCameraAngleTarget, mFreePitch, mFreeZoom, mCameraZoomLevel, mGoalTargetDistance);
+	}
+	if (mFreePitch >= 0.0f) {
+		// Never lower than the ground behind the captain allows, as the original camera.
+		mGoalVerticalAngle = getCollisionCameraTargetPhi(mFreePitch * (180.0f / PI), mCameraParms->mCollRadius());
+	}
+}
+#endif
 
 } // namespace Game

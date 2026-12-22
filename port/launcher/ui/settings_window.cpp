@@ -2088,6 +2088,16 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
                     "last save above ground.",
         });
 
+    rows.section("Modern Controls");
+    rows.toggle(s.game.freeCamera,
+        {
+            .label = "Free Camera",
+            .help = "The C-stick turns and tilts the camera. Hold R and push it up or down to zoom; a tap "
+                    "of R still steps the zoom. Hold Z and use the C-stick to steer your Pikmin group. L "
+                    "goes back behind the captain. Off keeps the original camera. In an online game the "
+                    "host's choice applies to everyone.",
+        });
+
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,
         {

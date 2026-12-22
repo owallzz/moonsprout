@@ -313,10 +313,11 @@ void preinit(AuroraConfig& config, int argc, char** argv) {
     apply_cvar_overrides(cvars);
     apply_env_overrides();
     // Harness runs and online sessions (SETTINGS 14): the netplay overlay locks every Forced and
-    // Synced var above all other layers. A harness run locks the Synced ones to their defaults; M5.3b
+    // Synced var above all other layers. A harness run locks the Synced ones to their defaults (or
+    // MPPM_NET_SYNCED); M5.3b
     // locks them to the host's values at the start barrier.
     if (p2_net_active()) {
-        if (net_lock_settings(nlohmann::json::object())) {
+        if (net_lock_settings(net_harness_synced())) {
             p2_net_set_synced_hash(net_synced_hash(net_synced_settings()));
             std::fprintf(stderr, "mppm: net: settings locked (%d forced, %d synced)\n", net_forced_count(), net_synced_count());
         }

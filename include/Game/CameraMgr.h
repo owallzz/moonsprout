@@ -123,6 +123,7 @@ struct CameraData {
 	Vector3f mLookAtPosition; // _18
 	int mZoomLevel;           // _24
 	int mSelAngle;            // _28
+	PC_ONLY(f32 mFreePitch; f32 mFreeZoom;) // PC: free camera, carried over when the captain changes
 };
 
 /**
@@ -344,6 +345,7 @@ struct PlayCamera : public LookAtCamera {
 	bool isModCameraFinished();
 	void setCollisionCameraTargetPhi(int flags);
 	f32 getCollisionCameraTargetPhi(f32 angle, f32 dist);
+	PC_ONLY(void updateFreeCamera(); void resetFreeCamera();) // PC: port/include/p2_free_camera.h
 
 	// _00 		= VTBL
 	// _00-_198	= LookAtCamera
@@ -379,6 +381,7 @@ struct PlayCamera : public LookAtCamera {
 	bool mIsCollisionCamActive;      // _249
 	CameraParms* mCameraParms;       // _24C
 	VibrationParms* mVibrationParms; // _250
+	PC_ONLY(f32 mFreePitch; f32 mFreeZoom; bool mFreeZoomed;) // PC: free camera (p2_free_camera.h); pitch < 0 = not moved, the zoom level's own
 };
 
 /**

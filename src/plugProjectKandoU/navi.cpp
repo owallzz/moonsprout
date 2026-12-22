@@ -28,6 +28,10 @@
 #include "Radar.h"
 #include "nans.h"
 #include "utilityU.h"
+#if TARGET_PC
+#include "p2_config.h"
+#include "p2_free_camera.h"
+#endif
 #include "PowerPC_EABI_Support/MSL_C/MSL_Common/arith.h"
 
 static const u32 fillerbytes[3] = { 0, 0, 0 };
@@ -2081,6 +2085,8 @@ void Navi::makeCStick(bool disable)
 	if (mController1 && moviePlayer->mDemoState == DEMOSTATE_Inactive) {
 		x = -mController1->getSubStickX();
 		z = mController1->getSubStickY();
+		// PC: with the free camera the C-stick is the camera's (PlayCamera::updateFreeCamera) unless Z is held
+		PC_ONLY(if (p2freecam::steers_camera(gP2Config.freeCamera != 0, (mController1->getButton() & Controller::PRESS_Z) != 0)) { x = 0.0f; z = 0.0f; })
 	}
 
 	Vector3f cameraSide = mCamera->getSideVector();
