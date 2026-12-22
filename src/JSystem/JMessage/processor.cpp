@@ -42,7 +42,7 @@ void TProcessor::setBegin_messageCode(u16 groupID, u16 messageIndex)
 	void* entry = getMessageEntry_messageCode(groupID, messageIndex);
 
 	if (entry) {
-		const char* text = getResourceCache()->mMessages + BE_READ(int, entry);
+		const char* text = PC_SWITCH(p2_course_message_text(((u32)groupID << 16) | messageIndex, getResourceCache()->mMessages + BE_READ(int, entry)), getResourceCache()->mMessages + BE_READ(int, entry)); // PC: the names of mods' courses (p2_course.h)
 		setBegin_messageEntryText(getResourceCache(), entry, text);
 	}
 }
