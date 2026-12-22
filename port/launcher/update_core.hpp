@@ -47,11 +47,13 @@ bool parse_digest(std::string_view digest, Sha256& out);
 using KeepGoing = std::function<bool()>;
 bool hash_file(const fs::path& file, Sha256& out, const KeepGoing& keepGoing, std::string& error);
 
+inline constexpr const char* kWorkFolder = ".moonsprout-update";
+
 struct Layout {
     Package package = Package::None;
     fs::path root;       // the folder that holds the program
     fs::path program;    // file name of the program in it ("Moonsprout.exe", "moonsprout", the AppImage)
-    fs::path work_dir() const { return root / ".moonsprout-update"; }
+    fs::path work_dir() const { return root / kWorkFolder; }
     fs::path program_path() const { return root / program; }
 };
 
@@ -95,6 +97,8 @@ struct Journal {
 
 // A missing file is Stage::None; a damaged one too, with `error` set.
 Journal load_journal(const Layout& layout, std::string* error = nullptr);
+// For a damaged journal: a Swapping one that puts back everything in old/, or stage None when that is empty.
+Journal journal_from_old(const Layout& layout);
 bool save_journal(const Layout& layout, const Journal& journal, std::string& error);
 
 // Unpacks work_dir()/package into new/ and lists its top-level entries. Refuses unsafe paths, links,

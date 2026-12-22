@@ -5,6 +5,7 @@
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -269,6 +270,77 @@ void test_swap_and_roll_back() {
         CHECK(roll_back(l, found, "interrupted", 0, error));
         check_old(l);
     }
+    // Stopped after any number of whole items, and between the two steps of the next one: the program is
+    // there all the time, and the next start knows the folder and puts everything back.
+    for (size_t whole = 0; whole <= 8; ++whole) {
+        for (const bool linked : {false, true}) {
+            const Layout l = installed_copy();
+            Journal j = prepare(l);
+            if (whole > j.items.size()) {
+                break;
+            }
+            Journal part = j;
+            part.items.resize(whole);
+            CHECK(apply(l, part, 0, error));
+            if (linked && whole < j.items.size()) {
+                std::error_code ec;
+                fs::create_hard_link(l.root / j.items[whole].name, l.work_dir() / "old" / j.items[whole].name, ec);
+            }
+            for (size_t i = 0; i < j.items.size(); ++i) {
+                j.items[i].had = i < whole ? part.items[i].had : fs::exists(l.root / j.items[i].name);
+            }
+            j.stage = Stage::Swapping;
+            CHECK(save_journal(l, j, error));
+            CHECK(fs::exists(l.program_path()));
+            Journal found = load_journal(l);
+            CHECK(roll_back(l, found, "interrupted", 0, error));
+            check_old(l);
+            CHECK(load_journal(l).stage == Stage::RolledBack);
+        }
+    }
+    { // stopped between the two steps of putting a file back
+        const Layout l = installed_copy();
+        Journal j = prepare(l);
+        CHECK(apply(l, j, 0, error));
+        std::error_code ec;
+        fs::create_hard_link(l.program_path(), l.work_dir() / "new" / l.program, ec);
+        CHECK(roll_back(l, j, "interrupted", 0, error));
+        check_old(l);
+    }
+    { // damaged journal: the old files are not thrown away
+        const Layout l = installed_copy();
+        Journal j = prepare(l);
+        CHECK(apply(l, j, 0, error));
+        write(l.work_dir() / "journal", "");
+        error.clear();
+        CHECK(load_journal(l, &error).stage == Stage::None && !error.empty());
+        Journal found = journal_from_old(l);
+        CHECK(found.stage == Stage::Swapping && found.items.back().name == "Moonsprout.exe");
+        CHECK(roll_back(l, found, "interrupted", 0, error));
+        CHECK(read(l.program_path()) == "old program" && read(l.root / "res/style.txt") == "old style");
+        clean_up(l);
+        fs::create_directories(l.work_dir());
+        CHECK(journal_from_old(l).stage == Stage::None);
+    }
+    { // the journal can't be written (disk full): nothing has moved, and the old version just starts
+        const Layout l = installed_copy();
+        Journal j = prepare(l);
+        fs::create_directories(l.work_dir() / "journal.tmp");
+        CHECK(!apply(l, j, 0, error));
+        CHECK(j.stage == Stage::Ready);
+        check_old(l);
+    }
+#if defined(_WIN32)
+    { // the player's file has another letter case; the libraries go right before the program
+        Layout l = installed_copy();
+        l.program = "moonsprout.EXE";
+        Journal j = prepare(l);
+        CHECK(std::ranges::count_if(j.items, [](const Item& i) { return i.name.ends_with("exe") || i.name.ends_with("EXE"); }) == 1);
+        CHECK(j.items.back().name == "Moonsprout.exe" && j.items[j.items.size() - 2].name.ends_with(".dll"));
+        CHECK(apply(l, j, 0, error));
+        check_new(l);
+    }
+#endif
     { // a prepared file went missing: nothing is touched
         const Layout l = installed_copy();
         Journal j = prepare(l);
@@ -358,6 +430,13 @@ void test_layout() {
     CHECK(flatpak_steps("0.2.0-rc.1").find("flatpak install --user Moonsprout-0.2.0-rc.1-linux-x86_64.flatpak") != std::string::npos);
     std::string error;
     CHECK(can_write(l, error));
+    // An update that stopped while res/ was away is still recognised.
+    fs::rename(root / "res", root / "res-away");
+    CHECK(detect_layout(root / name, {}, {}).package == Package::None);
+    write(l.work_dir() / "journal", "x");
+    CHECK(detect_layout(root / name, {}, {}).package == l.package);
+    clean_up(l);
+    fs::rename(root / "res-away", root / "res");
 #endif
 #if defined(__linux__) && defined(__x86_64__)
     write(root / "Game.AppImage", "x");

@@ -259,6 +259,9 @@ std::string executable_path() {
     }
     return {};
 #elif defined(__linux__)
+    // An AppImage's program is in a mount that can go away when this process lets go of it: start the image.
+    const char* image = std::getenv("APPIMAGE");
+    const char* mount = std::getenv("APPDIR");
     char buf[4096];
     const ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (len <= 0) {
@@ -268,6 +271,10 @@ std::string executable_path() {
     constexpr std::string_view kDeleted = " (deleted)";
     if (path.ends_with(kDeleted)) {
         path.resize(path.size() - kDeleted.size());
+    }
+    if (image != nullptr && mount != nullptr && image[0] != '\0' && mount[0] != '\0' &&
+        path.starts_with(std::string(mount) + '/') && access(image, X_OK) == 0) {
+        return image;
     }
     return path;
 #else

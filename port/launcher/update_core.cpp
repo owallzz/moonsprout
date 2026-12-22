@@ -15,8 +15,10 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -70,6 +72,87 @@ bool rename_retry(const fs::path& from, const fs::path& to, int retryMs, std::st
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+}
+
+// Puts what was written to a file (or, except on Windows, a folder's entries) on the disk itself, so that
+// a power cut after this cannot leave an empty file.
+bool flush(const fs::path& path) {
+#if defined(_WIN32)
+    const HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const bool ok = FlushFileBuffers(h) != FALSE;
+    CloseHandle(h);
+    return ok;
+#else
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    const bool ok = fsync(fd) == 0;
+    close(fd);
+    return ok;
+#endif
+}
+
+void flush_folder(const fs::path& path) {
+#if !defined(_WIN32)
+    flush(path);
+#else
+    (void)path; // NTFS keeps its own journal of the entries
+#endif
+}
+
+// Moves `live` to `keep` and `from` to `live`. A file is never missing in between: `keep` starts as a
+// second name (hard link) for it, and `from` then replaces it in one step. That also works for a program or
+// DLL in use on Windows. Folders, and file systems without links, take two renames.
+bool exchange(const fs::path& from, const fs::path& live, const fs::path& keep, int retryMs, std::string& error) {
+    std::error_code ec;
+    if (fs::is_regular_file(fs::symlink_status(from, ec)) && fs::is_regular_file(fs::symlink_status(live, ec))) {
+        fs::create_hard_link(live, keep, ec);
+        if (!ec) {
+            std::string ignored;
+            if (borealis::io::atomic_replace(from, live, ignored)) {
+                return true;
+            }
+            fs::remove(keep, ec);
+            if (ec) {
+                error = "could not replace " + fs_path_to_string(live) + ": " + ignored;
+                return false;
+            }
+        }
+    }
+    if (!rename_retry(live, keep, retryMs, error)) {
+        return false;
+    }
+    if (rename_retry(from, live, retryMs, error)) {
+        return true;
+    }
+    std::string ignored; // what was there is better than nothing
+    rename_retry(keep, live, retryMs, ignored);
+    return false;
+}
+
+bool same_name(const fs::path& a, const fs::path& b) {
+#if defined(_WIN32)
+    return lower(fs_path_to_string(a)) == lower(fs_path_to_string(b)); // the player may have changed the case
+#else
+    return a == b;
+#endif
+}
+
+// The program goes last and the libraries it needs to start go right before it, so that a machine that stops
+// in the middle of the swap most likely still has a program that starts, and then rolls back.
+void sort_items(const Layout& layout, std::vector<Item>& items) {
+    const auto rank = [&](const Item& item) {
+        const fs::path name = fs_path_from_utf8(item.name);
+        return same_name(name, layout.program) ? 2 : lower(fs_path_to_string(name.extension())) == ".dll" ? 1 : 0;
+    };
+    std::ranges::sort(items, [&](const Item& a, const Item& b) {
+        return std::pair(rank(a), std::string_view(a.name)) < std::pair(rank(b), std::string_view(b.name));
+    });
 }
 
 const char* stage_id(Stage stage) {
@@ -449,10 +532,12 @@ Layout detect_layout(const fs::path& executable, const fs::path& appImage, const
     (void)appImage;
     (void)appDir;
 #endif
-    // The files every released folder has: never take an unrelated folder for one.
+    // The files every released folder has: never take an unrelated folder for one. An interrupted update can
+    // have moved them, and then its journal is there.
     const fs::path root = executable.parent_path();
-    if (layout.package == Package::None || !fs::is_regular_file(root / "recomplauncher.json", ec) ||
-        !fs::is_directory(root / "res", ec)) {
+    const bool released = fs::is_regular_file(root / "recomplauncher.json", ec) && fs::is_directory(root / "res", ec);
+    if (layout.package == Package::None ||
+        !(released || fs::is_regular_file(root / kWorkFolder / "journal", ec))) {
         return {};
     }
     layout.root    = root;
@@ -532,6 +617,19 @@ Journal load_journal(const Layout& layout, std::string* error) {
     return j;
 }
 
+Journal journal_from_old(const Layout& layout) {
+    Journal j;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(layout.work_dir() / "old", ec)) {
+        j.items.push_back({fs_path_to_string(entry.path().filename()), true});
+    }
+    if (!j.items.empty()) {
+        j.stage = Stage::Swapping;
+        sort_items(layout, j.items);
+    }
+    return j;
+}
+
 bool save_journal(const Layout& layout, const Journal& j, std::string& error) {
     const fs::path temp = layout.work_dir() / "journal.tmp";
     std::string text(kJournalHeader);
@@ -557,14 +655,21 @@ bool save_journal(const Layout& layout, const Journal& j, std::string& error) {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << text;
         out.close();
-        if (!out) {
+        if (!out || !flush(temp)) {
             error = "could not write the update journal";
             return false;
         }
     }
     // Another process may be reading the old file for a moment.
     for (int i = 0;; ++i) {
-        if (borealis::io::atomic_replace(temp, layout.work_dir() / "journal", error)) {
+        const fs::path file = layout.work_dir() / "journal";
+        bool ok = borealis::io::atomic_replace(temp, file, error);
+#if defined(_WIN32)
+        // FAT and exFAT (a USB stick) don't have that kind of rename.
+        ok = ok || MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+#endif
+        if (ok) {
+            flush_folder(layout.work_dir());
             return true;
         }
         if (i == 20) {
@@ -606,23 +711,32 @@ bool unpack(const Layout& layout, std::vector<Item>& items, const KeepGoing& kee
             return false;
         }
     }
+    // On the disk before the journal says so: the checksum only covered the download.
+    for (auto it = fs::recursive_directory_iterator(dest, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (keepGoing && !keepGoing()) {
+            error = "canceled";
+            return false;
+        }
+        if (it->is_directory()) {
+            flush_folder(it->path());
+        } else if (!flush(it->path())) {
+            error = "could not write " + fs_path_to_string(it->path()) + " (disk full?)";
+            return false;
+        }
+    }
+    flush_folder(dest);
     if (!fs::is_regular_file(dest / layout.program, ec) || fs::file_size(dest / layout.program, ec) == 0) {
         error = "the package has no program in it";
         return false;
     }
     for (const auto& entry : fs::directory_iterator(dest, ec)) {
-        if (entry.path().filename() != layout.program) {
-            items.push_back({fs_path_to_string(entry.path().filename()), false});
-        }
+        items.push_back({fs_path_to_string(entry.path().filename()), false});
     }
     if (ec) {
         error = "could not list the package: " + ec.message();
         return false;
     }
-    std::ranges::sort(items, {}, &Item::name);
-    // Last, so that a machine that stops in the middle of the swap still has a program to start,
-    // which then rolls back.
-    items.push_back({fs_path_to_string(layout.program), false});
+    sort_items(layout, items);
     return true;
 }
 
@@ -645,12 +759,14 @@ bool apply(const Layout& layout, Journal& j, int retryMs, std::string& error) {
     fs::create_directories(work / "old", ec);
     j.stage = Stage::Swapping;
     if (!save_journal(layout, j, error)) {
-        return false; // nothing moved yet; the journal still says Ready
+        j.stage = Stage::Ready; // nothing moved yet, and the journal still says so
+        return false;
     }
     for (const Item& item : j.items) {
         const fs::path name = fs_path_from_utf8(item.name);
-        if ((item.had && !rename_retry(layout.root / name, work / "old" / name, retryMs, error)) ||
-            !rename_retry(work / "new" / name, layout.root / name, retryMs, error)) {
+        const bool ok = item.had ? exchange(work / "new" / name, layout.root / name, work / "old" / name, retryMs, error)
+                                 : rename_retry(work / "new" / name, layout.root / name, retryMs, error);
+        if (!ok) {
             std::string rollbackError;
             if (!roll_back(layout, j, error, retryMs, rollbackError)) {
                 error += "; " + rollbackError;
@@ -658,6 +774,8 @@ bool apply(const Layout& layout, Journal& j, int retryMs, std::string& error) {
             return false;
         }
     }
+    flush_folder(work / "old");
+    flush_folder(layout.root);
     j.stage  = Stage::Trial;
     j.starts = 0;
     if (!save_journal(layout, j, error)) {
@@ -678,19 +796,18 @@ bool roll_back(const Layout& layout, Journal& j, const std::string& reason, int 
         const fs::path live = layout.root / name;
         const fs::path fresh = work / "new" / name;
         const fs::path saved = work / "old" / name;
-        // The new entry is live once it has left new/, and only then may it be moved out.
-        const bool newIsLive = !present(fresh) && present(live) && (present(saved) || !item->had);
-        if (newIsLive && !rename_retry(live, fresh, retryMs, error)) {
-            ok = false;
-            continue;
-        }
-        if (item->had && present(saved) && !rename_retry(saved, live, retryMs, error)) {
-            ok = false;
-            // Nothing at `live` now: the new entry is better than none.
-            std::string ignored;
-            if (newIsLive) {
-                rename_retry(fresh, live, retryMs, ignored);
-            }
+        if (!item->had) {
+            // The new entry is live once it has left new/, and only then may it be moved out.
+            ok = (present(fresh) || !present(live) || rename_retry(live, fresh, retryMs, error)) && ok;
+        } else if (!present(saved)) {
+            continue; // not replaced yet, or already back
+        } else if (!present(live)) {
+            ok = rename_retry(saved, live, retryMs, error) && ok;
+        } else if (fs::equivalent(live, saved, ec) && !ec) {
+            fs::remove(saved, ec); // stopped between the two steps of exchange(): the old one is still live
+        } else {
+            fs::remove_all(fresh, ec); // a second name for `live`, from a rollback that was stopped
+            ok = exchange(saved, live, fresh, retryMs, error) && ok;
         }
     }
     if (ok) {
@@ -699,6 +816,12 @@ bool roll_back(const Layout& layout, Journal& j, const std::string& reason, int 
         std::string journalError;
         if (!save_journal(layout, j, journalError)) {
             std::fprintf(stderr, "mppm: update: %s\n", journalError.c_str());
+            // Without a journal the next start only cleans up. An old one would undo it all again.
+            fs::remove(work / "journal", ec);
+            if (ec) {
+                error = journalError;
+                ok    = false;
+            }
         }
     }
     return ok;

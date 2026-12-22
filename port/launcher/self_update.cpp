@@ -22,6 +22,7 @@
 #include <iterator>
 #include <optional>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -287,7 +288,9 @@ std::string download_failure(const borealis::http::Result& r) {
 } // namespace
 
 void on_process_start() {
-    if (update_check::managed() || update_check::in_flatpak() || layout().package == core::Package::None) {
+    using update_check::Manager;
+    const Manager manager = update_check::manager();
+    if (manager == Manager::Package || update_check::in_flatpak() || layout().package == core::Package::None) {
         return;
     }
     std::error_code ec;
@@ -297,7 +300,27 @@ void on_process_start() {
     std::string error;
     core::Journal journal = core::load_journal(layout(), &error);
     sUpdatedAtStart = journal.stage != core::Stage::None;
-    if (!sLock.try_acquire(layout())) {
+    bool locked = sLock.try_acquire(layout());
+    // Another process is replacing the files right now, or may be about to: don't run on half of them. When
+    // it only has an update ready, this start goes on after a moment.
+    bool waited = false;
+    for (int ms = 0; !locked && ((journal.stage == core::Stage::Swapping && ms < 60000) ||
+                                    (journal.stage == core::Stage::Ready && ms < 1500)); ms += 100) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        locked  = sLock.try_acquire(layout());
+        journal = core::load_journal(layout());
+        waited  = waited || journal.stage == core::Stage::Swapping || journal.stage == core::Stage::Trial;
+    }
+    if (locked) {
+        error.clear();
+        journal = core::load_journal(layout(), &error); // it may have changed before the lock was taken
+    } else if (journal.stage == core::Stage::Swapping) {
+        log("another process is still installing the update");
+        leave(1);
+    } else if (waited) {
+        start_program_and_leave(); // the files under this process are new now
+    }
+    if (!locked) {
         // Another process is downloading, or watches this one come up.
         if (journal.stage == core::Stage::Trial) {
             sTrial        = true;
@@ -307,6 +330,11 @@ void on_process_start() {
     }
     if (!error.empty()) {
         log(error);
+        journal = core::journal_from_old(layout()); // old files that were moved away go back
+    }
+    if (manager != Manager::None && journal.stage != core::Stage::Swapping && journal.stage != core::Stage::RolledBack) {
+        sLock.release(); // RecompLauncher installs; only a half-replaced copy is still put right here
+        return;
     }
     switch (journal.stage) {
     case core::Stage::Ready:

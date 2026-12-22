@@ -61,8 +61,10 @@ The update goes back to the old version when
 
 The start menu then says what happened.
 
-Between the two renames of the program file itself there is a moment without a program. If the
-computer loses power exactly then, the old one is in `.moonsprout-update/old/`.
+Each file is replaced in one step, so none is ever missing, and a file is on the disk before the journal
+says so. Two cases can still need a hand, if the computer stops at exactly that moment: between the last
+DLLs and the program (an old program may not start with a new DLL), and on FAT or exFAT, where a file takes
+two renames. The old files are then in `.moonsprout-update/old/`: move them back beside the program.
 
 ## What is never touched
 
