@@ -471,7 +471,7 @@ void VsGameSection::loadVsStageList()
 
 	RamStream stream(file, -1);
 	stream.setMode(STREAM_MODE_TEXT, 1);
-	mVsStageList->read(stream);
+	mVsStageList->read(stream); PC_ONLY(p2_vs_arenas_append(this);) // PC: a mod's arenas come after the disc's stages
 }
 
 /**

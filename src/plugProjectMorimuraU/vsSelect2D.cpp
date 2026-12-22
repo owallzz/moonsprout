@@ -708,7 +708,7 @@ void TVsSelect::doCreate(JKRArchive* arc)
 	mBluePodScreen->addAnim("blue_pod.btp");
 
 	mStageCount    = mDispMember->mStageCount;
-	mLevelTextures = new ResTIMG*[mStageCount];
+	mLevelTextures = new ResTIMG*[PC_SWITCH(VS_Stage_Count + p2_vs_arena_count(), mStageCount)]; // PC: indexed by course id, not by list place
 
 	if (mIsSection) {
 		something = randFloat() * mStageCount;
@@ -728,7 +728,8 @@ void TVsSelect::doCreate(JKRArchive* arc)
 	const char* texNames[VS_Stage_Count]
 	    = { "timg/otegaru.bti",  "timg/ujyaujya.bti", "timg/hirobiro.bti", "timg/karakuchi.bti", "timg/semai.bti",
 	        "timg/hiyahiya.bti", "timg/nobinobi.bti", "timg/kakukaku.bti", "timg/meiro.bti",     "timg/tile.bti" };
-	for (int i = 0; i < mStageCount; i++) {
+	PC_ONLY(for (int i = 0; i < p2_vs_arena_count(); i++) { mLevelTextures[VS_Stage_Count + i] = p2_vs_arena(i)->picture ? (ResTIMG*)p2_vs_arena(i)->picture : JKRGetArchiveImageResource(mArchive, "timg/loozy_icon.bti"); })
+	for (int i = 0; i < PC_SWITCH(VS_Stage_Count, mStageCount); i++) {
 		mLevelTextures[i] = JKRGetArchiveImageResource(mVsSelectTextureArc, texNames[i]);
 
 		// Use louie face as a default if level icon not found
@@ -1769,7 +1770,7 @@ u64 TVsSelect::getNameID(int id)
 #else
 	P2ASSERTLINE(2226, id <= getIdMax());
 #endif
-	int course = getCourseID(id);
+	int course = getCourseID(id); PC_ONLY(if (p2_vs_arena_name_id(course)) { return p2_vs_arena_name_id(course); }) // PC: a mod's arena
 	return mMesgData->getMsgID(course - 1);
 }
 

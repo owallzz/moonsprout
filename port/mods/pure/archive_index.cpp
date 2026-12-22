@@ -187,6 +187,35 @@ bool yaz0_decode(const uint8_t* src, size_t n, std::vector<uint8_t>& out, std::s
     return true;
 }
 
+bool rarc_file(const uint8_t* data, size_t n, uint32_t fileIndex, std::vector<uint8_t>& out)
+{
+    out.clear();
+    if (data == nullptr || n < 0x20) {
+        return false;
+    }
+    const uint64_t info = be32(data + 0x08);
+    if (info > n || n - info < kInfoSize || fileIndex >= be32(data + info + 0x08)) {
+        return false;
+    }
+    const uint64_t entry = info + be32(data + info + 0x0C) + uint64_t(fileIndex) * kFileEntrySize;
+    if (entry > n || n - entry < kFileEntrySize) {
+        return false;
+    }
+    if ((data[entry + 0x04] & 0x02) != 0) {
+        return false; // a folder
+    }
+    const uint64_t start = info + be32(data + 0x0C) + be32(data + entry + 0x08);
+    const uint64_t size = be32(data + entry + 0x0C);
+    if (start > n || size > n - start) {
+        return false;
+    }
+    if (is_yaz0(data + start, size_t(size))) {
+        return yaz0_decode(data + start, size_t(size), out);
+    }
+    out.assign(data + start, data + start + size);
+    return true;
+}
+
 uint64_t info_key(const void* raw, size_t avail)
 {
     if (raw == nullptr || avail < kInfoSize) {

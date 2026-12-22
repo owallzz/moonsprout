@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "author": "Moonsprout",
   "description": "A Challenge Mode cave with a boss on every floor: ten bosses in a row, one squad, one clock. It takes the place of the fifth course in the list while it is on.",
+  "mppm": ">=0.1",
+  "affects": "gameplay",
   "files": [
     "files/user/Mukki/mapunits/caveinfo/boss_rush.txt",
     "files/user/mppm/challenge/course_05.json"

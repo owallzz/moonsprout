@@ -1,4 +1,5 @@
 // The Randomizer settings for port/rando/rando.cpp (docs/RANDOMIZER.md).
+#include "presets.hpp"
 #include "settings.hpp"
 
 #include <mppm/launcher.hpp>
@@ -16,6 +17,7 @@ RandoSettings rando_settings() {
     out.layouts = r.layouts.get();
     out.onions = r.onions.get();
     out.permalink = r.permalink.get();
+    out.race = presets::race() != nullptr;
     return out;
 }
 

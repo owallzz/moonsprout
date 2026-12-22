@@ -832,7 +832,8 @@ void ModsWindow::build_mod(Pane& pane, size_t index) {
             ++total;
             if (lines.size() < kMaxConflictLines) {
                 // A mod that replaces the whole archive takes part in its inner files' conflicts.
-                const char* note = conflict.archiveMod.empty()      ? ""
+                const char* note = conflict.onTop && loser == conflict.losers.front() ? " (scales its numbers)"
+                                   : conflict.archiveMod.empty()      ? ""
                                    : conflict.archiveMod == conflict.winner ? " (whole archive)"
                                    : conflict.archiveMod == loser          ? " (on top of the whole archive)"
                                                                            : "";

@@ -29,6 +29,8 @@ inline auto p2_mod(A a, B b) -> decltype(a % b)
 #include "p2_config.h"
 // Widescreen state (k, 2D remap) for the game's viewport, camera and 2D edits (ASPECT.md 5).
 #include "p2_wide.h"
+// 2-Player Battle arenas added by a mod.
+#include "p2_vs_arenas.h"
 
 // Whether the JAudio system runs (port/audio). Latches gP2Config.audioEnabled (audio.enabled,
 // MPPM_AUDIO=0) on first use, which is why that setting needs a restart.

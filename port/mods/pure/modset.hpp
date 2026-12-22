@@ -3,6 +3,7 @@
 // hashes (design 4.1, 4.5, 4.7, 4.8). Pure: no Aurora, SDL or p2_net (the build id is a parameter).
 
 #include "p2_mods.hpp"
+#include "scale.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,8 @@ struct FileRec {
 	uint64_t size = 0;
 	bool hashed   = false;   // read and hashed by the scan
 	Hash sha{};
+	std::vector<ScaleValue> scale; // not empty: no file on disk; the mount multiplies these numbers in
+	                               // the file below it, and size and sha are of scale_rule_text
 };
 
 // A Scan plus the file records of each mod (files[i] belongs to scan.mods[i]).
@@ -48,6 +51,8 @@ struct ScanOptions {
 	                        // and size only (the mount)
 	std::filesystem::path bundledDir; // the mods that come with the game, one folder per mod like the
 	                        // mods folder (load_order.txt there is not read); empty or missing: none
+	bool namesOnly = false; // read no file content at all except the arena list: enough for
+	                        // Scan::arenas; the hashes mean nothing
 };
 
 // Reads the mods folder `dir` (design 4.1-4.6, 4.8) and the bundled mods (options.bundledDir). A
@@ -84,6 +89,7 @@ std::string archive_of_key(std::string_view key);
 struct KeyedMod {
 	std::string id;
 	std::vector<std::string> keys;
+	std::vector<std::string> scaled; // ModInfo::scaledKeys, sorted
 };
 
 // Which mod's file is used for each key, the mods given in load order (README 5 and 6): the last

@@ -2,6 +2,7 @@
 #include "validate.hpp"
 
 #include "course.hpp"
+#include "arenas.hpp"
 
 #include <cstring>
 
@@ -114,6 +115,13 @@ void validate_file(const std::string& key, const std::string& entry, const uint8
 		issues.push_back({Severity::Error, entry, "A Challenge course file is named course_01.json to course_30.json."});
 	} else if (std::string why; course > 0 && !parse_course(text, &why)) {
 		issues.push_back({Severity::Error, entry, why});
+	}
+	if (key == kArenaListKey) {
+		for (std::string& e : parse_arenas(text).errors) issues.push_back({Severity::Error, entry, std::move(e)});
+	}
+	if (loose && key.compare(0, 14, "/user/mppm/vs/") == 0 && ends_with(key, ".bti")) {
+		const std::string problem = check_picture(data, size);
+		if (!problem.empty()) issues.push_back({Severity::Error, entry, problem});
 	}
 
 	if (loose && (ends_with(key, ".szs") || ends_with(key, ".arc"))) {

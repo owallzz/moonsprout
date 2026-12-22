@@ -1,0 +1,30 @@
+{
+  "id": "battle-arenas",
+  "name": "Battle Arenas",
+  "version": "1.0.0",
+  "author": "Moonsprout",
+  "description": "Six more maps for 2-Player Battle, after the original ten: Crossroads, Twin Lanes, Short Fuse, Toy Box, Four Corners and Hedge Maze. Both sides of every map are the same. To use them online, both players need this mod on.",
+  "mppm": ">=0.1",
+  "affects": "gameplay",
+  "files": [
+    "files/user/Abe/vs/mppm_crossroads_edit.txt",
+    "files/user/Abe/vs/mppm_four_corners_edit.txt",
+    "files/user/Abe/vs/mppm_hedge_maze_edit.txt",
+    "files/user/Abe/vs/mppm_short_fuse_edit.txt",
+    "files/user/Abe/vs/mppm_toy_box_edit.txt",
+    "files/user/Abe/vs/mppm_twin_lanes_edit.txt",
+    "files/user/Mukki/mapunits/caveinfo/mppm_crossroads.txt",
+    "files/user/Mukki/mapunits/caveinfo/mppm_four_corners.txt",
+    "files/user/Mukki/mapunits/caveinfo/mppm_hedge_maze.txt",
+    "files/user/Mukki/mapunits/caveinfo/mppm_short_fuse.txt",
+    "files/user/Mukki/mapunits/caveinfo/mppm_toy_box.txt",
+    "files/user/Mukki/mapunits/caveinfo/mppm_twin_lanes.txt",
+    "files/user/mppm/vs/arenas.json",
+    "files/user/mppm/vs/crossroads.bti",
+    "files/user/mppm/vs/four_corners.bti",
+    "files/user/mppm/vs/hedge_maze.bti",
+    "files/user/mppm/vs/short_fuse.bti",
+    "files/user/mppm/vs/toy_box.bti",
+    "files/user/mppm/vs/twin_lanes.bti"
+  ]
+}
