@@ -660,6 +660,7 @@ bool var_modified(const VarBase& var) {
     check(static_cast<HudLayout*>(nullptr));
     check(static_cast<HudMaxAspect*>(nullptr));
     check(static_cast<LogLevel*>(nullptr));
+    check(static_cast<GyroButton*>(nullptr));
     return result;
 }
 

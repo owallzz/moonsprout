@@ -31,6 +31,7 @@
 #include <cstdlib>
 
 extern "C" int p2_game_field_play(void); // port/game/pad_menu_layout.cpp
+extern "C" int p2_game_in_field(void);   // the same file
 
 namespace {
 
@@ -166,7 +167,7 @@ void aim_gyro(PADStatus& pad, int port, const P2GyroAim& gyro)
 	p2gyro::Pointer& pointer = sGyroPointer[port];
 	Game::Navi* navi         = navi_for_port(port);
 	if (navi == nullptr) {
-		pointer.recentre(); // a new area, or this player has no captain: start afresh
+		pointer.recentre(); // this player has no captain: start afresh with the next one
 		return;
 	}
 	if (pad.err != PAD_ERR_NONE || Game::naviMgr->mNaviParms == nullptr) {
@@ -177,9 +178,23 @@ void aim_gyro(PADStatus& pad, int port, const P2GyroAim& gyro)
 	if (!camera_rect(camera, x0, y0, x1, y1)) {
 		return;
 	}
+	Matrixf* view = camera->getViewMatrix(false);
+	if (view == nullptr) {
+		return;
+	}
+	const Vector3f naviPos = navi->getPosition();
+	const float maxRadius  = Game::naviMgr->mNaviParms->mNaviParms.mMaxCursorMoveRadius();
 	const p2gyro::Pointer before = pointer;
-	if (gyro.recentre) {
+	if (gyro.recentre || !pointer.placed) {
+		// Just ahead of the captain: half the cursor's reach.
 		pointer.recentre();
+		float point[3] = { 0.0f, naviPos.y, 0.0f };
+		float ndcX = 0.0f, ndcY = 0.0f;
+		p2gyro::rest_point(view->mMatrix.mtxView, naviPos.x, naviPos.z, maxRadius * 0.5f, point[0], point[2]);
+		if (p2pointer::project(view->mMatrix.mtxView, camera->mViewAngle, camera->mAspectRatio, point, ndcX, ndcY)) {
+			pointer.set((ndcX + 1.0f) * 0.5f, (1.0f - ndcY) * 0.5f);
+			pointer.placed = true;
+		}
 	} else {
 		pointer.move(gyro.right, gyro.up, camera->mAspectRatio);
 	}
@@ -194,8 +209,6 @@ void aim_gyro(PADStatus& pad, int port, const P2GyroAim& gyro)
 			}
 		}
 	}
-	const Vector3f naviPos = navi->getPosition();
-	const float maxRadius  = Game::naviMgr->mNaviParms->mNaviParms.mMaxCursorMoveRadius();
 	const float dx         = ground.x - naviPos.x;
 	const float dz         = ground.z - naviPos.z;
 	const p2pointer::Packed packed = p2pointer::pack(dx, dz, maxRadius);
@@ -209,7 +222,7 @@ void aim_gyro(PADStatus& pad, int port, const P2GyroAim& gyro)
 		const float k        = maxRadius / distance;
 		const float point[3] = { naviPos.x + dx * k, ground.y, naviPos.z + dz * k };
 		float ndcX = 0.0f, ndcY = 0.0f;
-		if (p2pointer::project(camera->getViewMatrix(false)->mMatrix.mtxView, camera->mViewAngle, camera->mAspectRatio, point, ndcX, ndcY)) {
+		if (p2pointer::project(view->mMatrix.mtxView, camera->mViewAngle, camera->mAspectRatio, point, ndcX, ndcY)) {
 			pointer.set((ndcX + 1.0f) * 0.5f, (1.0f - ndcY) * 0.5f);
 		}
 	}
@@ -242,10 +255,16 @@ extern "C" void p2_game_pointer_aim(PADStatus* status)
 	// Read on every call, so a turn made in a menu or a cutscene does not add up for later.
 	P2GyroAim gyro[PAD_MAX_CONTROLLERS];
 	bool gyroOn[PAD_MAX_CONTROLLERS];
-	bool any = false;
+	bool any           = false;
+	const bool inField = p2_game_in_field() != 0;
 	for (int port = 0; port < PAD_MAX_CONTROLLERS; ++port) {
 		gyroOn[port] = p2_host_gyro_aim(port, &gyro[port]) != 0;
 		any |= gyroOn[port];
+		if (!inField || gyro[port].fresh) {
+			// A new level or a new controller: the cursor starts ahead of the captain.
+			sGyroPointer[port].recentre();
+			sAimOwner[port] = p2gyro::Owner();
+		}
 	}
 	float fx = 0.0f, fy = 0.0f;
 	int mousePort    = 0;

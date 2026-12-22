@@ -98,19 +98,21 @@ private:
 
 // A player's pointer, as fractions of their view (0..1, +Y down).
 struct Pointer {
-    // Recentred: a little above the middle, which is the ground just ahead of the captain.
+    // Until the game has placed it (rest_point), the middle.
     static constexpr float kRestX = 0.5f;
-    static constexpr float kRestY = 0.4f;
+    static constexpr float kRestY = 0.5f;
     // At 100% a 30 degree turn crosses the view.
     static constexpr float kWidthsPerRadian = 1.909859f;
 
     float x = kRestX;
     float y = kRestY;
+    bool placed = false; // false: the game puts it just ahead of the captain before the next use
 
     void recentre()
     {
-        x = kRestX;
-        y = kRestY;
+        x      = kRestX;
+        y      = kRestY;
+        placed = false;
     }
 
     // right, up: radians. aspect: the view's width / height, so both directions feel the same.
@@ -132,6 +134,19 @@ private:
     static float clamp01(float v) { return v < 0.0f ? 0.0f : v > kEdge ? kEdge : v; }
     static constexpr float kEdge = 0.9999f; // the picture is 0 <= f < 1
 };
+
+// Where a recentred cursor goes: `distance` from the captain, away from the camera (view: its 3x4
+// view matrix). The camera's up and forward axes point the same way along the ground, and at least
+// one of them is never vertical.
+inline void rest_point(const float view[3][4], float captainX, float captainZ, float distance, float& x, float& z)
+{
+    const float fx  = view[1][0] - view[2][0];
+    const float fz  = view[1][2] - view[2][2];
+    const float len = std::sqrt(fx * fx + fz * fz);
+    const float k   = len > 1.0e-4f ? distance / len : 0.0f;
+    x               = captainX + fx * k;
+    z               = captainZ + fz * k;
+}
 
 // Which of the mouse and the gyro aims for a player who has both: the one that moved last.
 class Owner {
@@ -170,6 +185,7 @@ typedef struct P2GyroAim {
     float right;  // radians turned since the last read, times the sensitivity
     float up;
     int recentre; // the recentre button went down
+    int fresh;    // the gyro takes the cursor from this read on: its first turn, or a new controller
     int moved;    // the controller really turned (more than a hand's tremor)
 } P2GyroAim;
 

@@ -13,6 +13,7 @@
 #include "ui/ui.hpp"
 
 #include <p2_gyro_aim.h>
+#include <p2_net.h>
 
 #include <dolphin/pad.h>
 
@@ -30,8 +31,10 @@ namespace {
 
 struct Player {
     SDL_JoystickID id = 0; // the controller whose gyro this is, 0 = none
+    SDL_SensorType sensor = SDL_SENSOR_INVALID;
     p2gyro::Integrator motion;
     Uint64 lastStamp     = 0;
+    bool sensorClock     = false; // lastStamp is the sensor's own, not SDL's
     Uint64 lastRead      = 0;
     float turned         = 0.0f; // until engaged
     bool engaged         = false;
@@ -114,6 +117,17 @@ SDL_Gamepad* gamepad_for_port(int port) {
     return index < 0 ? nullptr : PADGetSDLGamepadForIndex(static_cast<u32>(index));
 }
 
+// The controller's gyro: a pair of Joy-Cons has one in each half and none of its own, so the right
+// one aims, as in Nintendo's games.
+SDL_SensorType gyro_of(SDL_Gamepad* gamepad) {
+    for (const SDL_SensorType type : {SDL_SENSOR_GYRO, SDL_SENSOR_GYRO_R, SDL_SENSOR_GYRO_L}) {
+        if (gamepad != nullptr && SDL_GamepadHasSensor(gamepad, type)) {
+            return type;
+        }
+    }
+    return SDL_SENSOR_INVALID;
+}
+
 // Whether the button set for recentring or holding is down. One the player's own layout gives to a
 // GameCube input keeps that job and does nothing here.
 bool button_down(int port, SDL_Gamepad* gamepad, mppm::GyroButton choice) {
@@ -147,17 +161,42 @@ bool button_down(int port, SDL_Gamepad* gamepad, mppm::GyroButton choice) {
             return false;
         }
     }
+    const PADAxisMapping* axes = PADGetAxisMappings(static_cast<u32>(port), &count);
+    for (u32 i = 0; axes != nullptr && i < count; ++i) {
+        if (axes[i].nativeAxis.nativeAxis < 0 && axes[i].nativeButton == static_cast<s32>(button)) {
+            return false;
+        }
+    }
     return true;
 }
 
 // The gyros are off unless in use: they cost a wireless controller battery.
 void release(int port) {
-    Player& player = sPlayers[port];
-    if (player.id != 0) {
-        if (SDL_Gamepad* gamepad = SDL_GetGamepadFromID(player.id)) {
-            SDL_SetGamepadSensorEnabled(gamepad, SDL_SENSOR_GYRO, false);
+    const SDL_JoystickID id     = sPlayers[port].id;
+    const SDL_SensorType sensor = sPlayers[port].sensor;
+    if (id == 0) {
+        return;
+    }
+    sPlayers[port] = Player{};
+    for (const Player& other : sPlayers) {
+        if (other.id == id) {
+            return; // the controller changed ports, and its new player is using the gyro
         }
-        player = Player{};
+    }
+    if (SDL_Gamepad* gamepad = SDL_GetGamepadFromID(id)) {
+        SDL_SetGamepadSensorEnabled(gamepad, sensor, false);
+    }
+}
+
+// Samples still in SDL's queue: the pads are read late in the tick, after the last event poll, so
+// these belong to this read (and to the buttons as they are now). Taken out, so none counts twice.
+void drain_events() {
+    SDL_Event events[32];
+    int count = 0;
+    while ((count = SDL_PeepEvents(events, 32, SDL_GETEVENT, SDL_EVENT_GAMEPAD_SENSOR_UPDATE, SDL_EVENT_GAMEPAD_SENSOR_UPDATE)) > 0) {
+        for (int i = 0; i < count; ++i) {
+            mppm::gyro_aim::handle_event(events[i]);
+        }
     }
 }
 
@@ -166,18 +205,20 @@ void release(int port) {
 namespace mppm::gyro_aim {
 
 void handle_event(const SDL_Event& event) {
-    if (event.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE || event.gsensor.sensor != SDL_SENSOR_GYRO) {
+    if (event.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE) {
         return;
     }
     for (Player& player : sPlayers) {
-        if (player.id == 0 || player.id != event.gsensor.which) {
+        if (player.id == 0 || player.id != event.gsensor.which || event.gsensor.sensor != player.sensor) {
             continue;
         }
-        const Uint64 stamp = event.gsensor.sensor_timestamp != 0 ? event.gsensor.sensor_timestamp : event.gsensor.timestamp;
-        const float dt     = player.lastStamp != 0 && stamp > player.lastStamp
+        const bool sensorClock = event.gsensor.sensor_timestamp != 0;
+        const Uint64 stamp     = sensorClock ? event.gsensor.sensor_timestamp : event.gsensor.timestamp;
+        const float dt     = player.lastStamp != 0 && sensorClock == player.sensorClock && stamp > player.lastStamp
                                  ? static_cast<float>(static_cast<double>(stamp - player.lastStamp) * 1.0e-9)
                                  : 0.0f;
         player.lastStamp   = stamp;
+        player.sensorClock = sensorClock;
         player.motion.add(event.gsensor.data[0], event.gsensor.data[1], dt);
         return;
     }
@@ -191,7 +232,7 @@ extern "C" int p2_host_gyro_aim(int port, P2GyroAim* out) {
         return 0;
     }
     const auto& input = mppm::settings().input;
-    if (!input.gyroAim.get()) {
+    if (!input.gyroAim.get() || p2_net_online()) { // online games use Classic aim (p2_pointer_aim.h)
         release(port);
         return 0;
     }
@@ -201,18 +242,20 @@ extern "C" int p2_host_gyro_aim(int port, P2GyroAim* out) {
 
     Player& player       = sPlayers[port];
     SDL_Gamepad* gamepad = gamepad_for_port(port);
-    const SDL_JoystickID id =
-        gamepad != nullptr && SDL_GamepadHasSensor(gamepad, SDL_SENSOR_GYRO) ? SDL_GetGamepadID(gamepad) : 0;
+    const SDL_SensorType sensor = gyro_of(gamepad);
+    const SDL_JoystickID id     = sensor != SDL_SENSOR_INVALID ? SDL_GetGamepadID(gamepad) : 0;
     if (id != player.id) {
         release(port);
-        if (id != 0 && SDL_SetGamepadSensorEnabled(gamepad, SDL_SENSOR_GYRO, true)) {
-            player.id = id;
+        if (id != 0 && SDL_SetGamepadSensorEnabled(gamepad, sensor, true)) {
+            player.id     = id;
+            player.sensor = sensor;
         }
     }
     if (player.id == 0) {
         return 0;
     }
 
+    drain_events();
     float right = 0.0f;
     float up    = 0.0f;
     player.motion.take(right, up);
@@ -238,6 +281,7 @@ extern "C" int p2_host_gyro_aim(int port, P2GyroAim* out) {
         if (!player.engaged) {
             return 0;
         }
+        out->fresh = 1;
     }
     const float scale = static_cast<float>(input.gyroSensitivity.get()) / 100.0f;
     out->right        = right * scale;

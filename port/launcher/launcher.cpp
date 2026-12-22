@@ -371,12 +371,12 @@ void handle_event(const SDL_Event& event) {
             return;
         }
     }
+    gyro_aim::handle_event(event);
     if (sInitialized) {
         if (event.type >= SDL_EVENT_DROP_FILE && event.type <= SDL_EVENT_DROP_POSITION) {
             handle_drop(event);
         }
         menu_mouse::handle_event(event);
-        gyro_aim::handle_event(event);
         integration::handle_event(event);
         ui::handle_event(event);
     }

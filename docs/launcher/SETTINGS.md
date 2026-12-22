@@ -690,8 +690,9 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   controller lying still for a second and damps motion under 2 degrees a second. Game
   `M:port/game/pointer_aim.cpp` moves the pointer and then does what it does for the mouse: ray to
   the ground, offset packed into `analogA` / `analogB` before `p2_net_exchange`. So the net class,
-  replays and the online limit are those of Pointer Aim. The pointer stops where the cursor's reach
-  ends, so turning back answers at once.
+  replays and the online limit are those of Pointer Aim, and the sensors stay off during an online
+  match. The pointer starts ahead of the captain in every level and stops where the cursor's reach
+  ends, so turning back answers at once. Of a pair of Joy-Cons, the right one aims.
 - The gyro takes the cursor once the controller has been turned about 3 degrees (or recentred), so one
   left on a table leaves Classic aim alone. A player with both a mouse (Pointer Aim) and a gyro aims
   with whichever moved last.

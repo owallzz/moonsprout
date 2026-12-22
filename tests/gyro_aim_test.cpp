@@ -74,6 +74,7 @@ void test_pointer()
     using p2gyro::Pointer;
     Pointer p;
     check(p.x == Pointer::kRestX && p.y == Pointer::kRestY, "starts recentred");
+    check(!p.placed, "and for the game to place");
     p.set(0.0f, 0.5f);
     p.move(30.0f * 0.01745329f, 0.0f, 1.5f);
     check(p.x > 0.99f && near(p.y, 0.5f, 1.0e-5f), "30 degrees cross the view");
@@ -117,6 +118,11 @@ void test_project()
     const float point[3] = {x, 5.0f, z};
     check(p2pointer::project(view, 30.0f, 1.6f, point, nx, ny) && near(nx, 0.4f, 1.0e-3f) && near(ny, -0.3f, 1.0e-3f),
           "project undoes picture_ray");
+    p2gyro::rest_point(view, 10.0f, 20.0f, 50.0f, x, z);
+    check(near(x, 10.0f, 1.0e-3f) && near(z, -30.0f, 1.0e-3f), "a recentred cursor is ahead, away from the camera");
+    const float down[3][4] = {{1, 0, 0, 0}, {0, 0, -1, 0}, {0, 1, 0, 0}}; // looking straight down
+    p2gyro::rest_point(down, 0.0f, 0.0f, 50.0f, x, z);
+    check(near(x, 0.0f, 1.0e-3f) && near(z, -50.0f, 1.0e-3f), "also from straight above");
     const float behind[3] = {0.0f, 100.0f, 400.0f};
     check(!p2pointer::project(view, 30.0f, 1.6f, behind, nx, ny), "nothing behind the camera");
 }
