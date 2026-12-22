@@ -7,12 +7,15 @@
 //   pluck:tap    the same, A tapped four times a second
 //   water:follow the captain walks into the water with Reds and Blues in the group
 //   water:throw  Reds thrown from the shore into the water; water:throwblue the same with Blues
+//   chain        a Pikmin with one pellet at hand and another out of its usual reach
 //
 // A check sets its scene up once the captain can move, plays pad input, and ends the run with
 // `mppm: modern: RESULT <check> <setting on or off> PASS|FAIL <what happened>`: PASS when the
 // setting, on or off, did what it should. Exit code 0 or 10, as the story test.
 
 #include "Game/Entities/ItemPikihead.h"
+#include "Game/Entities/ItemOnyon.h"
+#include "Game/Entities/PelletNumber.h"
 #include "Game/GameSystem.h"
 #include "Game/MapMgr.h"
 #include "Game/MoviePlayer.h"
@@ -20,6 +23,7 @@
 #include "Game/NaviState.h"
 #include "Game/Piki.h"
 #include "Game/PikiMgr.h"
+#include "Game/pelletMgr.h"
 #include "Iterator.h"
 #include "PikiAI.h"
 #include "Dolphin/pad.h"
@@ -236,6 +240,60 @@ void check_water(PADStatus* st, const char* what)
 	result(on, stays ? wet == 0 : wet > 0, "%d of %d %s landed in the water", wet, kGroup, blue ? "Blues" : "Reds");
 }
 
+// ---- task chaining -------------------------------------------------------------------------------
+
+Game::Pellet* make_pellet(int size, Vector3f pos)
+{
+	Game::PelletNumberInitArg arg(size, PELCOLOR_RED);
+	Game::Pellet* pellet = Game::pelletMgr->birth(&arg);
+	if (pellet == nullptr) return nullptr;
+	put_on_floor(pos);
+	pos.y += 10.0f;
+	pellet->setPosition(pos, false);
+	return pellet;
+}
+
+// One Red next to a pellet, a second one farther from the Onion than the Pikmin looks by itself.
+void check_chain()
+{
+	static Game::Pellet* sFar;
+	static Vector3f sFarPos;
+	const bool on = gP2Config.taskChaining != 0;
+	if (sTick == 0) {
+		Game::Onyon* onyon = Game::ItemOnyon::mgr->getOnyon(Game::Red);
+		if (onyon == nullptr) result(on, false, "no red Onion");
+		const Vector3f goal = onyon->getGoalPos();
+		// Two directions with level ground, a quarter turn or more apart.
+		float dirs[2];
+		int found = 0;
+		for (int i = 0; i < 16 && found < 2; i++) {
+			const float a = 6.2831853f * (float)i / 16.0f;
+			if (found == 1 && a - dirs[0] < 1.5f) continue;
+			bool level = true;
+			for (float r = 40.0f; level && r <= 200.0f; r += 20.0f) level = fabsf(p2_modern_floor(goal.x + r * sinf(a), goal.y, goal.z + r * cosf(a)) - goal.y) < 25.0f;
+			if (level) dirs[found++] = a;
+		}
+		if (found < 2) result(on, false, "no level ground by the Onion");
+		Vector3f near(goal.x + 100.0f * sinf(dirs[0]), goal.y, goal.z + 100.0f * cosf(dirs[0]));
+		sFarPos = Vector3f(goal.x + 180.0f * sinf(dirs[1]), goal.y, goal.z + 180.0f * cosf(dirs[1]));
+		if (make_pellet(PELLET_NUMBER_ONE, near) == nullptr) result(on, false, "no pellet made");
+		sFar = make_pellet(PELLET_NUMBER_ONE, sFarPos);
+		if (sFar == nullptr) result(on, false, "no pellet made");
+		near.x += 20.0f;
+		make_piki(Game::Red, near, nullptr);
+		return;
+	}
+	static long sMoved = -1;
+	if (sMoved < 0 && sTick > 60) {
+		const Vector3f pos = sFar->getPosition();
+		const float dx = pos.x - sFarPos.x, dz = pos.z - sFarPos.z;
+		if (!sFar->isAlive() || dx * dx + dz * dz > 900.0f) sMoved = sTick;
+	}
+	if (sMoved >= 0 || sTick >= 1500) {
+		result(on, on == (sMoved >= 0), "the far pellet %s (tick %ld)", sMoved >= 0 ? "was picked up" : "stayed where it was", sTick);
+	}
+}
+
 } // namespace
 
 extern "C" int p2_modern_test_pad(PADStatus* st)
@@ -262,6 +320,8 @@ extern "C" int p2_modern_test_pad(PADStatus* st)
 		check_pluck(st, false);
 	} else if (strncmp(sCheck, "water:", 6) == 0) {
 		check_water(st, sCheck + 6);
+	} else if (strcmp(sCheck, "chain") == 0) {
+		check_chain();
 	} else {
 		fprintf(stderr, "mppm: modern: bad MPPM_MODERN_TEST '%s'; ignored\n", sCheck);
 		sCheck = nullptr;

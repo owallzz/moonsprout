@@ -30,6 +30,7 @@ typedef struct P2Config {
 	int caveSaves;          /* 0 = save before every floor (original), 1 = only on entering a cave, 2 = never (game.caveSaves) */
 	int fastPluck;          /* Modern Controls: quicker pulls, and A held goes on to the next sprout (game.fastPluck) */
 	int bluesOnlyInWater;    /* only Pikmin that swim are led or thrown into water (game.bluesOnlyInWater) */
+	int taskChaining;        /* idle Pikmin go on to the next job of the same kind (game.taskChaining) */
 	int hideHud;            /* hide the in-game HUD (interface.hideHud) */
 	/* boot-time */
 	int cardFileType;       /* CARDFileType: 0 CARD_RAWIMAGE, 1 CARD_GCIFOLDER (backend.cardFileType) */

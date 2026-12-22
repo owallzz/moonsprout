@@ -55,6 +55,7 @@ extern "C" P2Config gP2Config = {
 	/* caveSaves */ 0,
 	/* fastPluck */ 0,
 	/* bluesOnlyInWater */ 0,
+	/* taskChaining */ 0,
 	/* hideHud */ 0,
 	/* cardFileType */ CARD_GCIFOLDER,
 	/* audioEnabled */ 1,

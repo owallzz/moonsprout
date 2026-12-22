@@ -238,6 +238,7 @@ struct Settings {
         // Modern Controls: change how the game plays, so off by default and never in a preset.
         Var<bool> fastPluck;
         Var<bool> bluesOnlyInWater;
+        Var<bool> taskChaining;
     } game;
 
     // CHEATS (SETTINGS 7).

@@ -775,7 +775,7 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 | Modern Controls | Lock-On and Charge | `game.lockOn` | bool | `false` | | RT | S | later |
 | Modern Controls | Blues Only in Water | `game.bluesOnlyInWater` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Fast Pluck | `game.fastPluck` | bool | `false` | | RT | S | v1.1 |
-| Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | later |
+| Modern Controls | Task Chaining | `game.taskChaining` | bool | `false` | | RT | S | v1.1 |
 | Modern Controls | Free Camera | `game.freeCamera` | bool | `false` | | RT | S | later |
 
 **Pause While Menu Is Open**
@@ -883,6 +883,17 @@ by default, never part of a first-run preset (section 12), and Synced online (se
   that is in the water already is left to the game's rules.
 - Hooks: `NaviThrowWaitState::exec`, `NaviThrowState::onKeyEvent` (`naviState.cpp`), `Piki::update`
   (`piki.cpp`).
+
+**Task Chaining**
+- Help: "When Pikmin finish a job, they look farther around for another of the same kind: something
+  else to carry, the next wall to dig, another enemy. Call them back with the whistle as usual. In an
+  online game the host's choice applies to everyone."
+- For ten seconds after a job ends the search reaches 250 units (150 for enemies; the game's own is 30
+  to 100). Carrying, attacking, walls, bridges, clogs and geysers, weeds and berries count. They do not
+  start on something too heavy for the ones looking, across a step or a drop, or through water that
+  would drown them, and give up when something blocks the way.
+- Hooks: `Brain::exec` and `start` (`aiAction.cpp`), `Piki::checkInvokeAI` (`pikiAI.cpp`),
+  `Piki::onInit` (`piki.cpp`).
 
 Backlog, not specified here: autosave control (`M:src/plugProjectOgawaU/ogObjSave.cpp:65`), HUD
 scale.

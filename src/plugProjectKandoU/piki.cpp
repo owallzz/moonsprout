@@ -131,7 +131,7 @@ int Piki::getCurrActionID()
 void Piki::onInit(CreatureInitArg* initArg)
 {
 	mTekiKillID = -1;
-	mNavi       = nullptr; PC_ONLY(mP2Owner = P2_PIKI_NO_OWNER;)
+	mNavi       = nullptr; PC_ONLY(mP2Owner = P2_PIKI_NO_OWNER; mP2Chain = P2ChainState();)
 	initColor();
 	initFakePiki();
 	setMoveVelocity(true);

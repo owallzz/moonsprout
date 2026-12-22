@@ -133,7 +133,7 @@ A "Modern controls" group in Settings > Gameplay, each a separate toggle, all of
 - **Lock-on and charge:** lock the cursor on a target, then send the group at it.
 - **Blues only in water:** non-Blue Pikmin are not thrown into water, and they stay out of it while following. Shipped as **Blues Only in Water** (`game.bluesOnlyInWater`).
 - **Fast pluck:** the plucking speed-up from the backlog. Shipped as Gameplay → Modern Controls → **Fast Pluck** (`game.fastPluck`, SETTINGS.md 6).
-- **Pikmin AI polish:** task chaining (idle Pikmin pick up the next nearby job of the same kind) and pathfinding fixes for known snags.
+- **Pikmin AI polish:** task chaining (idle Pikmin pick up the next nearby job of the same kind; shipped as **Task Chaining**, `game.taskChaining`) and pathfinding fixes for known snags.
 
 Each is a `PC_ONLY` branch on a `gP2Config` flag, so the matching build is unaffected.
 

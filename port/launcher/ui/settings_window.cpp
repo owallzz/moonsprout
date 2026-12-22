@@ -2105,6 +2105,13 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
                     "are not thrown where they would land in water. Pikmin knocked or blown into water "
                     "still drown. In an online game the host's choice applies to everyone.",
         });
+    rows.toggle(s.game.taskChaining,
+        {
+            .label = "Task Chaining",
+            .help = "When Pikmin finish a job, they look farther around for another of the same kind: "
+                    "something else to carry, the next wall to dig, another enemy. Call them back with "
+                    "the whistle as usual. In an online game the host's choice applies to everyone.",
+        });
 
     rows.section("Startup");
     rows.toggle(s.game.skipBootLogos,
