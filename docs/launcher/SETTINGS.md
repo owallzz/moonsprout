@@ -1069,6 +1069,8 @@ resulting `PADStatus` enters the simulation.
 | Start Menu | Music | `interface.sceneMusic` | enum | `piklopedia` | `piklopedia`, `worldmap`, `challenge`, `hiscore`, `off` | NL | L | v1 |
 | Start Menu | Take-off | `interface.launchAnimation` | enum | `full` | `full` (On), `off`; stored `auto` and `short` read as `full` | RT | L | v1 |
 | mppm | Check for Updates | `interface.checkForUpdates` | bool | `true` (asked on first run) | | RT | L | v1 |
+| mppm | Check for Mod Updates | `mods.checkForUpdates` | bool | `true` | | RT | L | v1 |
+| mppm | Mod List | `mods.indexUrl` | string (trimmed): an `https` address or a file path | `MPPM_DEFAULT_MOD_INDEX_URL` (CMake), the `owallzz/moonsprout-mods` list | env `MPPM_MOD_INDEX_URL` | RT | L | v1 |
 | mppm | Check Now | (button) | | | | | | v1 |
 | Notifications | Controller Messages | `interface.controllerToasts` | bool | `true` | | RT | L | v1 (exists) |
 | Notifications | Menu Reminder | `interface.menuHint` | bool | `true` | | RT | L | v1 |
@@ -1519,7 +1521,8 @@ Save Manager; Esc / B closes it and the focus returns to the item that opened it
 **Mods folder.** `<data>/mods/` (`<data>` = `SDL_GetPrefPath(nullptr, "mppm")`, e.g.
 `~/.local/share/mppm/mods/`), or `--mods-dir` / `MPPM_MODS_DIR`. `--no-mods` / `MPPM_NO_MODS=1`
 turns mods off for the run. Enable states and the order live only in `<mods>/load_order.txt` (top =
-lowest priority, `-<id>` = off); there is no `mods.*` setting.
+lowest priority, `-<id>` = off), never in a setting: `mods.indexUrl` and `mods.checkForUpdates` are only
+about the mod browser.
 
 **Layout** (the Save Manager's shell, section 10): no tab bar; a list pane on the left and the
 selected item on the right, the selection kept across rebuilds. Selecting another item scrolls the
@@ -1619,6 +1622,18 @@ locks it too ("Locked during an online session."); the room shows a member whose
 **Untrusted text.** Names, authors, descriptions, ids and problem messages come from the mods. They
 go into text nodes, or through `ui::escape` when they are part of RML (help notes); a name or a
 description with markup shows as typed.
+
+**Mod browser** (`mod_browser.{hpp,cpp}`, `mod_browser_window.{hpp,cpp}`, `mod_package.{hpp,cpp}`,
+`port/mods/pure/mod_index.{hpp,cpp}`; the list and the checks are in `docs/mods/INDEX.md`). **Browse Mods**
+on the Overview (start menu only) opens a window with the same shell: "Overview" and one entry per
+listed mod (its author, "Installed", "Update available" or "Needs a newer Moonsprout" as the small second
+line), and a Refresh icon button. A mod shows its version, author, size, description, **Install** or
+**Update to v<version>**, and **Open Mod Page**. States of the list: "Loading the mod list…"; empty: "The mod
+list is empty for now. When authors add their mods, they show up here."; failed: the reason and **Try
+Again** (the last good list stays). Installing shows a dialog with the progress and Cancel, then the
+result. In the Mods window a mod with a new version reads "On · Update available" and has an **Update to
+v<version>** button; the Overview counts them. The start menu shows one message per start when there are
+updates.
 
 ## 18. Online
 

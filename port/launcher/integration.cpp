@@ -5,6 +5,7 @@
 
 #include "controller_config.hpp"
 #include "menu_bar.hpp"
+#include "mod_browser.hpp"
 #include "mods_window.hpp"
 #include "online_status_window.hpp"
 #include "online_ui.hpp"
@@ -291,6 +292,7 @@ void set_game_held(bool held) {
 void update() {
     apply_player_leds(false);
     ui::online_ui::update();
+    mod_browser::frame();
 }
 
 void handle_event(const SDL_Event& event) {

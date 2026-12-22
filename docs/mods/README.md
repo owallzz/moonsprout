@@ -238,7 +238,12 @@ to the mod's id), and a `-<id>` line in `load_order.txt` whose folder is missing
 `tools/mods/modhash.py` checks a mods folder without starting the game. It prints the same kind of
 lines and the mods hash. Run it with `python3 -I tools/mods/modhash.py <mods folder>`.
 
-## 11. Example
+## 11. Sharing a mod
+
+Zip the mod folder, host the zip yourself, and add it to the list that **Browse Mods** shows. See
+[INDEX.md](INDEX.md).
+
+## 12. Example
 
 A mod that changes the time limit of the first 2P Battle stage.
 
