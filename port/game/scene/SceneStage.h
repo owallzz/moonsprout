@@ -45,7 +45,7 @@ struct StageInfo {
 	const StageShots* mShots;   // take-off framing for this area, or null for the defaults
 	f32 mGroundDetail = 1.0f;   // strength of the grain over the near ground (SCENE.md 10.4)
 	f32 mAmbientSize  = 1.0f;   // size of the air's particles (Wistful Wild's maple leaves are huge)
-	f32 mAmbientNear  = 95.0f;  // air particles nearer the eye than this are not drawn
+	f32 mAmbientNear  = 135.0f;  // air particles nearer the eye than this are not drawn
 	bool mHidden = false;       // not offered: the area does not hold up from the idle lens (SCENE.md 8.4)
 };
 

@@ -22,8 +22,11 @@ const f32 kFogFar  = 4500.0f;
 // Gameplay lights its characters from high above a camera that looks down on them; seen from the
 // side at knee height they come out dull with the same colours. The scene lifts the key light and
 // the ambient a little so the cast reads as well as it does in play.
-const f32 kKeyGain     = 1.35f;
-const f32 kAmbientGain = 1.6f;
+const f32 kKeyGain     = 1.5f;
+const f32 kAmbientGain = 1.4f;
+// The areas' shadow colour is tuned for a camera far overhead; at this height it hardly shows, and
+// the cast seems to float.
+const f32 kShadowGain  = 1.6f;
 
 Color4 scaled(const Color4& c, f32 gain)
 {
@@ -111,6 +114,8 @@ void SceneLightMgr::setup(Game::GameLightMgrSetting* setting, int timeOfDay, con
 		mAmbientLight.mColor = scaled(c, kAmbientGain);
 		t.mFog.getColor(fog);
 		t.mShadow.getColor(mShadowColor);
+		f32 shadow     = (f32)mShadowColor.a * kShadowGain;
+		mShadowColor.a = shadow > 160.0f ? 160 : (u8)shadow;
 		// The block's own fog range: fog depends on the distance from the eye, so the map gets the
 		// fog gameplay would give the same spots.
 		mFogMgr->mNearZ = t.mFog.mFogParms.mStartZ();

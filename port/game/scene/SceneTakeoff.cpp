@@ -35,29 +35,31 @@ const f32 kDeg = kPi / 180.0f;
 
 // The timeline (SCENE.md 11.1). Times of beats live in kBeats; these are the ones other code
 // reads too.
-const f32 T_Nod      = 0.35f;
-const f32 T_Whistle  = 1.15f;
-const f32 T_Cheer    = 1.95f; // the whistle ends, the Pikmin cheer
-const f32 T_PikiRun  = 2.75f;
-const f32 T_OlimarRun = 3.30f;
-const f32 T_ToOnions = 3.60f;
-const f32 T_Climb    = 4.70f;
-const f32 T_Ready    = 5.90f;
-const f32 T_Beam     = 6.00f;
+const f32 T_Nod      = 0.20f;
+const f32 T_Whistle  = 0.60f;
+const f32 T_Cheer    = 1.20f; // the whistle ends, the Pikmin cheer
+const f32 T_PikiRun  = 1.75f;
+const f32 T_LookLens = 1.80f; // a last look at the player
+const f32 T_TurnAway = 2.05f;
+const f32 T_OlimarRun = 2.15f;
+const f32 T_ToOnions = 2.40f;
+const f32 T_Climb    = 3.30f;
+const f32 T_Ready    = 4.20f;
+const f32 T_Beam     = 4.30f;
 const f32 kWhistleTurn = 0.70f; // radians (40 deg): how far Olimar turns from the lens to whistle
-const f32 T_Wave     = 6.15f; // he turns to the lens and waves goodbye
-const f32 kWaveTime  = 1.25f;
-const f32 T_Board    = 7.50f;
-const f32 T_Carry    = 7.85f; // the hop's wind-up and its own rise, then the beam takes him
-const f32 T_Aboard   = 9.00f;
-const f32 T_SpinUp   = 9.10f;
-const f32 T_Burp2    = 9.35f;
-const f32 kRiseRed    = 9.80f;
-const f32 kRiseBlue   = 9.95f;
-const f32 kRiseYellow = 10.10f;
-const f32 T_MusicFade = 11.05f;
-const f32 T_Anticip  = 11.10f; // the ignition shot: the ship trembles and rocks on its legs
-const f32 T_Ignite   = 12.45f; // s02_ufo.bck frame 0
+const f32 T_Wave     = 4.40f; // he turns to the lens and waves goodbye
+const f32 kWaveTime  = 0.95f;
+const f32 T_Board    = 5.40f;
+const f32 T_Carry    = 5.70f; // the hop's wind-up and its own rise, then the beam takes him
+const f32 T_Aboard   = 6.65f;
+const f32 T_SpinUp   = 6.70f;
+const f32 T_Burp2    = 6.95f;
+const f32 kRiseRed    = 7.15f;
+const f32 kRiseBlue   = 7.27f;
+const f32 kRiseYellow = 7.39f;
+const f32 T_MusicFade = 7.75f; // the engine starts to build under the music as it goes
+const f32 T_Anticip  = 8.15f; // the ignition shot: the ship trembles and rocks on its legs
+const f32 T_Ignite   = 9.15f; // s02_ufo.bck frame 0
 
 // Clip frames of the flight (s02_ufo.bck; the Onions' clips run in step). The ship climbs about 24
 // units a frame from frame 12; the Onions start 250 units up, fall behind and catch up by 175.
@@ -65,32 +67,33 @@ const f32 F_Liftoff   = 8.0f;   // the body leaves the ground
 const f32 F_Aerial    = 20.0f;  // the ship has left the top of the ignition shot
 const f32 F_Leaf      = 41.0f;  // PSSE_PL_S02_SCATTER_LEAF in the STB
 const f32 F_SmokeEnd  = 48.0f;  // the launch cloud and the leaves stop growing once the ship is away
-const f32 F_Away      = 70.0f;
-const f32 F_Exit      = 120.0f; // EXIT_FRAME
-const f32 F_End       = 150.0f; // about where the fade ends
+const f32 F_Away      = 58.0f;
+const f32 F_Exit      = 96.0f;  // EXIT_FRAME
+const f32 F_End       = 118.0f; // about where the fade ends
 const f32 F_WobbleEnd = 40.0f;  // the rocking has died down
 
 const f32 kFadeLength = 0.75f;
 const f32 kOffFade    = 0.40f;
 const f32 kSkipFade   = 0.30f;
-const f32 kMusicFade  = 2.0f;
+const f32 kMusicFade  = 1.4f;
 
 const int kClipClimb   = 20;     // HNOBORU: climbing (FakePiki.h)
-const f32 kPikiRun     = 120.0f; // RUN2 at its authored speed
-const f32 kClimbTime   = 1.0f;
+const f32 kPikiRun     = 150.0f; // RUN2 is authored for 120; its rate follows the speed
+const f32 kClimbTime   = 0.7f;
 const f32 kClimbShrink = 0.6f;
 const f32 kOlimarRunMin = 110.0f;
 const f32 kOlimarRunMax = 160.0f;
-const f32 kRideTime    = 1.15f; // T_Carry to T_Aboard
+const f32 kRideTime    = 0.95f; // T_Carry to T_Aboard
 const f32 kRideShrink  = 0.3f;
 const f32 kRideTurns   = 1.5f;
-const f32 kVoiceVolume = 0.3f; // Pikmin voices as system sounds have no falloff
+const f32 kVoiceVolume = 0.18f; // Pikmin voices as system sounds have no falloff
 const int kClipRollJump = 35;    // the somersault of a thrown Pikmin
 const f32 kTripAt      = 0.55f;  // share of its run after which the tripping Pikmin falls
 const int kTripper     = 1;      // yellow: its run ends in the middle of the onion shot
 const f32 kGetupSpeed  = 38.0f;  // GETUP a little brisk: it scrambles up
-const f32 kTripTime    = 0.55f;  // longest it lies there
-const f32 kGetupTime   = 0.35f;
+const f32 kTripTime    = 0.40f;  // longest it lies there
+const f32 kGetupTime   = 0.30f;
+const f32 kCatchUp     = 1.3f;   // its run after the fall, times kPikiRun
 
 // The ship before and at lift-off: it trembles (Y, 9 Hz) and rocks on its legs (a lean about the
 // ground point on two incommensurate rates), most as the body leaves the ground, dying down as it
@@ -118,11 +121,18 @@ const f32 kSagLid     = 7.0f;
 // The ship crouches on its legs while the engine builds (the charge before the lift-off) and
 // springs back up as the body leaves the ground (clip frames 0 to F_Liftoff). Units, seconds.
 const f32 kCrouch     = 2.2f;
-const f32 kCrouchTime = 1.1f; // before ignition
+const f32 kCrouchTime = 0.85f; // before ignition
 
 // The rocket's take-off sound from the ignition shot: about six seconds that build from a rumble
 // to a roar and carry through the lift-off, under the movie's own fly-away sound.
-const f32 kEngineVolume = 0.55f;
+const f32 kEngineVolume = 0.8f;
+
+// Levels of the boarding's sounds. At full volume the whistle and the ship swallowing Olimar were
+// the loudest moments of the take-off (-20 and -18 dB RMS, the lift-off -23): the launch is the peak.
+const f32 kWhistleVolume = 0.6f;
+const f32 kBeamVolume    = 0.75f;
+const f32 kAboardVolume  = 0.55f;
+const f32 kLidVolume     = 0.65f;
 
 // Onions in flight (SCENE.md 11.2): propeller speeds in degrees per second, spread, fold.
 const f32 kSpinIdle   = 800.0f;
@@ -213,11 +223,11 @@ struct ShotDef {
 // to the convoy (convoyHeight); the last shot's target is the convoy's middle.
 const ShotDef kShots[Takeoff::SHOT_Count] = {
 	{ Vector3f(0.0f, 0.0f, 0.0f), Vector3f(0.0f, 0.0f, 0.0f), 0.0f, 0.0f },              // S1: from the idle pose
-	{ Vector3f(60.0f, 40.0f, 40.0f), Vector3f(-40.0f, 30.0f, 430.0f), 50.0f, 50.0f },    // S2 to the Onions
-	{ Vector3f(100.0f, 45.0f, 180.0f), Vector3f(-70.0f, 46.0f, 470.0f), 44.0f, 44.0f }, // S2b up the legs
+	{ Vector3f(78.0f, 22.0f, 165.0f), Vector3f(-45.0f, 30.0f, 430.0f), 46.0f, 46.0f },    // S2 to the Onions
+	{ Vector3f(92.0f, 34.0f, 262.0f), Vector3f(-60.0f, 44.0f, 480.0f), 46.0f, 46.0f }, // S2b up the legs
 	{ Vector3f(-38.0f, 16.0f, 200.0f), Vector3f(-6.0f, 17.0f, 120.0f), 40.0f, 40.0f },   // S3 the beam
 	{ Vector3f(70.0f, 40.0f, 800.0f), Vector3f(0.0f, 100.0f, 250.0f), 48.0f, 48.0f },   // S4 Onions lift (all three apart)
-	{ Vector3f(-110.0f, 4.0f, 240.0f), Vector3f(0.0f, 75.0f, 0.0f), 44.0f, 44.0f },      // S5 ignition
+	{ Vector3f(-95.0f, 4.0f, 205.0f), Vector3f(0.0f, 75.0f, 0.0f), 44.0f, 44.0f },      // S5 ignition
 	{ Vector3f(-170.0f, 600.0f, -300.0f), Vector3f(40.0f, 0.0f, 300.0f), 52.0f, 52.0f }, // S6 aerial
 	{ Vector3f(-800.0f, 450.0f, -200.0f), Vector3f(0.0f, 90.0f, 250.0f), 40.0f, 40.0f },  // S7 away
 };
@@ -321,12 +331,12 @@ const Takeoff::Beat Takeoff::kBeats[] = {
 	{ T_Cheer, &Takeoff::beatWhistleEnd, nullptr, 0.0f },
 	{ T_Cheer, &Takeoff::beatHop, nullptr, 0.0f },
 	{ T_PikiRun, &Takeoff::beatPikminRun, nullptr, 0.0f },
-	{ 2.80f, &Takeoff::beatLookLens, nullptr, 0.0f },
-	{ 3.15f, &Takeoff::beatTurnToShip, nullptr, 0.0f },
+	{ T_LookLens, &Takeoff::beatLookLens, nullptr, 0.0f },
+	{ T_TurnAway, &Takeoff::beatTurnToShip, nullptr, 0.0f },
 	{ T_OlimarRun, &Takeoff::beatOlimarRun, nullptr, 0.0f },
 	{ T_ToOnions, &Takeoff::beatCutToOnions, nullptr, 0.0f },
 	{ T_Climb, &Takeoff::beatCutToClimb, nullptr, 0.0f },
-	{ T_Ready, &Takeoff::beatReady, &Takeoff::gateReady, 1.0f },
+	{ T_Ready, &Takeoff::beatReady, &Takeoff::gateReady, 1.4f },
 	{ T_Beam, &Takeoff::beatCutToBeam, nullptr, 0.0f },
 	{ T_Wave, &Takeoff::beatWave, nullptr, 0.0f },
 	{ T_Board, &Takeoff::beatBoard, nullptr, 0.0f },
@@ -736,7 +746,7 @@ void Takeoff::beatWhistle(SceneWorld& world)
 	olimar->mAnimSpeed = 30.0f;
 	olimar->startClip(CLIP_Fue);
 	mWhistle = nullptr;
-	if (JAISound* h = sound(PSSE_PL_SHUGO)) {
+	if (JAISound* h = sound(PSSE_PL_SHUGO, kWhistleVolume)) {
 		for (int i = 0; i < kSoundPool; i++) {
 			if (sSounds[i] == h) {
 				mWhistle = &sSounds[i];
@@ -795,7 +805,7 @@ void Takeoff::beatPikminRun(SceneWorld& world)
 				f32 lx = eye.x - olimar->mPos.x, lz = eye.z - olimar->mPos.z;
 				f32 l  = sqrtf(lx * lx + lz * lz);
 				l      = l > 0.0f ? l : 1.0f;
-				p.mVia    = Vector3f(olimar->mPos.x + lx / l * 12.0f, a->mPos.y, olimar->mPos.z + lz / l * 12.0f);
+				p.mVia    = Vector3f(olimar->mPos.x - lx / l * 12.0f, a->mPos.y, olimar->mPos.z - lz / l * 12.0f); // behind him: he is looking at the player
 				p.mHasVia = true;
 			}
 		}
@@ -927,7 +937,7 @@ void Takeoff::beatBoard(SceneWorld& world)
 	mBeamFx[0] = startFx(mEffects, DEMO_Beam, kBeamSuckA, ship);
 	mBeamFx[1] = startFx(mEffects, DEMO_Beam, kBeamSuckB, ship);
 	mBeamFx[2] = startFx(mEffects, DEMO_Beam, kBeamPtcl, ship);
-	sound(PSSE_EV_S01_VACUUM_PLAYER);
+	sound(PSSE_EV_S01_VACUUM_PLAYER, kBeamVolume);
 }
 
 // Aboard: the beam lets go, the ship swallows him with a burp.
@@ -944,7 +954,7 @@ void Takeoff::beatAboard(SceneWorld& world)
 		}
 	}
 	startFx(mEffects, DEMO_Beam, kBurpA, world.mShip, 50.0f / 30.0f);
-	sound(PSSE_EV_VACUUM_PLAYER_END);
+	sound(PSSE_EV_VACUUM_PLAYER_END, kAboardVolume);
 	mPistonAt = mTime;
 	// He lands in the seat: the ship takes his weight on its legs, and the lid lets go a beat later.
 	mSagVel -= kSagBoard;
@@ -968,7 +978,7 @@ void Takeoff::stepShipPhysics(SceneWorld& world, f32 dt)
 		if (mLidLetGo && !mLidShut && ship->mRootAnimator.mTimer >= kLidSealFrame) {
 			mLidShut = true;
 			mSagVel -= kSagLid;
-			sound(PSSE_EV_POD_CLOSE);
+			sound(PSSE_EV_POD_CLOSE, kLidVolume);
 			OSReport("scene: lid shut at %.2f s\n", mTime);
 		}
 		// Settled on its seal: hold the clip's last frame instead of creeping past it.
@@ -1037,6 +1047,8 @@ void Takeoff::beatMusicFade(SceneWorld& world)
 		mMusicFaded = true;
 		SceneAudio::fadeOut(kMusicFade);
 	}
+	// The engine building, from under the last of the music to the plumes catching.
+	sound(PSSE_EV_ROCKET_TAKEOFF, kEngineVolume);
 }
 
 // The ship trembles; the plumes start, thin.
@@ -1048,8 +1060,6 @@ void Takeoff::beatCutToIgnition(SceneWorld& world)
 		e.mAlpha      = kSmokeEarlyAlpha;
 		mLiftoffFx[i] = startFx(mEffects, DEMO_Liftoff, e, world.mShip);
 	}
-	// The engine building before the plumes catch.
-	sound(PSSE_EV_ROCKET_TAKEOFF, kEngineVolume);
 }
 
 // IGNITE: Nintendo's lift-off on the ship's root, with its jets, smoke and leaves on the joints the
@@ -1305,9 +1315,9 @@ void Takeoff::updatePikmin(SceneWorld& world, f32 dt)
 				Vector3f tip = o->legPoint(p.mLeg, 0.0f);
 				tip.y        = a->mPos.y;
 				p.mState      = PK_Run;
-				a->mAnimSpeed = 30.0f * kPikiRun * 1.15f / 120.0f;
+				a->mAnimSpeed = 30.0f * kPikiRun * kCatchUp / 120.0f;
 				a->startClip(CLIP_Run2);
-				a->moveTo(tip, kPikiRun * 1.15f);
+				a->moveTo(tip, kPikiRun * kCatchUp);
 			}
 			break;
 		case PK_Climb: {
