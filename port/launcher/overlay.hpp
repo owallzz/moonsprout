@@ -52,6 +52,8 @@ private:
     Rml::Element* mFps = nullptr;
     Rml::Element* mCheats = nullptr;
     Rml::Element* mRace = nullptr;
+    std::string mRaceCode; // the code in it
+    clock::time_point mRaceChecked{};
     Rml::Element* mSpeedrun = nullptr;
     Rml::Element* mRunTime = nullptr;
     Rml::Element* mRunSplit = nullptr;

@@ -227,10 +227,12 @@ static void test_library() {
 static void test_library_full() {
     reset_all();
     CHECK(presets::keep_previous());
-    size_t own = 0;
-    while (own < 300 && presets::add(presets::capture("Many"))) {
-        ++own;
+    std::string first;
+    CHECK(presets::add(presets::capture("Many"), &first));
+    for (int n = 1; n < 200; ++n) { // copied: adding them one by one reads the folder every time
+        fs::copy_file(sDir / "presets" / first, sDir / "presets" / ("copy-" + std::to_string(n) + ".json"));
     }
+    CHECK(!presets::add(presets::capture("One more")));
     const auto entries = presets::list().entries;
     CHECK(entries.size() == 201 && entries.back().file == "_previous.json");
     CHECK(presets::keep_previous());

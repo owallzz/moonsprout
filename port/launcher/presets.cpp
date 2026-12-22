@@ -47,10 +47,10 @@ std::optional<std::string> read_location(const std::string& location) {
     size_t length = 0;
     while (length < bytes.size()) {
         const auto got = static_cast<size_t>(opened.file.read(bytes.data() + length, bytes.size() - length));
-        if (got == 0) {
+        length += got;
+        if (got == 0 || !opened.file.error().empty()) {
             break;
         }
-        length += got;
     }
     if (length > kMaxFileBytes || !opened.file.error().empty()) {
         return std::nullopt;

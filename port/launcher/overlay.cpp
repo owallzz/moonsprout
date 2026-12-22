@@ -15,6 +15,7 @@
 #include <fmt/format.h>
 #include <mppm/launcher.hpp>
 #include <p2_host.h>
+#include <p2_mods.hpp>
 #include <p2_net.h>
 
 #include <SDL3/SDL_gamepad.h>
@@ -393,19 +394,28 @@ void Overlay::update_corner() {
 // The code every racer should see (presets.hpp): shown while the locked settings are the ones in
 // force, so never online, where the host's are.
 void Overlay::update_race() {
+    // Not before the boot has mounted the mods: frames drawn earlier (the shader warm-up) would show
+    // the code of a game without them.
     const bool show = presets::race() != nullptr && launcher::game_booted() && !launcher::prelaunch_open() &&
-                      !p2_net_active();
-    if (show == mRace->HasAttribute("open")) {
+                      mods::mounted().ran && !p2_net_active();
+    if (!show) {
+        if (mRace->HasAttribute("open")) {
+            mRace->RemoveAttribute("open");
+        }
         return;
     }
-    if (show) {
-        const std::string code = presets::running_race_code();
-        std::fprintf(stderr, "mppm: race: code %s\n", code.c_str());
-        set_text_content(mRace, "Race " + code);
-        mRace->SetAttribute("open", "");
-    } else {
-        mRace->RemoveAttribute("open");
+    // Checked again every second: the randomizer and Vanilla Rules come in after the mods.
+    const auto now = clock::now();
+    if (mRace->HasAttribute("open") && now - mRaceChecked < std::chrono::seconds(1)) {
+        return;
     }
+    mRaceChecked = now;
+    if (std::string code = presets::running_race_code(); code != mRaceCode) {
+        mRaceCode = std::move(code);
+        std::fprintf(stderr, "mppm: race: code %s\n", mRaceCode.c_str());
+        set_text_content(mRace, "Race " + mRaceCode);
+    }
+    mRace->SetAttribute("open", "");
 }
 
 void Overlay::update_speedrun() {
