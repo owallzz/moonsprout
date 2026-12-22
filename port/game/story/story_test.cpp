@@ -525,6 +525,10 @@ void drive_challenge(PADStatus* st)
 	}
 	if (sInState < sTicks || sActionTaken || Game::gameSystem->paused_soft()) return;
 
+	if (!sKeyDelivered && sWayOpen) { // the Pikmin carried it in by themselves
+		sKeyDelivered = true;
+		wait_for("the way out");
+	}
 	if (!sKeyDelivered) {
 		if (sWaitFor == nullptr) wait_for("The Key");
 		if (Game::Pellet* key = find_key()) {
