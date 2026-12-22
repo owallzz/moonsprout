@@ -20,10 +20,10 @@ namespace LauncherScene {
 // stands in front of the ship, close to the camera: red nearest, at Olimar's right; yellow just
 // behind his left side; blue further back, between him and the ship.
 const CastEntry kCast[ACTOR_Count] = {
-	{ ACTOR_Olimar, 9.1f, 293.0f },
-	{ ACTOR_Red, 21.5f, 290.0f },
-	{ ACTOR_Yellow, -3.2f, 284.0f },
-	{ ACTOR_Blue, 13.4f, 264.3f },
+	{ ACTOR_Olimar, 8.0f, 286.0f },
+	{ ACTOR_Red, 23.0f, 283.0f },
+	{ ACTOR_Yellow, -6.5f, 277.0f },
+	{ ACTOR_Blue, 14.8f, 254.0f },
 };
 
 SceneWorld::SceneWorld()
@@ -650,6 +650,24 @@ void Director::noticeActivity(int who, f32 chance)
 	}
 }
 
+// The mouse comes onto the scene: whoever is free looks up at it, one after another, instead of
+// waiting for a fidget to roll it.
+void Director::noticePointer(SceneWorld& world)
+{
+	if (mEvent >= 0 || mWindDown != 0) {
+		return;
+	}
+	f32 delay = 0.0f;
+	for (int i = 0; i < ACTOR_Count; i++) {
+		if (!present(world, i) || !idle(i) || mBrain[i].mPosture != Posture_Stand) {
+			continue;
+		}
+		hold(i, delay);
+		look(i, Target_Pointer, randRange(1.8f, 2.8f));
+		delay += randRange(0.12f, 0.3f);
+	}
+}
+
 // ---- Fidgets -------------------------------------------------------------------------------------
 
 void Director::rollFidget(SceneWorld& world, int who)
@@ -982,7 +1000,7 @@ void Director::endEvent(SceneWorld& world)
 		}
 	}
 	mEvent   = -1;
-	mEventIn = (reduced(world) ? 1.5f : 1.0f) * interval(11.0f, 20.0f);
+	mEventIn = (reduced(world) ? 1.5f : 1.0f) * interval(9.0f, 16.0f);
 }
 
 // Each event is a few beats; a beat queues steps and the next beat starts when the actors it
@@ -1533,7 +1551,11 @@ void Director::update(SceneWorld& world, f32 dt)
 	}
 	mPointerX    = px;
 	mPointerY    = py;
+	bool wasUsed = mPointerUsed;
 	mPointerUsed = active != 0 && mPointerX > 0.35f && mPointerStill < 12.0f;
+	if (mPointerUsed && !wasUsed) {
+		noticePointer(world);
+	}
 
 	updateLongIdle(world, dt);
 

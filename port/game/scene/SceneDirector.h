@@ -108,6 +108,7 @@ private:
 	void fidgetOlimar(SceneWorld& world);
 	void fidgetPikmin(SceneWorld& world, int who);
 	void noticeActivity(int who, f32 chance);
+	void noticePointer(SceneWorld& world); // the mouse just came onto the scene
 	bool startEvent(SceneWorld& world);
 	void updateEvent(SceneWorld& world, f32 dt);
 	void endEvent(SceneWorld& world);
