@@ -47,6 +47,7 @@ const std::vector<std::string>& arenas() {
     return mods::mounted().ran ? mods::mounted().scan.arenas : sArenas;
 }
 
+bool sQuitRequested = false; // the players chose "quit" between matches (p2_launcher_online_quit)
 bool sEndShown = false;     // the message for the current Ended state is up (or was handled)
 
 void push_configure() {
@@ -334,6 +335,11 @@ void update() {
             .content = n.body.empty() ? Rml::String{} : text_rml(n.body),
         });
     }
+    if (sQuitRequested) {
+        sQuitRequested = false;
+        leave_to_start_menu();
+        return;
+    }
     const online::Phase phase = online::snapshot().phase;
     if (phase == online::Phase::Starting || phase == online::Phase::InGame) {
         sWasInMatch = true;
@@ -360,6 +366,8 @@ void update() {
         sLastPhase = phase;
     }
 }
+
+void request_quit_to_start_menu() { sQuitRequested = true; }
 
 } // namespace mppm::ui::online_ui
 
@@ -391,6 +399,11 @@ extern "C" void p2_launcher_net_unlock(void) {
         // A harness run (--record, --checksum-log, ...) keeps its own lock (SETTINGS 14).
         mppm::net_lock_settings(nlohmann::json::object());
     }
+}
+
+extern "C" void p2_launcher_online_quit(void) {
+    // Called inside a game tick: the relaunch waits for the launcher's next update.
+    mppm::ui::online_ui::request_quit_to_start_menu();
 }
 
 extern "C" void p2_launcher_online_started(void) {

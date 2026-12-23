@@ -76,5 +76,7 @@ std::string end_body(const mppm::online::Snapshot& snap);
 
 // Leave the session and go back to the start menu (in game: a restart into it, SETTINGS 13).
 void leave_to_start_menu();
+// The same on the next update(): for callers inside a game tick.
+void request_quit_to_start_menu();
 
 } // namespace mppm::ui::online_ui

@@ -11,6 +11,7 @@
 #include "p2_net.h"
 #include "p2_data_dir.hpp"
 #include "p2_mods.h"
+#include "p2_online.hpp"
 #include "session/session.hpp"
 
 #include <dolphin/pad.h>
@@ -74,6 +75,7 @@ constexpr uint16_t kLogVersionV5    = 5;         // M5.3b: version 4 plus start 
 constexpr uint32_t kHandicapByte    = 34;        // version 5: handicap of team 0 (Red), 35: team 1 (Blue); 0 = stock
 constexpr uint32_t kMaxChStage      = 29;        // 2P Challenge courses 0..29
 constexpr uint32_t kOnlineFlag      = 2u;        // header flags bit 1: recorded in an online session
+constexpr uint32_t kSelectFlag      = 4u;        // header flags bit 2: the select screen runs between matches
 constexpr int kMaxCaptains          = 4;         // P2_MAX_NAVI; part 1 accepts only 2 or 4 (design D16)
 // Exit codes (p2_net_exit_code): 2 start-up failure, 3 checksum mismatch, 4 a log write failed,
 // 5 the crash screen came up in a headless run.
@@ -842,7 +844,7 @@ void write_record_header(FILE* f, uint32_t tickCount)
 	int stage = p2_net_vs_stage();
 	h[26]     = stage >= 0 ? 1 : (course >= 0 ? 2 : 0);
 	h[27]     = stage >= 0 ? (uint8_t)stage : (course >= 0 ? (uint8_t)course : 0xFF);
-	put_u32le(h + 28, mppm::session::started() ? kOnlineFlag : 0);
+	put_u32le(h + 28, mppm::session::started() ? kOnlineFlag | kSelectFlag : 0);
 	h[32] = (uint8_t)p2_net_tick_order();
 	if (captains > kStockCaptains || v5) h[kCaptainsByte] = (uint8_t)captains;
 	if (v5) {
@@ -1808,6 +1810,27 @@ extern "C" int p2_net_vs_handicap(int team)
 	if (!on()) return 0;
 	if (s_replay.loaded && s_replay.version == kLogVersionV5) return s_replay.handicap[team];
 	return 0;
+}
+
+extern "C" int p2_net_select_between(void)
+{
+	if (mppm::session::started()) return 1;
+	return on() && s_replay.loaded && (s_replay.flags & kSelectFlag) ? 1 : 0;
+}
+
+extern "C" void p2_net_select_opened(void) { mppm::session::select_opened(); }
+
+extern "C" void p2_net_match_stage(int stage) { mppm::session::match_stage(stage); }
+
+extern "C" int p2_net_quit_to_menu(void)
+{
+	// Command-line runs have no start menu to go back to; MPPM_NET_TEST_MENU_QUIT=1 makes them leave too.
+	if (!mppm::session::started() || (mppm::session::command_line_run() && !env_true("MPPM_NET_TEST_MENU_QUIT"))) return 0;
+	static bool said = false;
+	if (!said) std::fprintf(stderr, "mppm: net: quit between matches\n");
+	said = true;
+	p2_launcher_online_quit(); // every peer gets here on the same tick; safe to call again
+	return 1;
 }
 
 extern "C" int p2_net_tick_ready(uint32_t tick)
