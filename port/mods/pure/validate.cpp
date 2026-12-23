@@ -1,6 +1,8 @@
 // Data-mod overlay (M5.2): see validate.hpp.
 #include "validate.hpp"
 
+#include "arenas.hpp"
+
 #include <cstring>
 
 namespace mppm::mods::pure {
@@ -106,6 +108,14 @@ void validate_file(const std::string& key, const std::string& entry, const uint8
 			                  "The Challenge stage list has " + std::to_string(c.blocks) +
 			                      " stages; it needs at least 30."});
 		}
+	}
+
+	if (key == kArenaListKey) {
+		for (std::string& e : parse_arenas(text).errors) issues.push_back({Severity::Error, entry, std::move(e)});
+	}
+	if (loose && key.compare(0, 14, "/user/mppm/vs/") == 0 && ends_with(key, ".bti")) {
+		const std::string problem = check_picture(data, size);
+		if (!problem.empty()) issues.push_back({Severity::Error, entry, problem});
 	}
 
 	if (loose && (ends_with(key, ".szs") || ends_with(key, ".arc"))) {

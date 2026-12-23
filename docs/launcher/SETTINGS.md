@@ -1086,6 +1086,7 @@ resulting `PADStatus` enters the simulation.
 | Speedrun | LiveSplit Address | `interface.speedrunLiveSplitAddress` | string | `localhost:16834` | `host`, `host:port`, `[ipv6]:port` | RT | L | SPEEDRUN.md |
 | Speedrun | LiveSplit Status | (read-only row) | | | | | | SPEEDRUN.md |
 | Speedrun | Original HUD | `interface.speedrunOriginalHud` | bool | `false` | | RT | L | SPEEDRUN.md |
+| Speedrun | Race | (button; opens the Preset Manager) | | | | | | PRESETS.md |
 | Speedrun | Clear Personal Best | (button) | | | | | | SPEEDRUN.md |
 | Advanced | Advanced Settings | `interface.advancedSettings` | bool | `false` | | RT | L | v1 |
 | (hidden) | | `interface.presetChosen` | bool | `false` | | | L | v1 |
@@ -1174,6 +1175,7 @@ key and ignored. Reduce Motion no longer changes `effective_launch_animation()`.
 | Group | Label | Key | Type | Default | Applies | Net | Phase |
 |---|---|---|---|---|---|---|---|
 | Saves | Save Manager | (button; launcher only) | | | | | v1 |
+| Presets | Preset Manager | (button) | | | | | PRESETS.md |
 | Maintenance | Data Folder | (button; same row as PRELAUNCH's) | | | | | v1 |
 | Maintenance | Reset All Settings | (button) | | | | | v1 |
 | Maintenance | Reset All Controls | (button) | | | | | v1 |

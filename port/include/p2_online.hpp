@@ -55,7 +55,7 @@ struct Member {
 
 struct Config {                 // chosen by the host, shown to everyone
     Mode mode = Mode::Battle;
-    int stage = 0;              // Battle: VS stage index (0..9 on the stock list); Challenge: course index (0..29)
+    int stage = 0;              // Battle: VS stage index (0..9 on the stock list, then a mod's arenas); Challenge: course index (0..29)
     int handicap[2] = {0, 0};   // Battle (1v1) only: 0 = stock (3), else 1..10; [0] Red, [1] Blue
 };
 
@@ -142,4 +142,7 @@ void p2_launcher_net_unlock(void);
 // The host started the match: close the start menu the way Play does (take-off, then the game goes
 // to the title, which leaves by itself into the match). No-op when no start menu is open.
 void p2_launcher_online_started(void);
+// The players chose "quit" on the select screen between matches: leave the session and go back to the
+// start menu. May be called every tick until the restart happens.
+void p2_launcher_online_quit(void);
 }

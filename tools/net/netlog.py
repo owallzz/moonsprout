@@ -40,6 +40,7 @@ OPEN_TICKS = 0xFFFFFFFF
 STAGE_NONE = 0xFF
 FLAG_SYNTHETIC = 0x1
 FLAG_ONLINE = 0x2       # recorded in an online session (M5.3b; informational, any version >= 3)
+FLAG_SELECT = 0x4       # the select screen runs between matches (online recordings)
 START_BOOT = 0
 START_VS = 1
 START_CH = 2            # version 5: 2P Challenge start barrier, byte 27 = the course
@@ -225,6 +226,8 @@ def fmt_flags(flags):
         names.append("synthetic")
     if flags & FLAG_ONLINE:
         names.append("online")
+    if flags & FLAG_SELECT:
+        names.append("select between matches")
     return "0x%08x%s" % (flags, " (%s)" % ", ".join(names) if names else "")
 
 

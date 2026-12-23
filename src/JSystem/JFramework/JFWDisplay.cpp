@@ -627,7 +627,13 @@ void JFWDisplay::clearEfb(int xMin, int yMin, int xDelta, int yDelta, GXColor co
 
 	C_MTXOrtho(mtx, 0.0f, height, 0.0f, width, 0.0f, 1.0f);
 	GXSetProjection(mtx, GX_ORTHOGRAPHIC);
+#if TARGET_PC
+	// Aurora has no Z textures: without this the quad would write its own depth, the near plane, and
+	// hide everything drawn after it. An empty depth range puts the quad itself at the far plane.
+	GXSetViewport(0.0f, 0.0f, width, height, 1.0f, 1.0f);
+#else
 	GXSetViewport(0.0f, 0.0f, width, height, 0.0f, 1.0f);
+#endif
 	GXSetScissor(0, 0, width, height);
 
 	GXLoadPosMtxImm(e_mtx, GX_PNMTX0);
@@ -679,6 +685,9 @@ void JFWDisplay::clearEfb(int xMin, int yMin, int xDelta, int yDelta, GXColor co
 	GXPosition2u16(xMin, yMin + yDelta);
 	GXTexCoord2u8(0, 1);
 
+#if TARGET_PC
+	GXSetViewport(0.0f, 0.0f, width, height, 0.0f, 1.0f);
+#endif
 	GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z24X8, 0);
 	GXSetZCompLoc(GX_ENABLE);
 	if (mIsAlphaEnabled) {

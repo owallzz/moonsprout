@@ -267,7 +267,15 @@ struct BattleMessage {
 struct ActBattleArg : public ActionArg {
 	virtual const char* getName() { return "ActBattleArg"; } // _08 (weak)
 
-	inline ActBattleArg(Game::Piki* p) { mAggressor = p; }
+	inline ActBattleArg(Game::Piki* p)
+	{
+		mAggressor = p;
+#if defined(TARGET_PC)
+		// The original leaves this byte unset. It decides whether the Pikmin that starts a fight stays in
+		// it: 0 makes it give up on the next tick, and here unset locals read as 0 (MPPM_ZERO_INIT).
+		mIsAttackStart = true;
+#endif
+	}
 
 	inline ActBattleArg(Game::Piki* p, bool start)
 	{

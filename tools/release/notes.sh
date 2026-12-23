@@ -25,6 +25,7 @@ echo
 echo "### Linux (x86_64)"
 link "AppImage" "Moonsprout-$version-linux-x86_64.AppImage"
 link "Portable (tar.gz)" "Moonsprout-$version-linux-x86_64.tar.gz"
+link "Flatpak" "Moonsprout-$version-linux-x86_64.flatpak"
 echo
 echo "### macOS (13 or newer)"
 link "Apple silicon and Intel (dmg)" "Moonsprout-$version-macos-universal.dmg"
@@ -49,6 +50,7 @@ echo "> [!IMPORTANT]"
 echo "> Moonsprout contains no game data. You need a disc image of **Pikmin 2 (USA, \`GPVE01\`)** dumped from your own disc."
 echo "> The builds are not code-signed yet: on Windows choose **More info → Run anyway**; on macOS right-click the app and choose **Open**"
 echo "> (or run \`xattr -dr com.apple.quarantine /Applications/Moonsprout.app\`). The AppImage needs \`chmod +x\` and glibc 2.39 or newer."
+echo "> Install the Flatpak with \`flatpak install --user <file>\`; do the same with the next release to update it."
 echo
 
 if [ -n "$extra" ] && [ -s "$extra" ]; then

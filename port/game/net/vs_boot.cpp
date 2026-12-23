@@ -61,6 +61,11 @@ int vs_handicap_aid()
 	return sValue;
 }
 
+// An online session (and a replay of one) starts the lobby's match once. After it the stock select
+// screen comes up, so the players can change the stage and the handicaps. Harness runs (--vs-stage,
+// synthetic and older replays) start the same match again each time, as their logs expect.
+bool select_between_matches() { return sMatchIndex > 0 && p2_net_select_between(); }
+
 } // namespace
 
 extern "C" int p2_net_vs_title_pending(void)
@@ -85,6 +90,10 @@ extern "C" int p2_net_vs_title_select(int stock)
 extern "C" int p2_net_vs_inject(void* sectionPtr, void* statePtr)
 {
 	if (p2_net_vs_stage() < 0) {
+		return 0;
+	}
+	if (select_between_matches()) {
+		p2_net_select_opened();
 		return 0;
 	}
 	Game::VsGameSection* section     = (Game::VsGameSection*)sectionPtr;
@@ -156,6 +165,10 @@ extern "C" int p2_net_ch_inject(void* sectionPtr, void* statePtr)
 	if (p2_net_ch_stage() < 0) {
 		return 0;
 	}
+	if (select_between_matches()) {
+		p2_net_select_opened();
+		return 0;
+	}
 	Game::VsGameSection* section     = (Game::VsGameSection*)sectionPtr;
 	Game::VsGame::TitleState* state = (Game::VsGame::TitleState*)statePtr;
 	if (section == nullptr || state == nullptr || section->mChallengeStageList == nullptr) {
@@ -195,5 +208,33 @@ extern "C" int p2_net_ch_inject(void* sectionPtr, void* statePtr)
 	Game::VsGame::LoadArg load(0, 0, 0);
 	load.mGameLoadType = 0;
 	state->transit(section, Game::VsGame::VGS_Load, &load);
+	return 1;
+}
+
+// The select screen between online matches was confirmed: a new match, so a new seed, like the one an
+// inject gives. Returns the play type to use: a Challenge course is always for both players online.
+extern "C" int p2_net_select_done(int stage, int playType)
+{
+	if (!select_between_matches()) {
+		return playType;
+	}
+	p2_net_floor_begin(sMatchIndex++);
+	p2_net_match_stage(stage);
+	return 1;
+}
+
+// The select screen between online matches was left with "quit". The title screen behind it cannot run
+// online, so the session ends and the launcher goes back to the start menu. Command-line runs and
+// replays have no start menu: they get the select screen again. Returns 1 when it was handled here.
+extern "C" int p2_net_select_cancel(void* sectionPtr, void* statePtr)
+{
+	if (!select_between_matches()) {
+		return 0;
+	}
+	if (p2_net_quit_to_menu()) {
+		return 1;
+	}
+	Game::VsGame::TitleState* state = (Game::VsGame::TitleState*)statePtr;
+	state->transit((Game::VsGameSection*)sectionPtr, Game::VsGame::VGS_Title, nullptr);
 	return 1;
 }

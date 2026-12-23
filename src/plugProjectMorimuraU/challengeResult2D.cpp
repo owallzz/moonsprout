@@ -1121,7 +1121,7 @@ bool TChallengeResult::doUpdate()
 		if (mDemoState == 6) {
 			if (mControls->getButtonDown() & Controller::PRESS_A) {
 				// skip prompt to save in certain test versions of the game
-				if (Game::gGameConfig.mParms.mNintendoVersion.mData || Game::gGameConfig.mParms.mE3version.mData) {
+				if (Game::gGameConfig.mParms.mNintendoVersion.mData || Game::gGameConfig.mParms.mE3version.mData PC_ONLY(|| p2_net_select_between())) {
 					mDisp->_10 = 1;
 					getOwner()->endScene(nullptr);
 					mCanInput = false;

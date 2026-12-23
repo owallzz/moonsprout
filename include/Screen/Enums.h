@@ -66,7 +66,7 @@ enum ScreenOwnerID { OWNER_KH = 'KH', OWNER_OGA = 'OGA', OWNER_MRMR = 'MRMR' };
 // 8-byte screen ID
 #pragma enumsalwaysint off
 #pragma longlong_enums on
-enum ScreenMemberID {
+enum ScreenMemberID PC_ONLY(: u64) { // PC: the IDs are up to 8 characters, and an enum is 32 bits on Windows
 	_MEMBER_EMPTY_STRING            = 0x0,
 	MEMBER_VS                       = 'VS',
 	MEMBER_CAVE                     = 'CAVE',

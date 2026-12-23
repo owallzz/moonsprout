@@ -602,6 +602,24 @@ item 5) and "checksums identical with prediction on and off", the latency option
 come later), and the latency figures on a probe rig under netem (part 1 measures press-to-present in
 software under Xvfb, which is not a display latency).
 
+## After a match
+
+The lobby's stage and handicaps are used for the first match only. After it (and after quitting a match
+from the pause menu) the game's own select screen comes up inside the session, in lockstep: player 1
+picks the stage or course, and each player sets their own handicap with L and R. Each match gets a new
+seed (`p2_net_floor_begin`). Quitting there (B, then yes) ends the session on every machine and goes
+back to the start menu. A single player leaves with the in-game menu's Online window, as during a match.
+
+- Nothing on these screens may depend on one machine's memory card: online, every Challenge course is
+  open, the clear marks are hidden, and the Challenge result does not offer to save.
+- Harness runs (`--vs-stage`, `--ch-stage`, synthetic replays, recordings without flags bit 2) still
+  start the same match again, as their logs expect.
+- `m53b_test.sh` sends random input, so a round that ends early now spends time on the select screen,
+  where checksum lines are L lines. Its limit of 95% C lines may need more room.
+- Test: `tools/net/vs_match_test.py DISC --server mppm-server` (about two minutes).
+  `MPPM_VS_END_TEST=<ticks>` ends every match after that time, and `MPPM_NET_TEST_MENU_QUIT=1` lets a
+  command-line run leave through the select screen.
+
 ## Known limits
 
 - Every test ran on one machine over loopback. ICE on loopback only proves the client path (host

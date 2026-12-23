@@ -166,6 +166,24 @@ run-split[open] { display: block; }
 run-split.ahead { color: var(--color-success); }
 run-split.behind { color: var(--color-error-text); }
 
+/* The race code (docs/launcher/PRESETS.md), the same on every racer's screen. */
+race-badge {
+    display: none;
+    height: 26dp;
+    padding: 0 12dp;
+    border-radius: 13dp;
+    border-width: 1dp;
+    border-color: rgba(var(--color-sun-rgb), 70%);
+    background-color: var(--surface-bar);
+    font-family: var(--font-family-monospace);
+    font-size: var(--font-size-xs);
+    line-height: 24dp;
+    color: var(--color-text);
+    white-space: nowrap;
+}
+
+race-badge[open] { display: block; }
+
 cheats-badge {
     display: none;
     height: 26dp;

@@ -53,7 +53,8 @@ void TProcessor::setBegin_messageCode(u16 groupID, u16 messageIndex)
  */
 void TProcessor::setBegin_messageID(u32 lowerHalfMsg, u32 upperHalfMsg, bool* isMsgValid)
 {
-	u32 code = toMessageCode_messageID(lowerHalfMsg, upperHalfMsg, isMsgValid);
+	PC_ONLY(const char* arena = p2_vs_arena_message(lowerHalfMsg, upperHalfMsg); if (arena) { lowerHalfMsg = 4770; upperHalfMsg = 0; }) u32 code = toMessageCode_messageID(lowerHalfMsg, upperHalfMsg, isMsgValid);
+	PC_ONLY(if (arena && code != 0xFFFFFFFF) { if (void* entry = getMessageEntry_messageCode(code >> 0x10, code & 0xFFFF)) { setBegin_messageEntryText(getResourceCache(), entry, arena); } return; }) // PC: a mod's arena name, with the attributes of a stock stage name
 	if (code != 0xFFFFFFFF) {
 		setBegin_messageCode(code);
 	}

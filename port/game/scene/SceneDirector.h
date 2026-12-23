@@ -108,6 +108,7 @@ private:
 	void fidgetOlimar(SceneWorld& world);
 	void fidgetPikmin(SceneWorld& world, int who);
 	void noticeActivity(int who, f32 chance);
+	void noticePointer(SceneWorld& world); // the mouse just came onto the scene
 	bool startEvent(SceneWorld& world);
 	void updateEvent(SceneWorld& world, f32 dt);
 	void endEvent(SceneWorld& world);
@@ -143,6 +144,7 @@ private:
 	f32 mPointerX, mPointerY;
 	f32 mPointerStill;  // seconds the pointer has rested in the scene
 	bool mPointerUsed;
+	f32 mPointerNoticeIn = 0.0f; // seconds until the cast may look up at the mouse arriving again
 };
 
 } // namespace LauncherScene
