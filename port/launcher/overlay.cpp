@@ -327,17 +327,20 @@ void Overlay::update() {
 }
 
 bool Overlay::corner_covered() const {
+    const bool anyPill = mFps->HasAttribute("open") || mCheats->HasAttribute("open") ||
+                         mSpeedrun->HasAttribute("open") || mRace->HasAttribute("open");
+    return anyPill && window_reaches(*mCorner);
+}
+
+bool Overlay::window_reaches(Rml::Element& element) const {
     auto* context = mDocument->GetContext();
-    if (context == nullptr ||
-        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open") &&
-            !mRace->HasAttribute("open")))
-    {
+    if (context == nullptr) {
         return false;
     }
-    // The pills' box, a little enlarged so they don't touch a window's edge either.
+    // The element's box, a little enlarged so it doesn't touch a window's edge either.
     const float margin = 4.0f * dp_ratio(mDocument);
-    const Rml::Vector2f pos = mCorner->GetAbsoluteOffset(Rml::BoxArea::Border);
-    const Rml::Vector2f size = mCorner->GetBox().GetSize(Rml::BoxArea::Border);
+    const Rml::Vector2f pos = element.GetAbsoluteOffset(Rml::BoxArea::Border);
+    const Rml::Vector2f size = element.GetBox().GetSize(Rml::BoxArea::Border);
     const float l = pos.x - margin, t = pos.y - margin;
     const float r = pos.x + size.x + margin, b = pos.y + size.y + margin;
     for (int i = 0; i < context->GetNumDocuments(); i++) {
@@ -616,6 +619,7 @@ void Overlay::update_pipeline_progress() {
     const bool show = settings().interface.shaderIndicator.get() &&
                       clock::now() >= mPipelineStart + kPipelineOpenDelay &&
                       !is_prelaunch_taking_off() &&
+                      !window_reaches(*mPipeline) && // it would cover a tab or the close button
                       (overMenu || mPrelaunchSeen == clock::time_point{} || clock::now() >= mPrelaunchSeen + kPipelineAfterMenu);
     if (show != mPipeline->HasAttribute("open")) {
         if (show) {

@@ -173,6 +173,12 @@ window content pane:last-of-type:not(:first-of-type) {
     animation: none;
 }
 
+/* A list with its selected item (Mods, Save Manager, Preset Manager): the item is the content, not
+ * help, so it takes all the width the list leaves. */
+window content pane.detail:last-of-type:not(:first-of-type) {
+    flex: 1 1 0;
+}
+
 window content pane:last-of-type:not(:first-of-type) > div,
 window content pane:last-of-type:not(:first-of-type) > p {
     line-height: 1.45;

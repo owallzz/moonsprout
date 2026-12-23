@@ -43,6 +43,7 @@ private:
     void update_speedrun();
     void update_race();
     bool corner_covered() const;
+    bool window_reaches(Rml::Element& element) const;
     void update_toasts();
     void update_pipeline_progress();
     void update_menu_hint();
