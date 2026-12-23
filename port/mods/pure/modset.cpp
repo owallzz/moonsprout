@@ -1,6 +1,8 @@
 // Data-mod overlay (M5.2): see modset.hpp.
 #include "modset.hpp"
 
+#include "arenas.hpp"
+
 #include "load_order.hpp"
 #include "manifest.hpp"
 #include "paths.hpp"
@@ -156,7 +158,7 @@ void check_mod(ModInfo& mod, std::vector<FileRec>& files, std::string_view build
 	mod.minMppm     = m.minMppm;
 	mod.cosmetic    = m.cosmetic;
 	mod.issues.insert(mod.issues.end(), m.issues.begin(), m.issues.end());
-	mod.fileCount = (uint32_t)m.files.size();
+	mod.fileCount = (uint32_t)(m.files.size() + m.scaled.size());
 
 	const fs::path canonMod = fs::canonical(mod.dir, ec);
 	if (ec) {
@@ -186,6 +188,35 @@ void check_mod(ModInfo& mod, std::vector<FileRec>& files, std::string_view build
 		mod.totalBytes += rec.size;
 		files.push_back(std::move(rec));
 	}
+	for (const ScaledFile& s : m.scaled) {
+		FileRec rec;
+		rec.entry = clip_text(s.entry, 240);
+		EntryKey k = entry_key(s.entry);
+		if (!k.ok || !k.archive) {
+			add(mod.issues, Severity::Error, rec.entry,
+			    k.ok ? "Only files inside archives (archives/...) can be scaled." : k.error);
+			files.push_back(std::move(rec));
+			continue;
+		}
+		rec.key         = k.key;
+		rec.archive     = true;
+		rec.archivePath = k.archivePath;
+		rec.innerPath   = k.innerPath;
+		if (!seen.emplace(rec.key, files.size()).second) {
+			add(mod.issues, Severity::Error, rec.entry, "Another entry of this mod names the same file (letter case is ignored).");
+			files.push_back(std::move(rec));
+			continue;
+		}
+		const std::string rule = scale_rule_text(s.values);
+		rec.scale  = s.values;
+		rec.size   = rule.size();
+		rec.sha    = Sha256::of(rule.data(), rule.size());
+		rec.hashed = true;
+		rec.ok     = true;
+		mod.scaledKeys.push_back(rec.key);
+		files.push_back(std::move(rec));
+	}
+	std::sort(mod.scaledKeys.begin(), mod.scaledKeys.end());
 	for (const FileRec& f : files) {
 		if (!f.key.empty()) mod.keys.push_back(f.key);
 	}
@@ -203,7 +234,7 @@ void check_mod(ModInfo& mod, std::vector<FileRec>& files, std::string_view build
 	}
 	std::string data;
 	for (FileRec& f : files) {
-		if (!f.ok) continue;
+		if (!f.ok || !f.scale.empty()) continue;
 		if (!read_file(f.path, f.archive ? kMaxInnerFileBytes : kMaxFileBytes, &data) || data.size() != f.size) {
 			add(mod.issues, Severity::Error, f.entry, "The file could not be read.");
 			f.ok = false;
@@ -341,6 +372,8 @@ std::vector<Conflict> find_conflicts(const std::vector<KeyedMod>& mods)
 		c.key        = key;
 		c.winner     = mods[ids.back()].id;
 		c.archiveMod = archiveMod;
+		const auto& scaled = mods[ids.back()].scaled;
+		c.onTop      = std::binary_search(scaled.begin(), scaled.end(), key);
 		for (size_t i = ids.size() - 1; i-- > 0;) c.losers.push_back(mods[ids[i]].id);
 		out.push_back(std::move(c));
 	}
@@ -350,6 +383,9 @@ std::vector<Conflict> find_conflicts(const std::vector<KeyedMod>& mods)
 const char* const kBadFolderName =
     "The folder name is not a mod id (1 to 64 characters of a-z, 0-9 and -), so this mod can't load. "
     "Rename the folder to the mod's id.";
+
+const char* const kReplacesBundled =
+    "Moonsprout comes with a mod that has this id. The copy in your mods folder is used instead of it.";
 
 std::vector<std::pair<std::string, Issue>> off_notices(const Scan& scan)
 {
@@ -377,6 +413,33 @@ std::string hex_of(const Hash& hash, size_t digits)
 	return s;
 }
 
+namespace {
+
+// The mod folders in `dir` (directories whose name does not start with '.'; a folder may itself be a
+// symlink), sorted. False when the folder could not be read completely.
+bool list_folders(const fs::path& dir, std::vector<std::string>* out)
+{
+	std::error_code ec;
+	for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+		// UTF-8: string() throws on Windows for a name outside the system's code page.
+		const std::u8string u8 = it->path().filename().u8string();
+		const std::string name(u8.begin(), u8.end());
+		if (name.empty() || name[0] == '.') continue;
+		std::error_code ec2;
+		if (!fs::is_directory(it->path(), ec2)) continue;
+		out->push_back(name);
+	}
+	std::sort(out->begin(), out->end());
+	return !ec;
+}
+
+bool contains(const std::vector<std::string>& sorted, const std::string& id)
+{
+	return std::binary_search(sorted.begin(), sorted.end(), id);
+}
+
+} // namespace
+
 void finish_set(FullScan& full)
 {
 	Scan& scan = full.scan;
@@ -394,7 +457,7 @@ void finish_set(FullScan& full)
 		}
 		total += mod.totalBytes;
 		scan.enabledValid++;
-		keyed.push_back({mod.id, mod.keys});
+		keyed.push_back({mod.id, mod.keys, mod.scaledKeys});
 		SetMod sm{mod.id, mod.version, {}};
 		for (const FileRec& f : full.files[i]) sm.files.push_back({f.key, f.size, f.sha});
 		set.push_back(std::move(sm));
@@ -402,6 +465,21 @@ void finish_set(FullScan& full)
 	scan.conflicts = find_conflicts(keyed);
 	scan.setBytes  = serialize_set(set);
 	scan.modsHash  = mods_hash_of(scan.setBytes, scan.enabledValid);
+
+	// The Battle arenas of the mod whose list is used: the last one, like any other file.
+	scan.arenas.clear();
+	for (size_t i = scan.mods.size(); i-- > 0;) {
+		const ModInfo& mod = scan.mods[i];
+		if (!(mod.enabled && mod.present && mod.valid)) continue;
+		const auto f = std::find_if(full.files[i].begin(), full.files[i].end(),
+		                            [](const FileRec& r) { return r.ok && r.key == kArenaListKey; });
+		if (f == full.files[i].end()) continue;
+		std::string text;
+		if (read_file(f->path, kMaxArenaListSize, &text)) {
+			for (Arena& a : parse_arenas(text).arenas) scan.arenas.push_back(std::move(a.name));
+		}
+		break;
+	}
 }
 
 FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const ScanOptions& options)
@@ -415,24 +493,32 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 	scan.dir = dir;
 	try {
 		std::error_code ec;
-		if (dir.empty() || !fs::is_directory(dir, ec)) return full;
-		scan.exists = true;
+		if (dir.empty()) return full; // no place for load_order.txt, so nothing could be on
+		scan.exists = fs::is_directory(dir, ec);
 
-		// Mod folders: not starting with '.', directories (a folder may itself be a symlink).
 		std::vector<std::string> folders;
-		for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-			const std::string name = it->path().filename().string();
-			if (name.empty() || name[0] == '.') continue;
-			std::error_code ec2;
-			if (!fs::is_directory(it->path(), ec2)) continue;
-			folders.push_back(name);
+		if (scan.exists && !list_folders(dir, &folders)) {
+			add(scan.issues, Severity::Error, "", "The mods folder could not be read completely.");
 		}
-		if (ec) add(scan.issues, Severity::Error, "", "The mods folder could not be read completely.");
-		std::sort(folders.begin(), folders.end());
+		const std::vector<std::string> own = folders; // a folder past the limit still replaces its bundled mod
 		if (folders.size() > kMaxModFolders) {
 			add(scan.issues, Severity::Warning, "",
 			    "The mods folder has more than 256 folders; only the first 256 by name are read.");
 			folders.resize(kMaxModFolders);
+		}
+
+		// Bundled mods, except the ones a folder of the same id in the mods folder takes the place of.
+		std::vector<std::string> bundled, replaced;
+		if (!options.bundledDir.empty() && fs::is_directory(options.bundledDir, ec)
+		    && !fs::equivalent(dir, options.bundledDir, ec)) {
+			std::vector<std::string> all;
+			if (!list_folders(options.bundledDir, &all)) {
+				add(scan.issues, Severity::Warning, "", "The mods that come with Moonsprout could not be read completely.");
+			}
+			for (const std::string& id : all) {
+				if (!valid_id(id)) continue;
+				(contains(own, id) ? replaced : bundled).push_back(id);
+			}
 		}
 
 		LoadOrder order;
@@ -461,6 +547,9 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 			const auto it = std::lower_bound(folders.begin(), folders.end(), e.id);
 			if (it != folders.end() && *it == e.id) {
 				used[it - folders.begin()] = true;
+			} else if (contains(bundled, e.id)) {
+				mod.bundled = true;
+				mod.dir     = options.bundledDir / e.id;
 			} else {
 				mod.present = false;
 				add(mod.issues, Severity::Warning, "", "load_order.txt lists this mod, but its folder is missing.");
@@ -472,9 +561,25 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 			ModInfo mod;
 			mod.id   = strip_controls(folders[i]);
 			mod.name = mod.id;
-			mod.dir  = dir / folders[i];
+			mod.dir  = dir / std::u8string(folders[i].begin(), folders[i].end());
 			if (!valid_id(folders[i])) add(mod.issues, Severity::Warning, "", kBadFolderName);
 			scan.mods.push_back(std::move(mod));
+		}
+		for (const std::string& id : bundled) {
+			if (std::any_of(order.entries.begin(), order.entries.end(), [&](const OrderEntry& e) { return e.id == id; })) {
+				continue;
+			}
+			ModInfo mod;
+			mod.id      = id;
+			mod.name    = id;
+			mod.bundled = true;
+			mod.dir     = options.bundledDir / id;
+			scan.mods.push_back(std::move(mod));
+		}
+		for (ModInfo& mod : scan.mods) {
+			if (mod.present && !mod.bundled && contains(replaced, mod.id)) {
+				add(mod.issues, Severity::Warning, "", kReplacesBundled);
+			}
 		}
 
 		full.files.resize(scan.mods.size());
@@ -482,7 +587,7 @@ FullScan scan_dir(const fs::path& dir, std::string_view buildVersion, const Scan
 		for (size_t i = 0; i < scan.mods.size(); i++) {
 			ModInfo& mod = scan.mods[i];
 			if (!mod.present) continue;
-			check_mod(mod, full.files[i], buildVersion, options.readAll || mod.enabled,
+			check_mod(mod, full.files[i], buildVersion, !options.namesOnly && (options.readAll || mod.enabled),
 			          mod.enabled ? nullptr : &offBudget);
 			mod.valid = !has_error(mod.issues);
 		}

@@ -1,0 +1,32 @@
+# Short Fuse: Two tiny bases a few steps apart. Quick matches.
+# Turning the map half a turn swaps the two sides.
+# .....o..
+# ....AAo.
+# ..+-AA..
+# ..|.|...
+# ..|CC+..
+# ..+CC|..
+# ...|.|..
+# ..AA-+..
+# .oAA....
+# ..o.....
+1.0	# always use this layout
+1	# layouts
+17	# units: name, quarter turns, x, y
+room_hitode4_4_tsuchi 0  3  4
+room_hitode4_4_tsuchi 0  4  1
+room_hitode4_4_tsuchi 2  2  7
+item_cap_tsuchi       0  5  0
+item_cap_tsuchi       1  6  1
+wayl_tsuchi           3  2  2
+way2_tsuchi           1  3  2
+way2_tsuchi           1  4  7
+way2x2_tsuchi         0  2  3
+way2x2_tsuchi         0  5  5
+way2_tsuchi           0  4  3
+way2_tsuchi           0  3  6
+wayl_tsuchi           0  5  4
+wayl_tsuchi           2  2  5
+wayl_tsuchi           1  5  7
+item_cap_tsuchi       3  1  8
+item_cap_tsuchi       2  2  9

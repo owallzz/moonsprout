@@ -9,10 +9,12 @@
 #include "p2_data_dir.hpp"
 #include "p2_mods.hpp"
 #include "p2_net.h"
+#include "p2_vs_arenas.h"
 
 #include "../launcher/branding.hpp"
 #include "archive.hpp"
 #include "overlay.hpp"
+#include "pure/arenas.hpp"
 #include "pure/modset.hpp"
 #include "pure/load_order.hpp"
 #include "pure/paths.hpp"
@@ -21,9 +23,14 @@
 #include <aurora/dvd.h>
 #include <dolphin/dvd.h>
 #include <mppm_version.h> // generated at configure time (CMakeLists.txt)
+#if defined(__ANDROID__)
+#include <mppm_bundled_mods.h> // generated at configure time: the files below res/mods
+#endif
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -62,11 +69,16 @@ Flags sFlags;
 std::once_flag sDirOnce;
 std::string sDir;
 
+std::once_flag sBundledOnce;
+fs::path sBundledDir;
+
 bool sMountRan = false;
 int sCount     = 0;
 Hash sModsHash{};
 std::string sList;
 mppm::mods::Mounted sMounted;
+std::vector<pure::Arena> sArenas;  // the mounted Battle arenas; sArenaViews points into it
+std::vector<P2VsArena> sArenaViews;
 
 std::mutex sContentMutex;
 bool sContentDone = false;
@@ -141,11 +153,155 @@ void report_content(const Hash& mods, const std::string& list)
 
 void report_stock() { report_content(Hash{}, ""); }
 
+fs::path path_from_utf8(const std::string& s)
+{
+	return fs::path(std::u8string(s.begin(), s.end()));
+}
+
+#if defined(__ANDROID__)
+// Writes one file and flushes it to the disk.
+bool write_file(const fs::path& path, const std::string& bytes)
+{
+	std::error_code ec;
+	fs::create_directories(path.parent_path(), ec);
+	FILE* f = pure::open_file(path, "wb");
+	if (f == nullptr) return false;
+	bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+	ok      = std::fflush(f) == 0 && ok;
+	ok      = fsync(fileno(f)) == 0 && ok;
+	return std::fclose(f) == 0 && ok;
+}
+
+// Whether `dir` holds exactly `files` (path below the mod's folder -> bytes).
+bool same_files(const fs::path& dir, const std::map<std::string, std::string>& files)
+{
+	std::error_code ec;
+	size_t found = 0;
+	for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+		std::error_code ec2;
+		const fs::file_status st = it->symlink_status(ec2);
+		if (fs::is_directory(st)) continue;
+		if (!fs::is_regular_file(st)) return false;
+		found++;
+	}
+	if (ec || found != files.size()) return false;
+	for (const auto& [rel, bytes] : files) {
+		std::string have;
+		if (!pure::read_file(dir / rel, pure::kMaxFileBytes, &have) || have != bytes) return false;
+	}
+	return true;
+}
+
+// The APK's assets are no file system paths, so the bundled mods are copied to <data>/bundled_mods/.
+// A mod that differs is written whole to a folder beside it and then swapped in, so a full disk or a
+// killed app never leaves a mix of two versions. Mods this version no longer has are removed.
+fs::path unpack_bundled_mods()
+{
+	if (mppm::data_dir_utf8().empty()) return {};
+	const char* base = SDL_GetBasePath();
+	const std::string from = std::string(base != nullptr ? base : "") + "res/mods/";
+	const fs::path to = path_from_utf8(mppm::data_dir_utf8()) / "bundled_mods";
+	std::map<std::string, std::vector<std::string>> mods; // id -> paths below its folder
+	for (const char* const* rel = kMppmBundledModFiles; *rel != nullptr; rel++) {
+		const std::string name = *rel;
+		const size_t slash = name.find('/');
+		if (slash != std::string::npos) mods[name.substr(0, slash)].push_back(name.substr(slash + 1));
+	}
+	std::error_code ec;
+	for (const auto& [id, paths] : mods) {
+		std::map<std::string, std::string> files;
+		bool ok = true;
+		for (const std::string& rel : paths) {
+			size_t size = 0;
+			void* data  = SDL_LoadFile((from + id + "/" + rel).c_str(), &size);
+			if (data == nullptr) {
+				ok = false;
+				break;
+			}
+			files[rel].assign(static_cast<const char*>(data), size);
+			SDL_free(data);
+		}
+		if (ok && same_files(to / id, files)) continue;
+		const fs::path stage = to / (".stage-" + id);
+		fs::remove_all(stage, ec);
+		for (const auto& [rel, bytes] : files) ok = ok && write_file(stage / rel, bytes);
+		if (ok) {
+			fs::remove_all(to / id, ec);
+			fs::rename(stage, to / id, ec);
+			ok = !ec;
+		}
+		if (!ok) std::fprintf(stderr, "mppm: mods: bundled mod %s could not be unpacked\n", id.c_str());
+	}
+	std::vector<fs::path> old; // removed mods and unfinished .stage- folders
+	for (fs::directory_iterator it(to, ec), end; !ec && it != end; it.increment(ec)) {
+		if (!mods.count(it->path().filename().string())) old.push_back(it->path());
+	}
+	for (const fs::path& p : old) fs::remove_all(p, ec);
+	return to;
+}
+#endif
+
+// The mods that come with Moonsprout: res/mods/ beside the launcher's other resources. Resolved on
+// first call (main thread). They are found with --mods-dir too, and not with --no-mods.
+const fs::path& bundled_dir()
+{
+	std::call_once(sBundledOnce, [] {
+		if (sFlags.off) return;
+#if defined(__ANDROID__)
+		sBundledDir = unpack_bundled_mods();
+#else
+		if (const char* base = SDL_GetBasePath(); base != nullptr && base[0] != '\0') {
+			sBundledDir = path_from_utf8(base) / "res" / "mods";
+		}
+#endif
+	});
+	return sBundledDir;
+}
+
 // One winning file of the mounted set.
 struct Winner {
 	size_t mod;  // index into scan.mods
 	size_t file; // index into files[mod]
 };
+
+using Blobs = std::map<std::pair<size_t, size_t>, mppm::mods::overlay::Blob*>;
+
+// The text of a scaled file: its rule applied to the file below it, which is the same file of the
+// nearest mod before it in `set` (load order), else the one in the archive as the game would read it.
+bool scaled_text(const pure::FullScan& full, const std::vector<size_t>& set, const Winner& w,
+                 mppm::mods::archive::Reader& reader, const Blobs& blobs, std::string* out, std::string* why)
+{
+	const pure::FileRec& f = full.files[w.mod][w.file];
+	std::string base;
+	bool have           = false;
+	const auto replaces = [&](size_t mi) { // the mod gives the whole archive
+		const auto& keys = full.scan.mods[mi].keys;
+		return std::binary_search(keys.begin(), keys.end(), f.archivePath);
+	};
+	auto at = std::find(set.begin(), set.end(), w.mod);
+	while (!have && at != set.begin() && !replaces(*at)) {
+		const size_t mi = *--at;
+		for (size_t fi = 0; fi < full.files[mi].size() && !have; fi++) {
+			const pure::FileRec& below = full.files[mi][fi];
+			if (below.key != f.key) continue;
+			if (!below.scale.empty()) {
+				if (!scaled_text(full, set, {mi, fi}, reader, blobs, &base, why)) return false;
+			} else {
+				const auto blob = blobs.find({mi, fi});
+				if (blob == blobs.end()) break; // not reached: every file of the set was read
+				base.assign(reinterpret_cast<const char*>(blob->second->data), blob->second->size);
+			}
+			have = true;
+		}
+	}
+	if (!have) {
+		std::vector<uint8_t> bytes;
+		*why = reader.read(f.archivePath, f.innerPath, bytes);
+		if (!why->empty()) return false;
+		base.assign(bytes.begin(), bytes.end());
+	}
+	return pure::apply_scale(base, f.scale, out, why);
+}
 
 } // namespace
 
@@ -175,7 +331,7 @@ extern "C" void p2_mods_init(int argc, char** argv)
 		sFlags.dir       = dir;
 	} else if (env_on("MPPM_NO_MODS")) {
 		sFlags.off = true;
-	} else if (const char* env = std::getenv("MPPM_MODS_DIR"); env != nullptr && env[0] != '\0') {
+	} else if (const char* env = SDL_getenv("MPPM_MODS_DIR"); env != nullptr && env[0] != '\0') {
 		sFlags.explicit_ = true;
 		sFlags.dir       = env;
 	}
@@ -214,13 +370,14 @@ extern "C" int p2_mods_mount(void)
 		return 0;
 	};
 	std::error_code ec;
-	if (!fs::is_directory(dir, ec) || !fs::exists(fs::symlink_status(fs::path(dir) / "load_order.txt", ec))) {
-		sMounted.scan.dir    = dir;
-		sMounted.scan.exists = fs::is_directory(dir, ec);
+	const fs::path dirPath = path_from_utf8(dir);
+	if (!fs::is_directory(dirPath, ec) || !fs::exists(fs::symlink_status(dirPath / "load_order.txt", ec))) {
+		sMounted.scan.dir    = dirPath;
+		sMounted.scan.exists = fs::is_directory(dirPath, ec);
 		return noneOn(false);
 	}
 
-	pure::FullScan full = pure::scan_dir(dir, MPPM_VERSION_STRING, pure::ScanOptions{false, false});
+	pure::FullScan full = pure::scan_dir(dirPath, MPPM_VERSION_STRING, pure::ScanOptions{false, false, bundled_dir()});
 	mppm::mods::Scan& scan = full.scan;
 	sMounted.folderHash = scan.modsHash; // before any disc-dependent drop (restart rule, Mods window)
 	bool anyEnabled = false;
@@ -242,7 +399,7 @@ extern "C" int p2_mods_mount(void)
 
 	// Blobs per (mod, file), read once. The final winners' blobs are never freed (Aurora and the
 	// archive registry keep them); the rest (overridden or failed mods) are freed once the set settles.
-	std::map<std::pair<size_t, size_t>, mppm::mods::overlay::Blob*> blobs;
+	Blobs blobs;
 	bool registered = false;
 	bool done       = false;
 	std::vector<Winner> loose, inner;
@@ -262,8 +419,8 @@ extern "C" int p2_mods_mount(void)
 		// Read and re-hash every listed file of the set.
 		for (const size_t mi : set) {
 			for (size_t fi = 0; fi < full.files[mi].size() && !failed[mi]; fi++) {
-				if (blobs.count({mi, fi})) continue;
 				const pure::FileRec& f = full.files[mi][fi];
+				if (blobs.count({mi, fi}) || !f.scale.empty()) continue; // scaled files are made below
 				std::string bytes;
 				if (!pure::read_file(f.path, f.archive ? pure::kMaxInnerFileBytes : pure::kMaxFileBytes, &bytes) ||
 				    bytes.size() != f.size || pure::Sha256::of(bytes.data(), bytes.size()) != f.sha) {
@@ -295,7 +452,7 @@ extern "C" int p2_mods_mount(void)
 		// Winners: last wins per key, and a whole-archive replacement beats the inner files of that
 		// archive from mods before it (pure::pick_winners, README 5).
 		std::vector<pure::KeyedMod> keyed;
-		for (const size_t mi : set) keyed.push_back({scan.mods[mi].id, scan.mods[mi].keys});
+		for (const size_t mi : set) keyed.push_back({scan.mods[mi].id, scan.mods[mi].keys, scan.mods[mi].scaledKeys});
 		loose.clear();
 		inner.clear();
 		for (const auto& [key, k] : pure::pick_winners(keyed)) {
@@ -352,7 +509,31 @@ extern "C" int p2_mods_mount(void)
 
 		// Archive overrides.
 		std::vector<mppm::mods::archive::Entry> entries;
+		mppm::mods::archive::Reader reader; // after the loose overlay, so a replaced archive is the base
+		bool scaledOk = true;
 		for (const Winner& w : inner) {
+			if (full.files[w.mod][w.file].scale.empty()) continue;
+			std::string text, why;
+			auto* blob = new mppm::mods::overlay::Blob;
+			uint8_t* p = nullptr;
+			if (scaled_text(full, set, w, reader, blobs, &text, &why)) {
+				p = mppm::mods::overlay::alloc_blob(text.size(), blob);
+				if (p == nullptr) why = "Out of memory while loading the file.";
+			}
+			if (p == nullptr) {
+				delete blob;
+				fail_mod(scan.mods[w.mod], full.files[w.mod][w.file].entry, why);
+				failed[w.mod] = true;
+				scaledOk      = false;
+				continue;
+			}
+			std::memcpy(p, text.data(), text.size());
+			auto*& slot = blobs[{w.mod, w.file}]; // made again each round: the file below may have changed
+			if (slot != nullptr) mppm::mods::overlay::free_blob(slot);
+			slot = blob;
+		}
+		for (const Winner& w : inner) {
+			if (!scaledOk) break;
 			const pure::FileRec& f = full.files[w.mod][w.file];
 			const auto* blob       = blobs[{w.mod, w.file}];
 			entries.push_back({scan.mods[w.mod].id, f.archivePath, f.innerPath, blob->data, (uint32_t)blob->size});
@@ -364,6 +545,31 @@ extern "C" int p2_mods_mount(void)
 				fail_mod(scan.mods[w.mod], full.files[w.mod][w.file].entry, p.message);
 				failed[w.mod] = true;
 			}
+		}
+
+		// Battle arenas: every file the list names must exist, on the disc or in a mod.
+		sArenas.clear();
+		sArenaViews.clear();
+		for (const Winner& w : loose) {
+			const pure::FileRec& f = full.files[w.mod][w.file];
+			if (f.key != pure::kArenaListKey || failed[w.mod]) continue;
+			const auto* list = blobs[{w.mod, w.file}];
+			sArenas = pure::parse_arenas({reinterpret_cast<const char*>(list->data), (size_t)list->size}).arenas;
+			for (const pure::Arena& a : sArenas) {
+				for (const std::string& path : {pure::arena_cave_path(a), pure::arena_layout_path(a)}) {
+					if (DVDConvertPathToEntrynum(path.c_str()) >= 0) continue;
+					fail_mod(scan.mods[w.mod], f.entry, "The arena " + a.name + " needs the file " + path + ", which does not exist.");
+					failed[w.mod] = true;
+				}
+			}
+		}
+		for (const pure::Arena& a : sArenas) {
+			const std::string picture = pure::ascii_lower(pure::arena_picture_path(a));
+			const void* data          = nullptr;
+			for (const Winner& w : loose) {
+				if (!picture.empty() && full.files[w.mod][w.file].key == picture) data = blobs[{w.mod, w.file}]->data;
+			}
+			sArenaViews.push_back({a.name.c_str(), a.cave.c_str(), a.layout.c_str(), data, a.spicy, a.bitter, a.marbles, a.seconds});
 		}
 
 		anyFailed = false;
@@ -384,6 +590,8 @@ extern "C" int p2_mods_mount(void)
 		}
 		if (registered) aurora_dvd_overlay_files(nullptr, 0, nullptr);
 		sRegistered.clear();
+		sArenas.clear();
+		sArenaViews.clear();
 		loose.clear();
 		inner.clear();
 	}
@@ -399,6 +607,8 @@ extern "C" int p2_mods_mount(void)
 
 	pure::finish_set(full);
 	sMounted.scan = scan;
+	sMounted.scan.arenas.clear(); // what the game has, which a failed mod does not change
+	for (const pure::Arena& a : sArenas) sMounted.scan.arenas.push_back(a.name);
 	if (scan.enabledValid == 0) return noneOn(true); // enabled mods failed: say so
 
 	sCount    = scan.enabledValid;
@@ -419,8 +629,9 @@ extern "C" int p2_mods_mount(void)
 		std::string losers;
 		for (const std::string& l : c.losers) losers += (losers.empty() ? "" : ", ") + l;
 		const std::string whole = c.archiveMod.empty() ? "" : " (" + c.archiveMod + " replaces the whole archive)";
-		std::fprintf(stderr, "mppm: mods: conflict %s: %s overrides %s%s\n", c.key.c_str(), c.winner.c_str(),
-		             losers.c_str(), whole.c_str());
+		const std::string onTop = c.onTop ? " (scales its numbers)" : "";
+		std::fprintf(stderr, "mppm: mods: conflict %s: %s overrides %s%s%s\n", c.key.c_str(), c.winner.c_str(),
+		             losers.c_str(), whole.c_str(), onTop.c_str());
 	}
 	uint8_t content[32];
 	p2_mods_content_hash(content);
@@ -452,6 +663,13 @@ extern "C" void p2_mods_content_hash(uint8_t out[32])
 	std::memcpy(out, sContent.data(), 32);
 }
 
+extern "C" int p2_vs_arena_count(void) { return (int)sArenaViews.size(); }
+
+extern "C" const P2VsArena* p2_vs_arena(int index)
+{
+	return index >= 0 && index < (int)sArenaViews.size() ? &sArenaViews[index] : nullptr;
+}
+
 extern "C" const char* p2_mods_list(void) { return sReportedList.c_str(); }
 
 // ---- C++ view (p2_mods.hpp) ----------------------------------------------------------------
@@ -460,21 +678,33 @@ namespace mppm::mods {
 
 ScanArgs scan_args()
 {
-	return ScanArgs{fs::path(p2_mods_dir()), sFlags.off};
+	return ScanArgs{path_from_utf8(p2_mods_dir()), bundled_dir(), sFlags.off};
 }
 
 Scan scan(const ScanArgs& args)
 {
-	return pure::scan_dir(args.dir, MPPM_VERSION_STRING, pure::ScanOptions{args.off, true}).scan;
+	return pure::scan_dir(args.dir, MPPM_VERSION_STRING, pure::ScanOptions{args.off, true, args.bundledDir}).scan;
 }
 
 Scan scan() { return scan(scan_args()); }
 
 const Mounted& mounted() { return sMounted; }
 
+std::vector<std::string> arena_names()
+{
+	if (sMounted.ran) return sMounted.scan.arenas;
+	const ScanArgs args = scan_args();
+	pure::ScanOptions options;
+	options.off        = args.off;
+	options.readAll    = false;
+	options.namesOnly  = true;
+	options.bundledDir = args.bundledDir;
+	return pure::scan_dir(args.dir, MPPM_VERSION_STRING, options).scan.arenas;
+}
+
 bool ensure_dir(std::string* error)
 {
-	const std::string dir = p2_mods_dir();
+	const fs::path dir = path_from_utf8(p2_mods_dir());
 	if (sFlags.off) {
 		if (error) *error = "Mods are off for this run.";
 		return false;
@@ -500,7 +730,7 @@ bool write_load_order(const std::vector<OrderEntry>& order, std::string* error)
 		if (pure::valid_id(e.id)) clean.push_back(e); // never write a newline or other junk
 	}
 	const std::string text = pure::format_load_order(clean);
-	const fs::path dir     = p2_mods_dir();
+	const fs::path dir     = path_from_utf8(p2_mods_dir());
 	const fs::path final_  = dir / "load_order.txt";
 #if defined(_WIN32)
 	const long pid = static_cast<long>(_getpid());

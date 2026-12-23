@@ -45,6 +45,14 @@ data folder, for example `~/.local/share/mppm/`).
 The flag wins over the environment. The launcher ignores these arguments, and a restart re-executes
 the same command line, so they persist across restarts.
 
+**Bundled mods.** `<SDL_GetBasePath()>res/mods/<id>/` holds the mods that ship with the program (source:
+`port/launcher/res/mods/`; how to add one: [`docs/mods/README.md`](../mods/README.md) section 12). The scan
+adds them after the mods folder's own: `ModInfo::bundled`, on only when `load_order.txt` in the mods folder
+lists the id, replaced by a folder with the same id in the mods folder (a warning on that mod says so). An
+APK's assets are not files, so on Android `mods.cpp` first unpacks them to `<data>/bundled_mods/`. They are
+found with `--mods-dir` too, and not with `--no-mods`. Only mods that are on are in the hashes, so the
+bundled ones that are off do not affect online matching or replays.
+
 ## 3. Mount sequence
 
 `p2_mods_mount()` runs once, right after the disc is open (DVD reads work then: `aurora_dvd_open`
@@ -117,6 +125,13 @@ The author-facing rules are in [`docs/mods/README.md`](../mods/README.md). In sh
 - **Validators.** VS `stages.txt`: first number = number of top-level `{}` blocks, 1..10 (Error).
   Challenge `stages.txt` and `kfes-stages.txt`: the same, at least 30 (Error). A loose `.szs`/`.arc`
   starts with `Yaz0` or `RARC` (Error). `.txt`/`.ini`: no NUL, balanced braces (Warning).
+  `/user/mppm/vs/arenas.json` (extra Battle arenas, `port/mods/pure/arenas.*`): the list parses
+  (Error); its `.bti` pictures are CMPR textures the game can draw (Error). At mount, a cave or layout
+  file an arena names must exist on the disc or in a mod, or the mod is left out.
+- **Battle arenas.** The arenas of the winning `arenas.json` follow the disc's stage list in the game
+  (`p2_vs_arenas.h`): stage 10 is the first one, in `--vs-stage`, replays and the online stage number
+  alike. The list, layouts and caves are part of the content hash, so two players whose arenas differ
+  cannot be in one lobby. With no such file nothing changes.
 - **Failure unit.** A mod with any error is not mounted at all.
 
 ## 5. Hashes
@@ -147,7 +162,15 @@ build id `0x0123456789abcdef`; `alpha` `1.0.0` with `/user/abe/vs/stages.txt` = 
 The content hash needs the build id, which hashes the 165 MB executable (about 0.2 s). It is
 computed only with mods on, for a recording, or by the Mods window (on a worker thread).
 
+A file of the `scale` key (`docs/mods/README.md` 5a) counts as a listed file whose bytes are its rule as text
+(`pure::scale_rule_text`): `mppm-scale-v1\n`, then `<group> <id> <thousandths>\n` per value, by group and id.
+
 ## 6. In-archive overrides (v1: replace)
+
+**Scaled files.** In each mount round, after the loose overlay is registered, a winner that comes from `scale`
+gets its bytes made (`scaled_text` in `mods.cpp`, `pure/scale.*`): the file below it (the nearest mod before it
+with that file, unless a whole-archive replacement comes between; else the archive as the game reads it) with
+the numbers multiplied in integer arithmetic. From there it is an override like any other.
 
 **Index.** `yaz0_decode` is bounded (output at most 64 MiB; a back reference before the start or a
 source overrun is an error). `rarc_index` checks the `RARC` magic, the header length and every table

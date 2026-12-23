@@ -349,7 +349,7 @@ A client with no connection after 15 s ends ("Couldn't connect to the host.", ex
   `--view-captain`), `p2_net_checksum_due` (every 30 ticks online), `p2_net_should_exit` and
   `p2_net_exit_code` (D30).
 - Recording (D24): always online, to `--record` or `<pref>/net/sessions/<code>-<yyyymmdd-hhmmss>.mpnl`
-  (the 5 newest kept); flags bit 1 = online.
+  (the 5 newest kept); flags bit 1 = online, bit 2 = the select screen runs between matches.
 - The synced hash of START is the launcher's `net_synced_hash` over the host's Synced JSON (the same
   key=value lines, sorted, FNV-1a 32), so an offline replay of a session with default settings
   matches it.

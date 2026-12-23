@@ -60,7 +60,7 @@ void RandMapMgr::create()
 	// The CaveGen Function (tm)
 
 	// Round 1: place map tiles + set ship spawn
-	mRandMapUnit->setMapUnit();
+	mRandMapUnit->setMapUnit(); PC_ONLY(p2_vs_map_built(mGenerator);)
 	mRandMapScore->setStartSlot();
 	// Calculate score after round 1 (just distance score based on map tile layout)
 	mRandMapScore->setMapUnitScore();

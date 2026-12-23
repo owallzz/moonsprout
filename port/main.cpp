@@ -1214,8 +1214,10 @@ int main(int argc, char** argv)
 	// 1 ms timer resolution on Windows for the whole run (the retrace timer and the audio threads
 	// sleep with the standard library); released by the OS when the process exits.
 	p2_host_timer_init();
+	// Data-mod flags and environment (M5.2); no file access. First: --host and --join start their session
+	// in p2_net_init, which already reads the mods folder.
+	p2_mods_init(argc, argv);
 	p2_net_init(argc, argv); // online harness flags and environment (M5.1a); no-op without them
-	p2_mods_init(argc, argv); // data-mod flags and environment (M5.2); no file access
 	p2_rando_init(argc, argv); // seeded randomizer flag and environment (docs/RANDOMIZER.md); no file access
 	mppm::probe::init(late_sample_margin_us());
 

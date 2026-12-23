@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,19 @@ struct Problem {
     size_t entry = 0;    // index into the entries passed in
     std::string message; // one plain-text sentence, ending with a period, e.g.
                          // "The archive /enemy/parm/enemyparms.szs has no file kochappy/enemyparam.txt."
+};
+
+// Reads files out of archives as the game would (through the loose overlay), each archive once.
+class Reader {
+public:
+    Reader();
+    ~Reader();
+    // Empty on success, else one sentence.
+    std::string read(const std::string& archivePath, const std::string& innerPath, std::vector<uint8_t>& out);
+
+private:
+    struct Cache;
+    std::unique_ptr<Cache> m_cache;
 };
 
 // Reads each referenced archive once through the Aurora DVD API (DVDOpen / DVDReadPrio / DVDClose),
