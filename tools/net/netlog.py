@@ -450,6 +450,34 @@ class PortGen(object):
         return slot
 
 
+class PointerGen(object):
+    """Synthetic pointer aim for one port (synth --pointer): analogA = direction (256 steps), analogB =
+    distance (1..255, 0 = no pointer; port/include/p2_pointer_aim.h). It has its own stream, so a
+    port's sticks and buttons are the same with and without it."""
+
+    def __init__(self, synth_seed, port):
+        self.rng = XorShift32((synth_seed & M32) ^ 0x504F494E, port)
+        self.left = 0
+        self.on = True
+        self.angle = 0
+        self.radius = 128
+        self.turn = self.push = 0
+
+    def step(self, slot):
+        r = self.rng
+        if self.left == 0:
+            self.left = r.range(8, 60)
+            self.on = r.below(10) != 0    # 10% off the picture: no pointer
+            self.turn = r.range(-6, 6)
+            self.push = r.range(-8, 8)
+        self.left -= 1
+        self.angle = (self.angle + self.turn) & 0xFF
+        self.radius = max(1, min(255, self.radius + self.push))
+        if self.on:
+            slot.analogA, slot.analogB = self.angle, self.radius
+        return slot
+
+
 def sim_k_bits(k):
     """Header bits of --sim-k: 0 for the engine default, else the float32 bits of k."""
     if k is None or k == 0:
@@ -504,12 +532,12 @@ def needs_v5(ch_stage, handicap):
 def synth_bytes(seed, synth_seed, ticks, vs_stage=None, version=None,
                 tick_order=TICK_ORDER_UPDATE, sim_k=None, events=None,
                 mods_hash=None, mods_list="", content_hash=None, players=STOCK_PLAYERS,
-                ch_stage=None, handicap=None, online=False):
+                ch_stage=None, handicap=None, online=False, pointer=()):
     """A synthetic log. events: {checksum tick T: code}; the code goes into byte 11 of port 0's
     slot in record T-1, so it applies in the pass whose checksum tick is T. players: 2 or 4; port p
     (p < players) comes from PortGen(synth_seed, p), so ports 0 and 1 do not depend on the count.
     ch_stage: 2P Challenge course 0..29 (start mode 2, 2 players, version 5). handicap: (Red, Blue),
-    0 = stock (non-stock needs version 5). online: set flags bit 1.
+    0 = stock (non-stock needs version 5). online: set flags bit 1. pointer: ports with pointer aim.
     version None: 5 with a course or non-stock handicaps, else 3, or 4 with more than 2 players."""
     if players not in PLAYER_COUNTS:
         raise LogError("bad player count %r (2 or 4; 3 teams are not supported yet)" % (players,))
@@ -588,15 +616,24 @@ def synth_bytes(seed, synth_seed, ticks, vs_stage=None, version=None,
         if version >= 5:
             header[HANDICAP_BYTES[0]], header[HANDICAP_BYTES[1]] = handicap
         header = bytes(header)
+    if not all(0 <= p < players for p in pointer):
+        raise LogError("bad pointer ports %r (0 to %d)" % (tuple(pointer), players - 1))
     gens = [PortGen(synth_seed, p) for p in range(players)]
+    aims = {p: PointerGen(synth_seed, p) for p in pointer}
     absent = Slot.absent().pack()
     out = [header]
     for t in range(ticks):
         s0 = gens[0].step()
+        if 0 in aims:
+            aims[0].step(s0)
         s0.event = events.get(t + 1, 0)
         out.append(s0.pack())
         for p in range(1, SLOTS):
-            out.append(gens[p].step().pack() if p < players else absent)
+            if p >= players:
+                out.append(absent)
+                continue
+            s = gens[p].step()
+            out.append((aims[p].step(s) if p in aims else s).pack())
     return b"".join(out)
 
 
@@ -812,6 +849,14 @@ def parse_event(text):
         raise LogError("bad --event %r (want TICK:CODE, e.g. 2400:2)" % text)
 
 
+def parse_ports(text):
+    """--pointer '0,1' -> (0, 1); "" or None = none."""
+    try:
+        return tuple(sorted({int(x, 0) for x in text.split(",")})) if text else ()
+    except ValueError:
+        raise LogError("bad --pointer %r (want ports, e.g. 0,1)" % text)
+
+
 def cmd_synth(a):
     events = {}
     for e in a.event or []:
@@ -850,7 +895,8 @@ def cmd_synth(a):
     data = synth_bytes(a.seed, a.synth_seed, a.ticks, a.vs_stage, version=a.format_version,
                        tick_order=order, sim_k=a.sim_k, events=events,
                        mods_hash=parse_mods_hash(a.mods_hash), mods_list=a.mods_list or "",
-                       players=a.players, ch_stage=a.ch_stage, handicap=handicap, online=a.online)
+                       players=a.players, ch_stage=a.ch_stage, handicap=handicap, online=a.online,
+                       pointer=parse_ports(a.pointer))
     tmp = a.output + ".tmp"
     with open(tmp, "wb") as f:
         f.write(data)
@@ -1076,6 +1122,23 @@ def cmd_selftest(_a):
         for p in (0, 1):
             check({BTN_A, BTN_B, "stick", "cstick"} <= active[p],
                   "port %d uses A, B, stick and C-stick" % p)
+
+        # --pointer adds analog A and B to its ports and changes nothing else
+        with open(p3, "wb") as f:
+            f.write(synth_bytes(20261122, 7, N, 0, pointer=(1,)))
+        aimed = read_input_log(p3)
+        same = canon = True
+        n_aim = 0
+        for t in range(N):
+            a, b = log.record(t), aimed.record(t)
+            n_aim += b[1].analogB != 0
+            canon &= b[1].analogB != 0 or b[1].analogA == 0
+            b[1].analogA = b[1].analogB = 0
+            same &= all(a[p].as_tuple() == b[p].as_tuple() for p in range(SLOTS))
+        check(same, "--pointer 1 changes only port 1's analog bytes")
+        check(canon and N // 2 < n_aim < N, "--pointer aims most of the time (%d of %d ticks)" % (n_aim, N))
+        with open(p3, "wb") as f:
+            f.write(b3)
 
         # cmp-input on the logs, and on an open recording of the same records
         sink = io.StringIO()
@@ -1680,6 +1743,8 @@ def main(argv=None):
                    help="test event CODE in the pass of checksum tick T (version 2; repeatable; "
                         "1 = captain 0 lethal damage, 2 = captain 1, 3 = captain 2, 4 = captain 3; "
                         "CODE at most --players)")
+    p.add_argument("--pointer", default="", metavar="P[,P...]",
+                   help="ports that aim with the pointer (analog A and B; default none)")
     p.add_argument("--players", type=int, default=STOCK_PLAYERS,
                    help="captains: 2 (default) or 4; 4 writes version 4 and fills ports 0 to 3")
     p.add_argument("--format-version", type=int, choices=VERSIONS, default=None,

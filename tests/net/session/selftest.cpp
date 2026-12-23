@@ -16,6 +16,7 @@
 #include <cstring>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace mppm::session;
@@ -163,10 +164,13 @@ bool case_wire()
 		in.cksTotal = 0xFEEDu;
 		in.downP99 = 512;
 		for (int i = 0; i < 32; ++i) in.inputs[i].b[0] = (uint8_t)i;
+		in.inputs[30].b[8] = 200; // pointer aim
+		in.inputs[30].b[9] = 255;
 		CHECK(roundtrip(in, b) && b.count == 32 && b.inputs[31].b[0] == 31, "input");
+		CHECK(b.inputs[30].b[8] == 200 && b.inputs[30].b[9] == 255 && b.inputs[31].b[9] == 0, "input pointer aim");
 		std::vector<uint8_t> d;
 		wire::encode(d, 1, in);
-		CHECK(d.size() == 50 + 32 * 8, "input size %zu", d.size());
+		CHECK(d.size() == 50 + 32 * 10, "input size %zu", d.size());
 		keep(in);
 	}
 	{
@@ -185,8 +189,24 @@ bool case_wire()
 		CHECK(roundtrip(bp, b) && b.bundles[31][3].b[1] == 34 && b.bundles[0][2] == Input{} && b.events[7].tick == 77, "bundle");
 		std::vector<uint8_t> d;
 		wire::encode(d, 1, bp);
-		CHECK(d.size() == 64 + 32 * 3 * 8 + 64 && d.size() <= 1152, "bundle size %zu", d.size());
+		CHECK(d.size() == 64 + 32 * 3 * 10 + 64 && d.size() <= wire::kMaxDatagram, "bundle size %zu", d.size());
 		keep(bp);
+		// The longest window of every seat count fits a datagram, events included.
+		for (const uint8_t mask : { 0x0, 0x1, 0x3, 0x7, 0xF }) {
+			bp.slotMask = mask;
+			bp.count    = (uint8_t)wire::bundle_window(mask);
+			for (int i = 0; i < bp.count; ++i)
+				for (int s = 0; s < 4; ++s) bp.bundles[i][s] = Input{};
+			if (mask & 8) {
+				bp.bundles[bp.count - 1][3].b[8] = 7;
+				bp.bundles[bp.count - 1][3].b[9] = 9;
+			}
+			d.clear();
+			wire::encode(d, 1, bp);
+			CHECK(bp.count == (mask == 0xF ? 26 : 32) && d.size() <= wire::kMaxDatagram, "window of mask %x: %d bundles, %zu bytes", mask, bp.count, d.size());
+			CHECK(roundtrip(bp, b), "bundle of mask %x", mask);
+			if (mask & 8) CHECK(b.bundles[bp.count - 1][3].b[8] == 7 && b.bundles[bp.count - 1][3].b[9] == 9, "bundle pointer aim");
+		}
 	}
 	// Bad cases are rejected.
 	{
@@ -208,6 +228,27 @@ bool case_wire()
 		std::vector<uint8_t> e;
 		wire::encode(e, 1, sp);
 		CHECK(wire::decode_any(e.data(), e.size()) == wire::Result::Invalid, "spectator inputs");
+		// A pointer direction without a distance: no sender makes it.
+		wire::InputPkt ai;
+		ai.slot = 1;
+		ai.count = 1;
+		ai.firstTag = 5;
+		ai.inputs[0].b[8] = 1;
+		e.clear();
+		wire::encode(e, 1, ai);
+		CHECK(wire::decode_any(e.data(), e.size()) == wire::Result::Invalid, "input: aim direction without a distance");
+		wire::BundlePkt ab;
+		ab.count = 1;
+		ab.firstTick = 5;
+		ab.slotMask = 3;
+		ab.bundles[0][1].b[8] = 1;
+		e.clear();
+		wire::encode(e, 1, ab);
+		CHECK(wire::decode_any(e.data(), e.size()) == wire::Result::Invalid, "bundle: aim direction without a distance");
+		Input c;
+		c.b[8] = 1;
+		c.clean_aim();
+		CHECK(c == Input{}, "clean_aim");
 	}
 	// Fuzz: random and mutated datagrams never crash (ASan/UBSan in this target) and never decode
 	// to a different datagram on re-encode.
@@ -379,6 +420,57 @@ bool same_streams(const netsim::Result& r, std::string& why, int skip = -1)
 		}
 	}
 	return true;
+}
+
+// Pointer aim online: every peer turns the same inputs into the same cursors, whoever aims with the
+// mouse, whatever the window sizes and aspect ratios are, over a WAN with loss. aim[i]: the window of
+// player i, {0, 0} = Classic aim. With a slow spectator too, whose window of missing bundles is long.
+struct AimWindow {
+	float w, h;
+};
+bool pointer_aim(std::vector<AimWindow> aim, uint32_t ticks, uint32_t lossPpm, bool slowSpectator)
+{
+	bool ok = true;
+	netsim::Options o;
+	o.mode    = aim.size() == 4 ? Mode::Battle2v2 : Mode::Battle;
+	o.ticks   = ticks;
+	o.verbose = g_verbose && std::getenv("NETSIM_TRACE");
+	for (size_t i = 0; i < aim.size() + (slowSpectator ? 1 : 0); ++i) {
+		netsim::PeerSpec s;
+		s.impair        = wan((uint32_t)i + 1, lossPpm);
+		s.clockOffsetNs = (int64_t)i * 7777777777LL;
+		s.phaseNs       = (int64_t)(i * 9) * 1000000;
+		s.loads[0]      = 300000000;
+		if (i < aim.size()) {
+			s.aimWindowW = aim[i].w;
+			s.aimWindowH = aim[i].h;
+		} else {
+			s.spectator      = true;
+			s.impair.delayUs = 350000;
+			// For 5 s over 26 ticks go unacknowledged: its bundles fill the window, then it catches up.
+			o.impairChangeAt  = 20000000000LL;
+			o.impairChange2At = 25000000000LL;
+			o.impairPeer      = (int)i;
+			o.impairSendOnly  = true;
+			o.impairNew       = s.impair;
+			o.impairNew.delayUs = 1500000;
+		}
+		o.peers.push_back(s);
+	}
+	const netsim::Result r = netsim::run(o);
+	if (g_verbose) print_peers(r);
+	CHECK(r.finished, "did not finish (%.1f s)", (double)r.endTimeNs / 1e9);
+	std::string why;
+	CHECK(same_streams(r, why), "%s", why.c_str());
+	for (size_t i = 0; i < r.peers.size(); ++i) {
+		CHECK(r.peers[i].consumed >= ticks && r.peers[i].endReason != kEndDesync, "peer %zu consumed %u, end %d", i, r.peers[i].consumed, r.peers[i].endReason);
+		for (size_t s = 0; s < aim.size(); ++s) {
+			const uint32_t n = r.peers[i].aimTicks[s];
+			if (aim[s].w > 0) CHECK(n > ticks / 2 && n < ticks, "peer %zu saw seat %zu aim in %u of %u ticks", i, s, n, ticks);
+			else CHECK(n == 0, "peer %zu saw the Classic seat %zu aim in %u ticks", i, s, n);
+		}
+	}
+	return ok;
 }
 
 bool lockstep(int players, uint32_t ticks, uint32_t lossPpm, double maxStall, const char* name)
@@ -742,7 +834,12 @@ bool case_lobby()
 struct FakeEnv : CoreEnv {
 	std::vector<uint32_t> disconnected;
 	GameLink gl;
-	bool send(uint32_t, bool, const std::vector<uint8_t>&, bool) override { return true; }
+	std::vector<std::pair<uint32_t, std::vector<uint8_t>>> sent;
+	bool send(uint32_t peer, bool, const std::vector<uint8_t>& d, bool) override
+	{
+		sent.emplace_back(peer, d);
+		return true;
+	}
 	void disconnect(uint32_t peer, uint32_t) override { disconnected.push_back(peer); }
 	void to_game(const N2G&) override { }
 	void note(const CoreNote&) override { }
@@ -823,6 +920,35 @@ bool case_hijack()
 	hello(32, 4, 0x999, 12 * s);
 	CHECK(env.dropped(33) && !env.dropped(32), "the wrong Hello won X's connection");
 	CHECK(h.connected_count() == 4, "X was not welcomed after MemberJoined (%d connected)", h.connected_count());
+	return ok;
+}
+
+// A build with another session protocol (1 had 8-byte inputs) is refused at Hello, and told why.
+bool case_protocol()
+{
+	bool ok = true;
+	FakeEnv env;
+	HostParams hp;
+	HostCore h(env, hp);
+	const int64_t s = 1000000000LL;
+	h.add_member(2, "Old", false, 0xABC, 1 * s);
+	h.on_connected(10, 2, 1 * s);
+	wire::Hello m;
+	CHECK(m.proto == 2, "this build speaks protocol %d (want 2)", m.proto);
+	m.proto  = 1;
+	m.member = 2;
+	m.secret = 0xABC;
+	m.name   = "Old";
+	std::vector<uint8_t> d;
+	wire::encode(d, 0, m);
+	h.on_datagram(10, d.data(), d.size(), 1 * s, 1 * s);
+	CHECK(h.connected_count() == 1 && env.dropped(10), "a protocol 1 player was let in");
+	bool told = false;
+	for (const auto& [peer, sent] : env.sent) {
+		wire::Reject r;
+		if (peer == 10 && wire::decode(sent.data(), sent.size(), r) == wire::Result::Ok) told = r.reason == wire::kRejectProtocol && !r.text.empty();
+	}
+	CHECK(told, "the protocol 1 player was not told why");
 	return ok;
 }
 
@@ -1323,6 +1449,10 @@ int main(int argc, char** argv)
 		{ "lockstep2", [=] { return lockstep(2, longTicks, 0, 1.0, "lockstep2"); } },
 		{ "lockstep4", [=] { return lockstep(4, longTicks, 0, 1.0, "lockstep4"); } },
 		{ "loss", [=] { return lockstep(2, longTicks / 2, 20000, 3.0, "loss"); } },
+		{ "pointer2", [] { return pointer_aim({ { 1920, 1080 }, { 1280, 960 } }, 3000, 20000, false); } },
+		{ "pointermixed", [] { return pointer_aim({ { 3440, 1440 }, { 0, 0 } }, 3000, 20000, false); } },
+		{ "pointer4", [] { return pointer_aim({ { 0, 0 }, { 1920, 1080 }, { 0, 0 }, { 640, 480 } }, 3000, 20000, true); } },
+		{ "protocol", case_protocol },
 		{ "barrier", case_barrier },
 		{ "drop", case_drop },
 		{ "desync", case_desync },

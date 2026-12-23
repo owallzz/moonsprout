@@ -619,8 +619,8 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 **Pointer Aim**
 - Help: "The throw cursor follows the mouse, like pointer controls on the Wii: point where you want
   to throw or whistle and the captain turns to face it. The stick or keys still walk. Off keeps
-  Classic stick aiming. Takes effect once the mouse moves over the game. Online games use Classic
-  aim for now."
+  Classic stick aiming. Takes effect once the mouse moves over the game. Works in online games
+  too, also when others use Classic aim."
 - Off by default: Classic aim is unchanged, and so is every replay recorded without it.
 - Hook (design in `M:port/include/p2_pointer_aim.h`): host `M:port/launcher/pointer_aim_host.cpp`
   maps the mouse into the game's picture; game `M:port/game/pointer_aim.cpp` (called from
@@ -629,8 +629,10 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
   player's `PADStatus.analogA` (direction, 256 steps) and `analogB` (distance, 0 = no pointer).
   `Navi::makeVelocity` (`M:src/plugProjectKandoU/navi.cpp`) reads them back on every peer, so the
   setting is Local and replays (record / replay logs keep the whole `PADStatus`) see ordinary pad
-  state. Online play stays on Classic aim for now: its wire input (`mppm::session::Input`) carries
-  8 bytes a seat, without `analogA` / `analogB`. Carrying them needs a wire format bump.
+  state. Online, the two bytes are part of every seat's input (`mppm::session::Input`, 10 bytes,
+  `M:docs/online/M5_3B_LOCKSTEP.md`): each player picks their own aim mode, and only the encode on
+  their machine sees the mouse, the window and the camera. The captain aimed for is the one of this
+  machine's seat; the aim lands after the input delay, while the mouse cursor itself moves at once.
 - The mouse player is the first port a keyboard drives (Player 1 when that port has no captain),
   else Player 1. It aims only while the
   captains are in play (no menu or cutscene), the window has focus, no launcher window is open,

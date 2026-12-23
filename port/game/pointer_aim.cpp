@@ -3,8 +3,9 @@
 //
 // Encode: once per pad read, before the netplay exchange, find the captain the mouse player
 // controls, cast a ray from that captain's camera through the mouse, and pack where it meets the
-// ground (as an offset from the captain) into the port's analogA / analogB. Local only: the result
-// is ordinary pad state from here on.
+// ground (as an offset from the captain) into the port's analogA / analogB. Local only, and it only
+// reads the game (an online peer that aims must not touch simulation state the others leave alone):
+// the result is ordinary pad state from here on.
 //
 // Decode: p2_pointer_aim_offset, called from Navi::makeVelocity on every peer.
 
@@ -142,16 +143,22 @@ extern "C" void p2_game_pointer_aim(PADStatus* status)
 	if (!p2_host_pointer_aim(&fx, &fy, &port) || port < 0 || port >= PAD_MAX_CONTROLLERS) {
 		return;
 	}
-	// Online play sends only buttons, sticks and triggers (mppm::session::Input, 8 bytes a seat), so
-	// the aim would not reach the other peers: Classic aim there until the wire carries it. Record
-	// and replay runs keep the whole PADStatus (net.cpp encode_slot), so they are fine.
-	if (p2_net_active() && !p2_net_harness()) {
-		return;
-	}
 	if (!p2_game_field_play()) {
 		return;
 	}
-	Game::Navi* navi = navi_for_port(port);
+	// Online, this machine's input is its port 0 whatever its seat (net.cpp online_exchange), and
+	// its captain is the one that reads the seat's port. The aim goes out with that input and comes
+	// back to every peer, this one included, in the seat's port d ticks later.
+	const bool online = p2_net_online() != 0;
+	int captainPort   = port;
+	if (online) {
+		captainPort = p2_net_local_slot();
+		port        = 0;
+		if (captainPort < 0) {
+			return; // a spectator
+		}
+	}
+	Game::Navi* navi = navi_for_port(captainPort);
 	if (navi == nullptr && port != 0) {
 		// A keyboard left on another player's port from a 2-player game: in a 1-player game the
 		// mouse aims for Player 1.
@@ -178,8 +185,8 @@ extern "C" void p2_game_pointer_aim(PADStatus* status)
 	static int sLogCount   = 0;
 	if (sLog && (sLogCount++ % 60) == 0) {
 		const Vector3f cursor = navi->mWhistle != nullptr ? navi->mWhistle->mPosition : naviPos;
-		std::fprintf(stderr, "[pointer-aim] port %d pick %.3f,%.3f navi %.1f,%.1f,%.1f ground %.1f,%.1f,%.1f cursor %.1f,%.1f,%.1f bytes %u,%u\n",
-		             port, fx, fy, naviPos.x, naviPos.y, naviPos.z, ground.x, ground.y, ground.z, cursor.x, cursor.y, cursor.z,
+		std::fprintf(stderr, "[pointer-aim] port %d captain %d pick %.3f,%.3f navi %.1f,%.1f,%.1f ground %.1f,%.1f,%.1f cursor %.1f,%.1f,%.1f bytes %u,%u\n",
+		             port, online ? captainPort : port, fx, fy, naviPos.x, naviPos.y, naviPos.z, ground.x, ground.y, ground.z, cursor.x, cursor.y, cursor.z,
 		             packed.angle, packed.radius);
 	}
 }

@@ -2,9 +2,9 @@
 // keyboard/mouse layout"). With it on, the throw cursor sits on the ground under the mouse instead
 // of being steered by the stick, like the pointer controls of the Wii release.
 //
-// The aim travels as pad state so replays see it like any other input (PORT_PLAN.md
-// "Input and camera additions"; online play keeps Classic aim until its 8-byte wire input carries
-// these two bytes): before the netplay exchange, the mouse player's port
+// The aim travels as pad state so replays and online games see it like any other input (PORT_PLAN.md
+// "Input and camera additions"; the online wire input carries both bytes, port/net/session/types.hpp):
+// before the netplay exchange, the mouse player's port
 // gets the cursor's offset from its captain packed into PADStatus.analogA / analogB, two bytes no
 // controller fills on PC (Aurora's PADRead leaves them 0) and the game never reads:
 //
@@ -14,7 +14,9 @@
 //
 // Only the encode (local, port/game/pointer_aim.cpp) depends on the setting. The decode in
 // Navi::makeVelocity runs for every captain whatever the local setting says, so peers stay in step
-// when only one of them aims with the mouse.
+// when only one of them aims with the mouse. Mouse, window size, aspect ratio and camera all stay on
+// the encoding side; online the bytes are applied d ticks later (the input delay) as an offset from
+// where the captain is by then, while the system's own mouse cursor shows the aim without delay.
 #pragma once
 
 #ifdef __cplusplus

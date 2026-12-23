@@ -54,7 +54,8 @@ Input InputLog::at(int seat, uint32_t t) const
 {
 	Input in;
 	if (t == 0 || t > count || seat < 0 || seat >= kMaxSeats) return in;
-	std::memcpy(in.b, &records[(size_t)(t - 1) * 48 + (size_t)seat * 12], 8);
+	std::memcpy(in.b, &records[(size_t)(t - 1) * 48 + (size_t)seat * 12], kInputBytes);
+	in.clean_aim();
 	return in;
 }
 
