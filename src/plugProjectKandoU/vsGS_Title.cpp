@@ -141,6 +141,14 @@ void TitleState::dvdload()
 			if (sys->getPlayCommonData()->challenge_checkKunsho(i)) {
 				displayData->setDisplayFlag(PlayChallengeGameData::CourseState::CSF_IsKunsho);
 			}
+#if defined(TARGET_PC)
+			// Online, each player's own save would unlock different courses and show different flowers, and
+			// the two games would part: every course is open there, as in the online window.
+			if (p2_net_select_between()) {
+				displayData->mDisplayFlag.clear();
+				displayData->setDisplayFlag(PlayChallengeGameData::CourseState::CSF_IsOpen);
+			}
+#endif
 		}
 	}
 
@@ -209,11 +217,13 @@ void TitleState::execChallenge(VsGameSection* section)
 		int check = Screen::gGame2DMgr->check_ChallengeSelect(stageNumber, playType);
 		switch (check) {
 		case Screen::Game2DMgr::CHECK2D_ChallengeSelect_CancelToTitle:
+			PC_ONLY(if (p2_net_select_cancel(section, this)) { return; })
 			section->mIsMenuRunning = true;
 			return;
 
 		case Screen::Game2DMgr::CHECK2D_ChallengeSelect_ExitFinished:
 			OSReport("from Morimun:STATE_GO:stageNo=%d:playType=%d\n", stageNumber, playType);
+			PC_ONLY(playType = p2_net_select_done(stageNumber, playType);)
 
 			if (section->mIsVersusMode) {
 				gameSystem->mMode = GSM_VERSUS_MODE;
@@ -325,9 +335,11 @@ void TitleState::execVs(VsGameSection* section)
 		int check = Screen::gGame2DMgr->check_VsSelect(stageNumber, section->mOlimarHandicap, section->mLouieHandicap);
 		switch (check) {
 		case Screen::Game2DMgr::CHECK2D_VsSelect_CancelToTitle:
+			PC_ONLY(if (p2_net_select_cancel(section, this)) { return; })
 			section->mIsMenuRunning = true;
 			return;
 		case Screen::Game2DMgr::CHECK2D_VsSelect_ExitFinished:
+			PC_ONLY(p2_net_select_done(stageNumber, 1);)
 			gameSystem->mMode = GSM_VERSUS_MODE;
 
 			LoadArg load(0, 0, 0);

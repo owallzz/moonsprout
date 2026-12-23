@@ -142,4 +142,7 @@ void p2_launcher_net_unlock(void);
 // The host started the match: close the start menu the way Play does (take-off, then the game goes
 // to the title, which leaves by itself into the match). No-op when no start menu is open.
 void p2_launcher_online_started(void);
+// The players chose "quit" on the select screen between matches: leave the session and go back to the
+// start menu. May be called every tick until the restart happens.
+void p2_launcher_online_quit(void);
 }
