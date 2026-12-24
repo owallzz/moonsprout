@@ -15,6 +15,11 @@
     <!-- Controller rumble. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- RecompSaveDoor checks that it is RecompLauncher asking. -->
+    <queries>
+        <package android:name="com.recomplauncher.app" />
+    </queries>
+
     <!-- enableOnBackInvokedCallback off: Back keeps arriving as a key, which opens and closes the
          menu (ui/input.cpp). With it on (the default from Android 16) Back would leave the game. -->
     <application
@@ -66,6 +71,15 @@
             <intent-filter>
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
+        </provider>
+
+        <!-- Lets RecompLauncher, and no other app, back up and sync the saves (docs/ANDROID.md
+             "RecompLauncher"). The folders must match "saves" in recomplauncher.json, in order. -->
+        <provider
+            android:name="com.recomplauncher.savedoor.RecompSaveDoor"
+            android:authorities="${applicationId}.recompsaves"
+            android:exported="true">
+            <meta-data android:name="recomplauncher.saves" android:value="{files}/USA" />
         </provider>
     </application>
 </manifest>

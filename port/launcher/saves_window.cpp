@@ -2,6 +2,7 @@
 #include "p2_data_dir.hpp"
 
 #include "branding.hpp"
+#include "card_image.hpp"
 #include "disc.hpp"
 #include "settings.hpp"
 #include "speedrun.hpp"
@@ -90,9 +91,14 @@ Storage active_storage() {
         buffer.resize(std::strlen(buffer.c_str()));
         storage.path = borealis::io::fs_path_from_utf8(buffer);
     }
+    // Not mounted yet: a card image is where p2_host_card_setup will look for it, not in Aurora's place.
+    const bool vanilla = settings().interface.speedrunVanilla.get() && !p2_net_active();
+    if (!storage.mounted && !storage.path.empty() && storage.type == AURORA_CARD_RAW_IMAGE && !vanilla) {
+        storage.path = card_image::folder() / storage.path.filename();
+    }
     // Vanilla Rules speedrun mode keeps its own card in <user data>/speedrun/ (p2_host_card_setup):
     // that is the one the next boot mounts. Once mounted, Aurora's own path already says so.
-    if (!storage.mounted && !storage.path.empty() && settings().interface.speedrunVanilla.get() && !p2_net_active()) {
+    if (!storage.mounted && !storage.path.empty() && vanilla) {
         const std::string& dir = mppm::data_dir_utf8();
         const fs::path base = dir.empty() ? fs::path(".") : borealis::io::fs_path_from_utf8(dir);
         const fs::path rel = storage.path.lexically_relative(base);
