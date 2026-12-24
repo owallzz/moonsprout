@@ -135,7 +135,7 @@ void Navi::onInit(Game::CreatureInitArg* arg)
 	mUnusedFlag2   = 0;
 
 	mCollTree->createFromFactory(mModel, naviMgr->mCollData, nullptr);
-	JUT_ASSERTLINE(838, ((sptr)mCollTree->mPart) >= 0x80000000,
+	JUT_ASSERTLINE(838, PC_SWITCH(mCollTree->mPart != nullptr, ((sptr)mCollTree->mPart) >= 0x80000000), // host: Android tags heap pointers in the top byte, so they read as negative
 	               "ザンーー（・д・）−−ネン\n"); // 'disappointttttt D: ?? ment' (lol)
 	mCollTree->attachModel(mModel);
 
