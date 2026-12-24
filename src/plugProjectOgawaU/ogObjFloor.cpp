@@ -154,7 +154,7 @@ inline bool newScreen::ObjFloor::isVS()
 	case 'vs08':
 	case 'vs09':
 		ret = true;
-	}
+	} PC_ONLY(ret = ret || p2_vs_arena_from_cave_id(mDisp->mCaveID) >= 0;) // PC: a mod's arena
 	return ret;
 }
 
@@ -334,7 +334,7 @@ void ObjFloor::setCaveMsgID(u32 caveid, char* buffer)
 	default:
 		cave_msg = "8395_00"; // "Emergence Cave"
 	}
-	sprintf(buffer, "%s", cave_msg);
+	sprintf(buffer, "%s", cave_msg); PC_ONLY(if (p2_vs_arena_from_cave_id(caveid) >= 0) { sprintf(buffer, "%04d_%02d", P2_VS_NAME_MESSAGE, p2_vs_arena_from_cave_id(caveid)); }) // PC: a mod's arena
 }
 
 /**

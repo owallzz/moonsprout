@@ -123,7 +123,8 @@
     }
   ],
   "looks": { "graphics_key": "backend.graphicsBackend", "in": "main" },
-  "saves": ["{data}/USA", "{data}/MemoryCard*.raw", "{data}/config.json", "{data}/keyboard_bindings.dat"],
+  "saves": ["{data}/USA"],
+  "android_saves_shared": true,
   "folders": {
     "saves": [{ "path": "{data}/USA" }],
     "mods": [{ "path": "{data}/mods" }]

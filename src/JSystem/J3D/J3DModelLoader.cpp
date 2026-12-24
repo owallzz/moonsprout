@@ -6,6 +6,10 @@
 #include "JSystem/J3D/J3DShapeFactory.h"
 #include "JSystem/J3D/J3DJointFactory.h"
 #include "JSystem/JSupport/JSU.h"
+
+#if TARGET_PC
+#include "p2_material_id.h"
+#endif
 /**
  * @note Address: 0x8006F894
  * @note Size: 0x154
@@ -424,7 +428,7 @@ void J3DModelLoader_v26::readMaterial(const J3DMaterialBlock* block, u32 flags)
 	if (flags & J3DMLF_UseUniqueMaterials) {
 		for (u16 i = 0; i < mMaterialTable->mUniqueMaterialNum; i++) {
 			factory.create(&mMaterialTable->mUniqueMaterials[i], J3DMaterialFactory::NORMAL, i, flags);
-			mMaterialTable->mUniqueMaterials[i].mDiffFlag = (uptr)&mMaterialTable->mUniqueMaterials[i] >> 4;
+			mMaterialTable->mUniqueMaterials[i].mDiffFlag = PC_SWITCH(p2_material_id(&mMaterialTable->mUniqueMaterials[i]), (uptr)&mMaterialTable->mUniqueMaterials[i] >> 4);
 		}
 	}
 	for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
@@ -432,12 +436,12 @@ void J3DModelLoader_v26::readMaterial(const J3DMaterialBlock* block, u32 flags)
 	}
 	if (flags & J3DMLF_UseUniqueMaterials) {
 		for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
-			mMaterialTable->mMaterials[i]->mDiffFlag     = (uptr)&mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)] >> 4;
+			mMaterialTable->mMaterials[i]->mDiffFlag     = PC_SWITCH(p2_material_id(&mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)]), (uptr)&mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)] >> 4);
 			mMaterialTable->mMaterials[i]->mOrigMaterial = &mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)];
 		}
 	} else {
 		for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
-			mMaterialTable->mMaterials[i]->mDiffFlag = ((uptr)mMaterialTable->mMaterials >> 4) + factory.getMaterialID(i);
+			mMaterialTable->mMaterials[i]->mDiffFlag = PC_SWITCH(p2_material_id(mMaterialTable->mMaterials), ((uptr)mMaterialTable->mMaterials >> 4)) + factory.getMaterialID(i);
 		}
 	}
 }
@@ -466,7 +470,7 @@ void J3DModelLoader_v21::readMaterial_v21(const J3DMaterialBlock_v21* block, u32
 	if (flags & J3DMLF_UseUniqueMaterials) {
 		for (u16 i = 0; i < mMaterialTable->mUniqueMaterialNum; i++) {
 			factory.create(&mMaterialTable->mUniqueMaterials[i], i, flags);
-			mMaterialTable->mUniqueMaterials[i].mDiffFlag = (uptr)&mMaterialTable->mUniqueMaterials[i] >> 4;
+			mMaterialTable->mUniqueMaterials[i].mDiffFlag = PC_SWITCH(p2_material_id(&mMaterialTable->mUniqueMaterials[i]), (uptr)&mMaterialTable->mUniqueMaterials[i] >> 4);
 		}
 	}
 	for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
@@ -474,7 +478,7 @@ void J3DModelLoader_v21::readMaterial_v21(const J3DMaterialBlock_v21* block, u32
 	}
 	if (flags & J3DMLF_UseUniqueMaterials) {
 		for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
-			mMaterialTable->mMaterials[i]->mDiffFlag     = (uptr)&mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)] >> 4;
+			mMaterialTable->mMaterials[i]->mDiffFlag     = PC_SWITCH(p2_material_id(&mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)]), (uptr)&mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)] >> 4);
 			mMaterialTable->mMaterials[i]->mOrigMaterial = &mMaterialTable->mUniqueMaterials[factory.getMaterialID(i)];
 		}
 	} else {
@@ -549,7 +553,7 @@ void J3DModelLoader_v26::readMaterialTable(const J3DMaterialBlock* block, u32 fl
 		mMaterialTable->mMaterials[i] = factory.create(nullptr, J3DMaterialFactory::NORMAL, i, flags);
 	}
 	for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
-		mMaterialTable->mMaterials[i]->mDiffFlag = (uptr)(mMaterialTable->mMaterials) + factory.getMaterialID(i);
+		mMaterialTable->mMaterials[i]->mDiffFlag = PC_SWITCH((p2_material_id(mMaterialTable->mMaterials) | 0x80000000), (uptr)(mMaterialTable->mMaterials)) + factory.getMaterialID(i);
 	}
 }
 
@@ -573,7 +577,7 @@ void J3DModelLoader_v21::readMaterialTable_v21(const J3DMaterialBlock_v21* block
 	}
 
 	for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
-		mMaterialTable->mMaterials[i]->mDiffFlag = ((uptr)(mMaterialTable->mMaterials) >> 4) + factory.getMaterialID(i);
+		mMaterialTable->mMaterials[i]->mDiffFlag = PC_SWITCH(p2_material_id(mMaterialTable->mMaterials), ((uptr)(mMaterialTable->mMaterials) >> 4)) + factory.getMaterialID(i);
 	}
 }
 
@@ -612,7 +616,7 @@ void J3DModelLoader::readPatchedMaterial(const J3DMaterialBlock* block, u32 flag
 
 	for (u16 i = 0; i < mMaterialTable->mMaterialNum; i++) {
 		mMaterialTable->mMaterials[i]            = factory.create(nullptr, J3DMaterialFactory::PATCHED, i, flags);
-		mMaterialTable->mMaterials[i]->mDiffFlag = ((uptr)(mMaterialTable->mMaterials) >> 4) + factory.getMaterialID(i);
+		mMaterialTable->mMaterials[i]->mDiffFlag = PC_SWITCH(p2_material_id(mMaterialTable->mMaterials), ((uptr)(mMaterialTable->mMaterials) >> 4)) + factory.getMaterialID(i);
 	}
 }
 

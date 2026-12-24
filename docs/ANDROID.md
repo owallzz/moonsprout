@@ -2,7 +2,7 @@
 
 Moonsprout builds for Android (arm64) on top of the Android kits that Aurora and Borealis already
 ship. This is the first step of plan milestone M7 ([PORT_PLAN.md](PORT_PLAN.md)): the game, the
-start menu and settings run with a controller; touch controls for gameplay are not done yet.
+start menu and settings run with a controller or by touch.
 
 ## How it fits together
 
@@ -28,8 +28,36 @@ start menu and settings run with a controller; touch controls for gameplay are n
 - **Disc.** "Choose disc image" opens the system document picker. The disc setting then holds a
   `content://` URI. The app keeps read access to it across restarts, and SDL opens it as a file
   (`port/launcher/disc.cpp` checks and fingerprints it through `borealis::io`).
+- **Touch.** `port/launcher/touch_controls.cpp` draws an on-screen GameCube pad over the game and
+  feeds the fingers to Aurora's virtual pad (Player 1). It is there from the start when no
+  controller is connected, hides when one is used, and comes back at the next touch (Settings →
+  Input → Touch; SETTINGS.md 4). A thumb dragged over the free right side turns the camera. The menus take taps as mouse clicks.
+- **Back.** Android's Back button or gesture opens the in-game menu and steps back out of menus
+  (`port/launcher/ui/input.cpp`). It never leaves the game; Home does.
 - **Graphics.** Dawn over Vulkan. Dawn's prebuilt package is arm64 only, so the APK is
   `arm64-v8a` only. The manifest requires Vulkan 1.1.
+
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) installs the release APK on Android and backs up and
+syncs its saves. Android keeps the app's internal storage from every other app, so the APK carries
+the launcher's save door: `com/recomplauncher/savedoor/RecompSaveDoor.java`, copied unchanged from
+[its repository](https://github.com/elripalda/RecompLauncher/blob/main/docs/android/RecompSaveDoor.java)
+(guide: its docs/DEVELOPERS.md, "Save door"). It is a content provider that answers only
+RecompLauncher, checked by package name and signing certificate, and only for the folders the
+manifest names. Players set nothing up, and the saves stay where they always were.
+
+- **One save for phone and PC.** `android_saves_shared` in `recomplauncher.json` makes the phone use
+  the PC's cloud saves. The launcher matches save places by position, so the door's folders in
+  `AndroidManifest.xml` and `saves` in `recomplauncher.json` must stay the same list in the same
+  order: today only `USA`. A pattern or a single file in `saves` would break the match. Settings
+  and key bindings are left out: a PC's disc path and keys mean nothing on a phone.
+- **Card images.** The Memory Card Image save format keeps its `.raw` files in `USA` too
+  (`port/launcher/card_image.hpp`), so they are backed up with the rest.
+- **While the game is in the background.** The launcher can replace the save then.
+  `MoonsproutActivity` compares the save files when it comes back and starts the game again if they
+  changed, so the old save in memory is never written over the new one.
+- `recomplauncher.json` is read from the PC packages of a release; an APK has none.
 
 ## Building
 
@@ -74,6 +102,10 @@ Without them the APK is unsigned and cannot be installed. The release workflow b
 (the keystore, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 Without `ANDROID_KEYSTORE_BASE64` a release is published without the APK, with a warning.
 
+`cmake/mppm_android_version_code.cmake` works out the `versionCode` from the tag. It rises with every
+release candidate and release: RecompLauncher offers an update only when the code is higher than
+the installed one.
+
 The key is the app's identity: every update must be signed with the same one, or Android refuses
 to install it over the old version. Keep the keystore and its passwords backed up outside the
 repository. To make one (once):
@@ -103,7 +135,6 @@ gh secret set ANDROID_KEYSTORE_PASSWORD   # and ANDROID_KEY_ALIAS (moonsprout), 
 
 ## Not done yet
 
-- Touch controls for gameplay (the menus already take taps as mouse clicks).
 - Pausing the game and audio cleanly when the app goes to the background.
 - Online play is built in (the lobby uses Borealis' Android WebSocket client) but untested on a
   device.

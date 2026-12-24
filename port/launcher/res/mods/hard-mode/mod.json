@@ -1,0 +1,128 @@
+{
+  "id": "hard-mode",
+  "version": "1.0.0",
+  "name": "Hard Mode",
+  "mppm": ">=0.1",
+  "author": "Moonsprout",
+  "description": "Enemies have 1.5 times the health and hurt captains twice as much. Bosses too.",
+  "affects": "gameplay",
+  "scale": [
+    {
+      "files": [
+        "archives/enemy/parm/enemyParms.szs/armor/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/baby/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/bigfoot/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/bigtreasure/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/blackman/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/bluechappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/bluekochappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/bombotakara/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/bombsarai/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/catfish/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/chappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/damagumo/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/dangomushi/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/demon/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/elecbug/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/elecotakara/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/firechappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/fireotakara/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/fkabuto/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/fminihoudai/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/frog/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/fuefuki/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/gasotakara/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/hana/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/hanachirashi/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/houdai/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/jigumo/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/kabuto/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/kochappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/kumachappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/kumakochappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/kurage/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/leafchappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/mar/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/marofrog/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/minihoudai/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/miulin/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/onikurage/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/oopanmodoki/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/panmodoki/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/rkabuto/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/sarai/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/snakewhole/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/tank/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/tobi/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/tyre/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/ujib/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/waterotakara/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/wtank/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/yellowchappy/enemyparm.txt",
+        "archives/enemy/parm/enemyParms.szs/yellowkochappy/enemyparm.txt"
+      ],
+      "values": {
+        "2": {
+          "fp00": 1.5,
+          "fp24": 2
+        }
+      }
+    },
+    {
+      "files": [
+        "archives/enemy/parm/enemyParms.szs/kingchappy/enemyparm.txt"
+      ],
+      "values": {
+        "2": {
+          "fp00": 1.5,
+          "fp24": 2
+        },
+        "3": {
+          "fp16": 1.5
+        }
+      }
+    },
+    {
+      "files": [
+        "archives/enemy/parm/enemyParms.szs/queen/enemyparm.txt"
+      ],
+      "values": {
+        "2": {
+          "fp00": 1.5,
+          "fp24": 2
+        },
+        "3": {
+          "fp11": 1.5
+        }
+      }
+    },
+    {
+      "files": [
+        "archives/enemy/parm/enemyParms.szs/snakecrow/enemyparm.txt"
+      ],
+      "values": {
+        "2": {
+          "fp00": 1.5,
+          "fp24": 2
+        },
+        "3": {
+          "fp31": 1.5
+        }
+      }
+    },
+    {
+      "files": [
+        "archives/enemy/parm/enemyParms.szs/umimushi/enemyparm.txt"
+      ],
+      "values": {
+        "2": {
+          "fp00": 1.5,
+          "fp24": 2
+        },
+        "3": {
+          "fp12": 1.5
+        }
+      }
+    }
+  ]
+}

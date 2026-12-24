@@ -1,5 +1,6 @@
 #include "speedrun.hpp"
 
+#include "card_image.hpp"
 #include "livesplit.hpp"
 #include "seed.hpp"
 
@@ -14,6 +15,7 @@
 #include <mppm/launcher.hpp>
 #include <nlohmann/json.hpp>
 #include <dolphin/card.h>
+#include <p2_config.h>
 #include <p2_host.h>
 #include <p2_net.h>
 
@@ -273,6 +275,11 @@ extern "C" int p2_host_cave_seed(const char* caveFile, int floor, unsigned int* 
 
 extern "C" void p2_host_card_setup(void) {
     if (!mppm::speedrun::vanilla_mode()) {
+        const std::filesystem::path& images = mppm::card_image::folder();
+        if (gP2Config.cardFileType == CARD_RAWIMAGE) {
+            // The empty name leaves the trailing slash that marks a folder.
+            CARDSetBasePath(borealis::io::fs_path_to_string(images / "").c_str(), -1);
+        }
         return;
     }
     // Its own card, so a Vanilla Rules run never starts from (or overwrites) a normal save.

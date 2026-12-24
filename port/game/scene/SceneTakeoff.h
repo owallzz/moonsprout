@@ -1,6 +1,6 @@
 // The take-off that runs when Play is pressed (docs/launcher/SCENE.md 11).
 //
-// About seventeen and a half seconds in eight shots. Olimar nods to the player and whistles; the
+// About fourteen seconds in eight shots. Olimar nods to the player and whistles; the
 // Pikmin cheer (a hop, a somersault), run to their Onions behind the camera (one trips and
 // scrambles up) and climb in; he runs to the ship, turns and waves goodbye, and the tractor beam
 // lifts him aboard; the three Onions fold their legs and rise; the ship rocks on its legs and blasts

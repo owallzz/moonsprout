@@ -19,8 +19,11 @@
 #include "Screen/screenMgr.h"
 #include "Controller.h"
 
+#include "p2_camera_look.h"
+#include "p2_click_throw.h"
 #include "p2_host.h"
 #include "p2_menu_mouse.h"
+#include "p2_pointer_aim.h"
 #include "p2_vtable.h"
 
 P2_VTABLE(_ZTVN4Game17SingleGameSectionE, "??_7SingleGameSection@Game@@6B@")
@@ -113,6 +116,13 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		const bool connected = pad.err == PAD_ERR_NONE;
 		pad.button        = p2_host_menu_pad(port, pad.button, menu ? 1 : 0, connected ? 1 : 0);
 	}
+	// The thumb that turns the camera (p2_camera_look.h). The host has dropped its motion if this is a menu.
+	const int turn = menu ? 0 : p2_host_camera_look();
+	if (turn != 0 && status[0].err == PAD_ERR_NONE) {
+		status[0].button |= p2look::kFlag;
+		status[0].triggerLeft  = p2look::pack(turn);
+		status[0].triggerRight = p2look::pack(0);
+	}
 	// After the remap: the mouse presses the game's own A and B (port/include/p2_menu_mouse.h), on
 	// the port that reads the menu: the player who opened a menu over the field (in 2-Player, either
 	// one), else Player 1, who drives every other screen.
@@ -122,6 +132,11 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		menuPort       = port >= 0 && port < PAD_MAX_CONTROLLERS ? port : 0;
 	}
 	p2_game_menu_mouse(status, menu ? 1 : 0, menuPort);
+	// And in play a left click is the mouse player's A (p2_click_throw.h).
+	const int mousePort = p2_host_mouse_port();
+	if (p2_host_click_throw(mousePort, menu ? 0 : 1) != 0 && status[mousePort].err == PAD_ERR_NONE) {
+		status[mousePort].button |= PAD_BUTTON_A;
+	}
 }
 
 // Pointer aim (port/game/pointer_aim.cpp): 1 while the captains are in play, with no menu or

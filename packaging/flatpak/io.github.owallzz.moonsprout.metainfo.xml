@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.owallzz.moonsprout</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>CC0-1.0</project_license>
+  <name>Moonsprout</name>
+  <summary>Play your own Pikmin 2 disc natively</summary>
+  <developer id="io.github.owallzz">
+    <name>owallzz</name>
+  </developer>
+  <description>
+    <p>
+      Moonsprout runs the GameCube game Pikmin 2 as a native desktop program, with no emulator. It
+      adds widescreen, higher resolutions, remappable controls, a save manager, mods, a randomizer
+      and experimental online 2-Player Battle.
+    </p>
+    <p>
+      No game data is included. You need a disc image of Pikmin 2 (USA, GPVE01) that you dumped from
+      your own disc, and a graphics card with a Vulkan driver.
+    </p>
+    <p>
+      Moonsprout is a work in progress and a fan project. It is not affiliated with, endorsed by or
+      sponsored by Nintendo. Pikmin is a trademark of Nintendo.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.owallzz.moonsprout.desktop</launchable>
+  <url type="homepage">https://github.com/owallzz/moonsprout</url>
+  <url type="bugtracker">https://github.com/owallzz/moonsprout/issues</url>
+  <url type="vcs-browser">https://github.com/owallzz/moonsprout</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#7bd66a</color>
+    <color type="primary" scheme_preference="dark">#14605a</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The start menu</caption>
+      <image>https://raw.githubusercontent.com/owallzz/moonsprout/main/docs/images/start-menu.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The settings window</caption>
+      <image>https://raw.githubusercontent.com/owallzz/moonsprout/main/docs/images/settings.png</image>
+    </screenshot>
+  </screenshots>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>gamepad</control>
+  </supports>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-cartoon">mild</content_attribute>
+  </content_rating>
+  <releases>
+    <!-- tools/release/install-flatpak.sh writes the version being built here. -->
+  </releases>
+</component>

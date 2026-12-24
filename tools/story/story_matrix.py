@@ -17,6 +17,7 @@ import platform
 import re
 import subprocess
 import sys
+import threading
 import time
 
 # Caves per course in the USA release, in caveinfo order: Valley of Repose 3 (t_01 to t_03), Awakening
@@ -74,6 +75,7 @@ class HiddenDesktop:
         self.k32.TerminateProcess.argtypes = [wt.HANDLE, wt.UINT]
         self.k32.CloseHandle.argtypes = [wt.HANDLE]
         self.name = f"mppm-story-{os.getpid()}"
+        self.launch = threading.Lock()  # see run()
         GENERIC_ALL = 0x10000000
         self.handle = self.u32.CreateDesktopW(self.name, None, None, 0, GENERIC_ALL, None)
         if not self.handle:
@@ -99,30 +101,30 @@ class HiddenDesktop:
     def run(self, cmd, env, timeout):
         """Returns (output bytes, exit code or None on timeout)."""
         import msvcrt
-        import threading
         ct, wt = self.ct, self.wt
-        rfd, wfd = os.pipe()
-        os.set_inheritable(wfd, True)
-        wh = msvcrt.get_osfhandle(wfd)
         si = self.STARTUPINFOW()
         si.cb = ct.sizeof(si)
         si.lpDesktop = self.name
         si.dwFlags = 0x100  # STARTF_USESTDHANDLES
         si.hStdInput = None
-        si.hStdOutput = wh
-        si.hStdError = wh
         pi = self.PROCESS_INFORMATION()
         # CreateProcessW wants the block sorted by name, case-insensitively.
         block = "".join(f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda kv: kv[0].upper())) + "\0"
         env_buf = ct.create_unicode_buffer(block, len(block))
         CREATE_UNICODE_ENVIRONMENT, CREATE_NO_WINDOW = 0x400, 0x08000000
-        ok = self.k32.CreateProcessW(None, ct.create_unicode_buffer(subprocess.list2cmdline(cmd)), None, None, True,
-                                     CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env_buf, None,
-                                     ct.byref(si), ct.byref(pi))
-        os.close(wfd)
+        # One at a time: a process started meanwhile would inherit this pipe's write end and hold it open.
+        with self.launch:
+            rfd, wfd = os.pipe()
+            os.set_inheritable(wfd, True)
+            si.hStdOutput = si.hStdError = msvcrt.get_osfhandle(wfd)
+            ok = self.k32.CreateProcessW(None, ct.create_unicode_buffer(subprocess.list2cmdline(cmd)), None, None, True,
+                                         CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env_buf, None,
+                                         ct.byref(si), ct.byref(pi))
+            error = ct.get_last_error()
+            os.close(wfd)
         if not ok:
             os.close(rfd)
-            raise OSError(f"CreateProcessW failed ({ct.get_last_error()})")
+            raise OSError(f"CreateProcessW failed ({error})")
         chunks = []
         reader = threading.Thread(target=lambda: chunks.extend(iter(lambda: os.read(rfd, 65536), b"")), daemon=True)
         reader.start()

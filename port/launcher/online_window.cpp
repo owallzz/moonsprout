@@ -60,10 +60,6 @@ Rml::String note_rml(const char* glyph, const char* cls, const Rml::String& text
                        glyph, text);
 }
 
-int stage_count(Mode mode) {
-    return mode == Mode::Challenge ? 30 : 10;
-}
-
 std::vector<int> range(int first, int last) {
     std::vector<int> v;
     for (int i = first; i <= last; ++i) {
@@ -490,6 +486,7 @@ private:
 
 OnlineWindow::OnlineWindow() : Window(Props{.tabBar = false, .styleSheets = {"res/rml/online.rcss"}}) {
     sOpen = this;
+    online_ui::refresh_arenas();
     mRoot->SetClass("online", true);
     mSnap = online::snapshot();
     // Over a running game a lobby needs a restart first (a match starts from a fresh game):
@@ -679,7 +676,7 @@ void OnlineWindow::build_host_form(Pane& pane) {
         .setValue =
             [this](int v) {
                 mHostConfig.mode = static_cast<Mode>(v);
-                mHostConfig.stage = std::min(mHostConfig.stage, stage_count(mHostConfig.mode) - 1);
+                mHostConfig.stage = std::min(mHostConfig.stage, online_ui::stage_count(mHostConfig.mode) - 1);
                 mHostError.clear();
                 mPendingFocus = "mode";
                 mRebuild = true; // the stage list and the handicap rows change
@@ -688,7 +685,7 @@ void OnlineWindow::build_host_form(Pane& pane) {
     remember("mode", mode);
     auto& stage = pane.add_child<Stepper>(Stepper::Props{
         .key = mHostConfig.mode == Mode::Challenge ? "Course" : "Stage",
-        .values = range(0, stage_count(mHostConfig.mode) - 1),
+        .values = range(0, online_ui::stage_count(mHostConfig.mode) - 1),
         .format = [this](int v) { return online_ui::stage_label(mHostConfig.mode, v); },
         .getValue = [this] { return mHostConfig.stage; },
         .setValue = [this](int v) { mHostConfig.stage = v; },
@@ -830,7 +827,7 @@ void OnlineWindow::take_handoff() {
         if (action == "host") {
             const int mode = j.value("mode", 0);
             mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
-            mHostConfig.stage = std::clamp(j.value("stage", 0), 0, stage_count(mHostConfig.mode) - 1);
+            mHostConfig.stage = std::clamp(j.value("stage", 0), 0, online_ui::stage_count(mHostConfig.mode) - 1);
             if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
                 for (int team = 0; team < 2; ++team) {
                     mHostConfig.handicap[team] = (*h)[team].is_number_integer() ? std::clamp((*h)[team].get<int>(), 0, 10) : 0;
@@ -957,7 +954,7 @@ void OnlineWindow::build_room_right(Pane& pane) {
                 [this](int v) {
                     online::Config c = mSnap.config;
                     c.mode = static_cast<Mode>(v);
-                    c.stage = std::min(c.stage, stage_count(c.mode) - 1);
+                    c.stage = std::min(c.stage, online_ui::stage_count(c.mode) - 1);
                     if (c.mode != Mode::Battle) {
                         c.handicap[0] = c.handicap[1] = 0;
                     }
@@ -968,7 +965,7 @@ void OnlineWindow::build_room_right(Pane& pane) {
         remember("r-mode", mode);
         auto& stage = pane.add_child<Stepper>(Stepper::Props{
             .key = mSnap.config.mode == Mode::Challenge ? "Course" : "Stage",
-            .values = range(0, stage_count(mSnap.config.mode) - 1),
+            .values = range(0, online_ui::stage_count(mSnap.config.mode) - 1),
             .format = [this](int v) { return online_ui::stage_label(mSnap.config.mode, v); },
             .getValue = [this] { return mSnap.config.stage; },
             .setValue =

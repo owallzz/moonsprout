@@ -1632,7 +1632,7 @@ void draw_pass(Game::BaseGameSection* sec, float alpha)
 	const u8 savedMode = SysShape::Model::viewCalcMode;
 
 	// As beginRender. The EFB is already clear: the pass is the first drawing of a new Aurora frame,
-	// as a tick's draw is (JFWDisplay::clearEfb's depth quad does not reach far depth on Aurora).
+	// as a tick's draw is, so JFWDisplay::clearEfb is not needed here.
 	display->preGX();
 	// The view calculation of BaseGameSection::doUpdate for the models that are not immediate (the
 	// immediate ones are calculated by the draw), and the shadow matrices, which hold the view.

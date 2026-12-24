@@ -59,7 +59,9 @@ select-button:disabled:focus-visible {
 button {
     min-height: 44dp;
     padding: 10dp 22dp;
-    border-radius: 999dp;
+    /* Just under half the height. At exactly half, the two end caps meet on one line, and at a
+     * fractional scale RmlUi fills that line twice: a hairline through the button. */
+    border-radius: 21dp;
     font-family: var(--font-family-heading);
     font-weight: 600;
     font-size: var(--font-size-xl);
@@ -234,7 +236,7 @@ select-button value {
  * out a pixel wider, which RmlUi answers with an ellipsis ("Time of D..." at 120%). Its ellipsis
  * test counts the right padding, so 3dp of padding (taken back by the margin) absorbs that. */
 select-button key {
-    flex: 0 1 auto;
+    flex: 0 1 auto; /* gives way only after the value (below) */
     padding-right: 3dp;
     margin-right: -3dp;
     font-family: var(--font-family-heading);
@@ -245,9 +247,10 @@ select-button key {
 
 /* The value hugs the right edge at its own width, so the modified dot sits right before it. It is
  * measured the same way as the label and shows the same rounding ("105..." at 105%, "Ster..." at
- * 110%), so it gets the same 3dp of ellipsis slack, taken back by the margin. */
+ * 110%), so it gets the same 3dp of ellipsis slack, taken back by the margin.
+ * A value too long for the row (a folder path) is the one that is cut, never the label beside it. */
 select-button value {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     margin-left: auto;
     padding-right: 3dp;
     margin-right: -3dp;
@@ -402,7 +405,8 @@ select-button.bool-button[on] track-fill {
 
 select-button.bool-button[on] knob {
     background-color: #FFFFFF;
-    transform: translateX(24dp);
+    /* Its own width, in percent: RmlUi keeps the old length of a dp transform when the scale changes. */
+    transform: translateX(100%);
     transition: transform 0.2s back-out, background-color 0.12s cubic-out;
 }
 

@@ -127,9 +127,8 @@ const char* connection_state_icon(SDL_JoystickConnectionState state) noexcept;
 
 // Applies interface.uiScale: a percentage of the window-following base scale (0 = the base).
 void apply_scale() noexcept;
-// The base UI scale for a window of `width` x `height` framebuffer pixels: a 1280x720 dp frame
-// stretched to the window (never below 2/3).
-float automatic_ui_scale(float width, float height, float displayScale) noexcept;
+// Applies the scale again when the window, its display or the picture's aspect ratio changed.
+void follow_window_scale() noexcept;
 // The largest Menu Size (percent) the current window holds; larger values are capped to it.
 int max_ui_scale_percent() noexcept;
 

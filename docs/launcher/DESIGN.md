@@ -20,7 +20,7 @@ Changed in the cross-spec review (see `README.md` in this folder):
 - 6.6: with the Original aspect the UI cannot draw in the pillars; the start menu forces the window
   shape instead (ASPECT.md 5). Open question 5 is answered.
 - 7.1 to 7.3: cue names and times re-timed to the real take-off (SCENE.md 11). After the take-off
-  rework the full launch is about 17.6 s to the title (15.25 s of scene), On or Off, skippable with
+  rework the full launch is about 14.1 s of scene, On or Off, skippable with
   any button. Open question 6 is answered.
 - 7.3, 10: the setting is `interface.launchAnimation` (the `prelaunch.` prefix does not exist);
   all four new keys are declared in SETTINGS.md 9.1.
@@ -1065,12 +1065,12 @@ The scene module owns the animation and reports cues. The UI reacts to cues, wit
 | Cue | Nominal T (ms) | Scene |
 |---|---|---|
 | `launch_begin` | 0 | The pilot nods to the camera and whistles; the Pikmin hop and run to their Onions |
-| `hop` | 3300 | The pilot runs to the pick-up point in front of the ship; the Pikmin climb into the Onions |
-| `board` | 7640 | The ship's beam lifts him aboard (the disc has no hatch animation) |
-| `ignite` | 12590 | After the Onions rise, the authored lift-off clip starts: pistons, rumble, jets, camera shake |
-| `liftoff` | 12990 | The ship leaves the ground; the cameras cut to the sky as the ship passes the Onions |
-| `exit_frame` | 16890 | The convoy is high above; the scene starts its own 0.75 s fade in the flash colour |
-| `handoff` | 17660 | The scene section ends; the game builds its title section under the opaque flash |
+| `hop` | 2140 | The pilot runs to the pick-up point in front of the ship; the Pikmin climb into the Onions |
+| `board` | 6080 | The ship's beam lifts him aboard (the disc has no hatch animation) |
+| `ignite` | 9830 | After the Onions rise, the authored lift-off clip starts: pistons, rumble, jets, camera shake |
+| `liftoff` | 10230 | The ship leaves the ground; the cameras cut to the sky as the ship passes the Onions |
+| `exit_frame` | 13310 | The convoy is high above; the scene starts its own 0.75 s fade in the flash colour |
+| `handoff` | 14080 | The scene section ends; the game builds its title section under the opaque flash |
 
 Without a live scene at Play (Live Start Menu off over a booted game, or the scene failed to load),
 the still backdrop's ship takes off on its own nominal times instead: `ignite` 2800, `liftoff` 3070,
@@ -1089,15 +1089,15 @@ the still backdrop's ship takes off on its own nominal times instead: `ignite` 2
 | 300 to 1100 | `prelaunch-gradient`, `prelaunch-vignette` | opacity 1 to 0, 0.8s `sine-in-out`. The whole scene is revealed while the pilot crosses to the ship |
 | 400 to 660 | Play button | pluck out: `translateY(-24dp) scale(0.9)`, 0.26s `back-in`; opacity `cubic-in` |
 | 900 to 1300 | eyebrow and wordmark | `translateY(-40dp)`, opacity to 0, 0.4s `cubic-in`. The wordmark is last to leave. Its leaf does one sway to +10 degrees as it goes |
-| `ignite` (12590) to `liftoff` | `launch-bloom` | Full-frame overlay, `radial-gradient(circle at var(--ship-x) var(--ship-y), rgba(255,243,176,55%) 0%, rgba(255,138,61,28%) 22%, rgba(242,92,59,0%) 55%)`, opacity 0 to 0.6, `cubic-out`. The host sets `--ship-x` and `--ship-y` from `p2_launcher_scene_ship_screen` (SCENE.md 4.2); if that is unavailable, fixed at `62% 40%` |
+| `ignite` (9830) to `liftoff` | `launch-bloom` | Full-frame overlay, `radial-gradient(circle at var(--ship-x) var(--ship-y), rgba(255,243,176,55%) 0%, rgba(255,138,61,28%) 22%, rgba(242,92,59,0%) 55%)`, opacity 0 to 0.6, `cubic-out`. The host sets `--ship-x` and `--ship-y` from `p2_launcher_scene_ship_screen` (SCENE.md 4.2); if that is unavailable, fixed at `62% 40%` |
 | 1200 | `skip-hint` | "Press any button to skip": a pill at the bottom right, above the letterbox, fades in (0.5s). It dims to 72% at 4000 (darker fill and a text shadow keep it readable) and fades out at `exit_frame` or on a skip. Not shown for Off |
-| `liftoff` (12990) to `exit_frame` | `launch-bloom` | opacity 0.6 to 0.85 over 0.5s, tracking the ship. While the ship is off screen (`ship_screen` false) the class `launch-bloom-off` fades it out in 0.12s, so the glow never hangs where the ship left the frame |
-| `exit_frame` (16890) | `launch-flash` | Full frame, `#FFF6E0`. With the live scene it is first a 30% veil over the scene's own fade to the same colour; at +300 it closes to opaque in 0.4s, so it is opaque at +700, before the scene ends at +750 |
-| `handoff` (17660) | host | The game leaves the launcher scene; the frames after its last one are black until the title draws, so the flash turns opaque at once if it is not already (`launch-handoff`, no transition). The letterbox, bloom and all launcher elements are removed while hidden under the flash, and the user's aspect setting replaces the start-menu override (ASPECT.md 5) |
+| `liftoff` (10230) to `exit_frame` | `launch-bloom` | opacity 0.6 to 0.85 over 0.5s, tracking the ship. While the ship is off screen (`ship_screen` false) the class `launch-bloom-off` fades it out in 0.12s, so the glow never hangs where the ship left the frame |
+| `exit_frame` (13310) | `launch-flash` | Full frame, `#FFF6E0`. With the live scene it is first a 30% veil over the scene's own fade to the same colour; at +300 it closes to opaque in 0.4s, so it is opaque at +700, before the scene ends at +750 |
+| `handoff` (14080) | host | The game leaves the launcher scene; the frames after its last one are black until the title draws, so the flash turns opaque at once if it is not already (`launch-handoff`, no transition). The letterbox, bloom and all launcher elements are removed while hidden under the flash, and the user's aspect setting replaces the start-menu override (ASPECT.md 5) |
 | `handoff` to +150 | `launch-flash` | hold |
 | `handoff` +150 to +1750 | `launch-flash` | opacity 1 to 0, 1.6s `quadratic-in` (`kRevealMs`); the letterbox bars stay above it and slide out, over the title section's own fade-in from black, so the two read as one move |
-| `handoff` (about 17660) | input | Game input is unblocked as the menu hands over (`sync_input_block`), so the title answers during the dissolve |
-| `handoff` +1750 (about 19400) | document | `hide(true)` |
+| `handoff` (about 14080) | input | Game input is unblocked as the menu hands over (`sync_input_block`), so the title answers during the dissolve |
+| `handoff` +1750 (about 15830) | document | `hide(true)` |
 
 Play's press, spring and pluck and its halo's flare are keyframe animations, which RmlUi refuses to start on a property that a transition is still moving (`Could not animate property ...`): a press released less than 0.2 s before, or the halo still fading in, used to make Play vanish with no animation at all. `launch-full` therefore only stops those transitions (Play held at `scale(1)`, the halo at 0.6), and `launch-go`, set by `prelaunch.cpp` one frame later, starts the keyframes.
 
@@ -1241,26 +1241,28 @@ body.reduce-motion * {
 `interface.uiScale` exists: percent, 0 = automatic, max 200 (`M:port/launcher/settings.cpp:13`).
 
 - Present it as a slider from 75% to 130% in steps of 5% (the layout holds at most 133%; older stored values above that load and show "(using 133%)"), plus an "Automatic" value at the far left. It applies live (`apply_scale`, `M:port/launcher/ui/ui.cpp:601-610`).
-- Automatic today equals the OS display scale. On a 4K television at 100% OS scaling, that makes a 20dp label 20 pixels tall, which is too small from a sofa. Proposed automatic rule, in window pixels `w`, `h` and OS display scale `ds`:
+- The base (Automatic and 100%) is `automatic_ui_scale` in `port/launcher/ui/ui_scale.hpp`, checked by `tests/ui_scale_test.cpp`. With the window `w` x `h` in framebuffer pixels, the part of it the picture fills `pw` x `ph` (smaller than the window when an aspect ratio adds bars; the menus are drawn in it) and the OS display scale `ds` (taken as 1 on Android):
 
   ```
-  fit  = min(w / 1920, h / 1080)
-  auto = max(fit, min(ds, min(w / 960, h / 540)))
-  auto = max(auto, 0.6667)
+  fit  = min(w / 1280, h / 720)
+  room = min(pw / 960, ph / 540)
+  base = max(fit, min(ds, room), 0.6667)
   ```
 
-  | Window | ds | auto | Viewport in dp |
+  From 720p up the layout is a 1280x720 dp frame stretched to the window. In a smaller window that alone would shrink the text with the window, so the menus stay at the display's own size for as long as the compact layout fits, and only then shrink.
+
+  | Window | ds | base | Viewport in dp |
   |---|---|---|---|
-  | 1920x1080 | 1 | 1.0 | 1920x1080 |
-  | 3840x2160 | 1 | 2.0 | 1920x1080 |
-  | 3840x2160 | 2 | 2.0 | 1920x1080 |
-  | 2880x1800 | 2 | 2.0 | 1440x900 |
-  | 1280x720 | 1 | 1.0 | 1280x720 |
+  | 1920x1080 | 1 | 1.5 | 1280x720 |
+  | 3840x2160 | 2 | 3.0 | 1280x720 |
   | 1280x800 (handheld) | 1 | 1.0 | 1280x800 |
-  | 640x480 | 1 | 0.667 | 960x720 |
+  | 1280x720 | 1.5 | 1.333 | 960x540 |
+  | 1024x576 | 1 | 1.0 | 1024x576 |
+  | 800x600 | 1 | 0.833 | 960x720 |
+  | 640x480 (the smallest) | 1 | 0.667 | 960x720 |
 
-  A manual percentage multiplies `ds`, as it does now.
-- The layout must hold from 960x540 dp upward. That is the smallest viewport the automatic rule produces for a 16:9 window; a manual 200% can go lower, which lands in the compact layout.
+  A manual percentage multiplies the base and is capped at `room`.
+- The layout must hold from 960x540 dp upward: no automatic or manual scale leaves less, except a window that is under 640 pixels wide or 360 high once its bars are taken off.
 - Because breakpoints are in dp, raising the scale moves the layout to the compact variants on its own.
 - Minimum sizes at any scale: text 12dp, interactive targets 44dp x 44dp (compact buttons 32dp tall are mouse-only extras and always have a 44dp alternative), 6dp between adjacent targets.
 

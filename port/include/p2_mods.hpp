@@ -37,16 +37,18 @@ struct ModInfo {
     std::string author;      // manifest "author" (optional)
     std::string description; // manifest "description" (optional)
     std::string minMppm;     // manifest "mppm" as written, e.g. ">=0.1"; "" when absent
+    bool bundled = false;    // comes with Moonsprout (<resources>/mods/<id>), not from the mods folder
     bool cosmetic = false;   // manifest "affects": "cosmetic" (default "gameplay"); for M5.3b
     bool listed = false;     // has a line in load_order.txt
     bool enabled = false;    // listed without '-'
     bool present = true;     // the folder exists (false: listed in load_order.txt but missing)
     bool valid = false;      // no Error issue (manifest, files, disc-independent validators;
                              // after the mount also the disc-dependent checks, see mounted())
-    uint32_t fileCount = 0;  // files listed in the manifest
+    uint32_t fileCount = 0;  // files listed in the manifest ("files" and "scale")
     uint64_t totalBytes = 0; // their sizes
     std::vector<std::string> keys; // normalized keys of the listed files, sorted bytewise:
                                    // "/user/abe/vs/stages.txt", "/enemy/parm/enemyparms.szs:kochappy/enemyparm.txt"
+    std::vector<std::string> scaledKeys; // those of `keys` whose numbers the mod multiplies ("scale"), sorted
     std::vector<Issue> issues;
     std::filesystem::path dir;     // the mod's folder
 };
@@ -59,6 +61,7 @@ struct Conflict {
                                      // file replaces the whole archive, when it takes part without
                                      // holding the key itself; "" otherwise. That mod counts as giving
                                      // the key at its place in the load order (README 5).
+    bool onTop = false;              // the winner multiplies numbers in the nearest loser's file
 };
 
 struct Scan {
@@ -66,12 +69,14 @@ struct Scan {
     bool off = false;                // --no-mods / MPPM_NO_MODS=1
     bool exists = false;             // the folder exists
     std::vector<ModInfo> mods;       // listed mods in load_order.txt order (top = lowest priority),
-                                     // then folders not listed (new, off), sorted by id
+                                     // then folders not listed (new, off), sorted by id, then
+                                     // bundled mods not listed (off), sorted by id
     std::vector<Conflict> conflicts; // among enabled valid mods, sorted by key
     std::vector<Issue> issues;       // folder level: load_order.txt, unreadable folder, limits
     int enabledValid = 0;            // mods that would mount
     Hash modsHash{};                 // of the mods that would mount, in order; zero when none
     std::vector<uint8_t> setBytes;   // the serialized mod set the hashes are computed from
+    std::vector<std::string> arenas; // names of the 2-Player Battle arenas the set adds after the disc's stages
 };
 
 // Reads the mods folder now: load_order.txt, every manifest, every listed file (hashed), the
@@ -83,6 +88,7 @@ Scan scan();
 // a worker thread never touches that state (it may still run while the process exits).
 struct ScanArgs {
     std::filesystem::path dir;
+    std::filesystem::path bundledDir; // the mods that come with Moonsprout; may not exist
     bool off = false;
 };
 ScanArgs scan_args(); // main thread
@@ -99,6 +105,11 @@ struct Mounted {
                        // A folder scan with another mods hash is a change to apply (restart).
 };
 const Mounted& mounted();
+
+// The names of the Battle arenas the mods add (stage 11, 12, ... of the online setup): the mounted
+// set's, or before the mount those of the mods that are on in the folder. The second case reads the
+// folder's manifests and one small file, so ask when a window opens, not every frame.
+std::vector<std::string> arena_names();
 
 // Writes load_order.txt atomically (temporary file, then rename) in the mods folder, creating the
 // folder: a comment header, then one line per entry, top = lowest priority, "-<id>" when off.

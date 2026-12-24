@@ -234,10 +234,6 @@ button-prompts.mods-prompts.hidden {
 }
 
 @media (max-height: 640dp) {
-    window.mods pane.list {
-        flex: 1 1 0;
-    }
-
     mod-header heading {
         font-size: var(--font-size-4xl);
     }

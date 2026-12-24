@@ -1,0 +1,112 @@
+# Flatpak manifest for the bundle on the GitHub releases page. Build it with
+# tools/release/package-flatpak.sh; docs/FLATPAK.md explains the choices made here.
+#
+# Not for Flathub: this file was written with AI assistance, which Flathub's rules do not allow for
+# manifests.
+id: io.github.owallzz.moonsprout
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+default-branch: stable
+command: moonsprout
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.llvm22
+rename-desktop-file: moonsprout.desktop
+rename-icon: moonsprout
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Controllers. Flatpak older than 1.15.6 does not know this one (docs/FLATPAK.md).
+  - --device=input
+  # Online play, the update check and texture pack downloads.
+  - --share=network
+  # The window's app ID, so desktops match it to the menu entry and its icon.
+  - --env=SDL_APP_ID=io.github.owallzz.moonsprout
+build-options:
+  append-path: /usr/lib/sdk/llvm22/bin
+  prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
+modules:
+  - name: moonsprout
+    buildsystem: cmake-ninja
+    builddir: true
+    no-make-install: true
+    build-options:
+      # The release build's own flags, not the SDK's: the game's float code must match other platforms.
+      cflags-override: true
+      cxxflags-override: true
+      ldflags-override: true
+    make-args:
+      - mppm
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DCMAKE_C_COMPILER=clang
+      - -DCMAKE_CXX_COMPILER=clang++
+      # flatpak-builder's --ccache only wraps gcc.
+      - -DCMAKE_C_COMPILER_LAUNCHER=ccache
+      - -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - -DAURORA_ENABLE_TESTS=OFF
+      - -DAURORA_SDL3_PROVIDER=system
+      # The build has no network: every dependency below is a source of this manifest.
+      - -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+      - -DFETCHCONTENT_SOURCE_DIR_DAWN_PREBUILT=/run/build/moonsprout/_flatpak-deps/dawn_prebuilt
+      - -DFETCHCONTENT_SOURCE_DIR_NOD_PREBUILT=/run/build/moonsprout/_flatpak-deps/nod_prebuilt
+      - -DFETCHCONTENT_SOURCE_DIR_IMGUI=/run/build/moonsprout/_flatpak-deps/imgui
+      - -DFETCHCONTENT_SOURCE_DIR_RMLUI=/run/build/moonsprout/_flatpak-deps/rmlui
+      - -DFETCHCONTENT_SOURCE_DIR_TRACY=/run/build/moonsprout/_flatpak-deps/tracy
+      - -DFETCHCONTENT_SOURCE_DIR_XXHASH=/run/build/moonsprout/_flatpak-deps/xxhash
+      - -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=/run/build/moonsprout/_flatpak-deps/nlohmann_json
+      - -DFETCHCONTENT_SOURCE_DIR_MPPM_ENET=/run/build/moonsprout/_flatpak-deps/mppm_enet
+      - -DFETCHCONTENT_SOURCE_DIR_MPPM_JUICE=/run/build/moonsprout/_flatpak-deps/mppm_juice
+    post-install:
+      - bash ../tools/release/install-flatpak.sh .. .
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - build
+          - build-pc
+          - build-flatpak
+          - dist
+      # Pinned to what extern/aurora, extern/borealis and cmake/ ask for;
+      # tools/release/check-flatpak-sources.sh fails when they drift apart.
+      - type: archive
+        url: https://github.com/encounter/dawn/releases/download/v20260807.225922/dawn-linux-x86_64.tar.gz
+        sha256: 2a4523426ab9b3a8970b4e151c3b005304ad37c2c01bcff80c78fffe486fc768
+        strip-components: 0
+        dest: _flatpak-deps/dawn_prebuilt
+      - type: archive
+        url: https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/libnod-linux-x86_64.tar.gz
+        sha256: 920adb1d2386c8728e0521f8d52809057c04bd46913433a0000ee0931d08d69f
+        strip-components: 0
+        dest: _flatpak-deps/nod_prebuilt
+      - type: archive
+        url: https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9b-docking.tar.gz
+        sha256: 466fdef9b18de15f0bb6e288e3d00ffa3d82200ec458ce5e4f724a161d9528a5
+        dest: _flatpak-deps/imgui
+      - type: archive
+        url: https://github.com/encounter/RmlUi/archive/f00a0fee38391b2f927114e11bea18dc0a7dba1e.tar.gz
+        sha256: 6d9fd1164b7873c9dfba72d724753bda9e3db8280c9af802eed8e2a12035f152
+        dest: _flatpak-deps/rmlui
+      - type: archive
+        url: https://github.com/wolfpld/tracy/archive/refs/tags/v0.14.1.zip
+        sha256: 908f3a2917fa86a247abfcf85dcf04bad1db6986a4d40f94b70512f3e9e98d5b
+        dest: _flatpak-deps/tracy
+      - type: archive
+        url: https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.3.tar.gz
+        sha256: aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80
+        dest: _flatpak-deps/xxhash
+      - type: archive
+        url: https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        sha256: 42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+        dest: _flatpak-deps/nlohmann_json
+      - type: archive
+        url: https://github.com/lsalzman/enet/archive/refs/tags/v1.3.18.tar.gz
+        sha256: 28603c895f9ed24a846478180ee72c7376b39b4bb1287b73877e5eae7d96b0dd
+        dest: _flatpak-deps/mppm_enet
+      - type: archive
+        url: https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.4.tar.gz
+        sha256: 95c088862aa1b88b73d62aa99577135010eb768fcafb252d13aa85a8515ef798
+        dest: _flatpak-deps/mppm_juice

@@ -55,6 +55,9 @@ the console's audio effects (reverb, filters) aren't recreated yet. See
 - **Randomizer (opt-in).** A seeded randomizer moves cave treasures between caves and swaps cave
   floor layouts, keeping the game completable. It comes with shareable permalinks and a spoiler log.
   See [docs/RANDOMIZER.md](docs/RANDOMIZER.md).
+- **Presets and races.** Save your settings as a file, share it, and use presets from other players. A
+  preset can also lock the gameplay settings for a race, with a code to compare. See
+  [docs/launcher/PRESETS.md](docs/launcher/PRESETS.md).
 - **Online play (experimental).** 2-Player Battle over the internet, with lockstep netcode, join
   codes and a small lobby and relay server you can host yourself ([server/](server/README.md)).
 - **Update check.** Moonsprout can tell you when a new release is out. It never downloads anything
@@ -73,11 +76,13 @@ Download the build for your system from the
 |---|---|---|
 | Windows 10/11 (x64) | `Moonsprout-<version>-windows-x64-setup.exe` (installer) or `…-windows-x64-portable.zip` | The portable build keeps its settings and saves next to the program. The builds aren't signed yet, so click **More info → Run anyway** if SmartScreen warns you. |
 | Linux (x86_64) | `Moonsprout-<version>-linux-x86_64.AppImage` or `…-linux-x86_64.tar.gz` | Run `chmod +x` on the AppImage, then start it. Needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, SteamOS 3.6 and later) and a Vulkan driver. |
+| Linux (Flatpak) | `Moonsprout-<version>-linux-x86_64.flatpak` | Install it with `flatpak install --user <file>`, and again with the newer file to update. Works on any distribution with Flatpak and a Vulkan driver. See [docs/FLATPAK.md](docs/FLATPAK.md). |
 | macOS 13+ (Apple silicon / Intel) | `Moonsprout-<version>-macos-arm64.dmg` / `…-macos-x86_64.dmg` | Drag Moonsprout to Applications. The app isn't notarized, so the first time, right-click it and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Moonsprout.app`. |
 
 You can also install and update Moonsprout with [RecompLauncher](https://recomplauncher.com): it
 reads `recomplauncher.json` from each release, checks your disc image, shows the main video
-settings on the game's page and backs up your saves. Started from RecompLauncher, Moonsprout keeps
+settings on the game's page and backs up your saves. With its cloud saves on, your phone and your
+PC share one save. Started from RecompLauncher, Moonsprout keeps
 its settings, saves and mods in the game's `recompdata` folder instead of your user data folder,
 and leaves update checks to the launcher. Saves from a copy you started on its own aren't moved
 over: bring them in with the Save Manager. RecompLauncher's Play goes straight into the game; for
@@ -85,7 +90,7 @@ online play, press F1 in game and choose **Multiplayer**.
 
 On first start, choose a look (Modern or Original), then **Choose Disc Image** and pick your
 `GPVE01` image (`.iso`, `.gcm`, `.ciso`, `.gcz`, `.rvz`, `.wia`, `.nfs` or `.tgc`). Settings and
-saves are stored in your user data folder (`~/.local/share/mppm` on Linux,
+saves are stored in your user data folder (`~/.local/share/mppm` on Linux, `~/.var/app/io.github.owallzz.moonsprout/data/mppm` for the Flatpak,
 `%APPDATA%\mppm` on Windows, `~/Library/Application Support/mppm` on macOS).
 
 ## Building from source

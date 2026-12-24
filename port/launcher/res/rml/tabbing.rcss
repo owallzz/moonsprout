@@ -199,11 +199,17 @@ window > close:active {
     background-color: rgba(var(--color-accent-rgb), 30%);
 }
 
-/* Narrow windows (large Menu Size): tighter tabs, so all eight of the settings window's tabs still
- * fit beside the close button at the smallest layout (960 dp wide). */
+/* Narrow windows (large Menu Size): tighter tabs, so the settings window's tabs still fit beside
+ * the close button; at the smallest layout (960 dp wide) all nine need a little more. */
 @media (max-width: 1100dp) {
     tab-bar[closable] tab {
         margin: 8dp 1dp;
         padding: 0 12dp;
+    }
+}
+
+@media (max-width: 1020dp) {
+    tab-bar[closable] tab {
+        padding: 0 8dp;
     }
 }

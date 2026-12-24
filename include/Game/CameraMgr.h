@@ -344,6 +344,7 @@ struct PlayCamera : public LookAtCamera {
 	bool isModCameraFinished();
 	void setCollisionCameraTargetPhi(int flags);
 	f32 getCollisionCameraTargetPhi(f32 angle, f32 dist);
+	PC_ONLY(void turnByHand();) // PC: port/include/p2_camera_look.h
 
 	// _00 		= VTBL
 	// _00-_198	= LookAtCamera

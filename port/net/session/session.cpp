@@ -384,6 +384,8 @@ public:
 	Bots::Shared& bots_shared() { return m_botsShared; }
 	void leave_now(uint8_t reason);
 	void ui_leave();
+	void select_opened();
+	void match_stage(int stage);
 	bool left() const { return m_left; }
 	bool thread_done() const { return m_threadDone.load(); }
 	online::Stall stall_view();
@@ -491,6 +493,7 @@ private:
 	std::deque<std::function<void()>> m_cmds;
 	online::Snapshot m_snap;
 	std::vector<online::Notice> m_notices;
+	int m_nextStage = -1; // chosen on the select screen after the first match; -1 = the lobby's
 	bool m_snapDirty = true;
 	online::Phase m_phase = online::Phase::Connecting;
 	std::string m_error;
@@ -969,6 +972,7 @@ void Session::publish(int64_t now)
 		s.status = "Connecting to the lobby server…";
 	}
 	std::lock_guard<std::mutex> lk(m_mu);
+	if (haveLobby && m_nextStage >= 0) s.config.stage = m_nextStage;
 	s.phase      = m_phase;
 	s.error      = m_error;
 	s.endReason  = m_endReason;
@@ -1062,6 +1066,34 @@ void Session::leave_now(uint8_t reason)
 	if (m_left) return;
 	m_left = true;
 	m_side.leave(reason);
+}
+
+void Session::select_opened()
+{
+	std::string name;
+	bool self = false;
+	for (const auto& m : snapshot().members) {
+		if (m.slot == 0 && (m.connected || m.self)) {
+			name = m.name;
+			self = m.self;
+		}
+	}
+	if (self) {
+		notice(online::Notice::Info, "Choose the next match", "Quit there takes everyone back to the start menu.");
+	} else if (!name.empty()) {
+		notice(online::Notice::Info, name + " chooses the next match", "To leave, open the menu and choose Online, then Leave game.");
+	} else {
+		notice(online::Notice::Warning, "Player 1 has left", "To go back to the start menu, open the menu and choose Online, then Leave game.");
+	}
+	logline("select screen between matches");
+}
+
+void Session::match_stage(int stage)
+{
+	logline("next match stage=" + std::to_string(stage));
+	std::lock_guard<std::mutex> lk(m_mu);
+	m_nextStage = stage;
+	m_snapDirty = true;
 }
 
 void Session::ui_leave()
@@ -1503,6 +1535,16 @@ bool barrier_pending() { return g_s && g_s->side().barrier_pending(); }
 void reached_tick(uint32_t tick)
 {
 	if (g_s && g_s->kind() == Kind::Bots) g_s->bots_shared().hostRead.store(tick, std::memory_order_release);
+}
+
+void select_opened()
+{
+	if (g_s) g_s->select_opened();
+}
+
+void match_stage(int stage)
+{
+	if (g_s) g_s->match_stage(stage);
 }
 
 void leave_now(uint8_t byeReason)

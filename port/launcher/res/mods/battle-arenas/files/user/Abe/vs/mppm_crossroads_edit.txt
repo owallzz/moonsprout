@@ -1,0 +1,59 @@
+# Crossroads: One hub in the middle, a ring road around it.
+# Turning the map half a turn swaps the two sides.
+# .....AAAAA.....
+# .....AAAAA.....
+# .....AAAAA.....
+# .....AAAAA.....
+# .....AAAAA.....
+# ..+----+----+..
+# ..|....|....|..
+# ..|....|....|..
+# ..|..CCCCC..|..
+# ..|..CCCCC..|..
+# .o+--CCCCC--+o.
+# ..|..CCCCC..|..
+# ..|..CCCCC..|..
+# ..|....|....|..
+# ..|....|....|..
+# ..+----+----+..
+# .....AAAAA.....
+# .....AAAAA.....
+# .....AAAAA.....
+# .....AAAAA.....
+# .....AAAAA.....
+1.0	# always use this layout
+1	# layouts
+33	# units: name, quarter turns, x, y
+room_cent_4_tsuchi  0  5  8
+room_north_1_tsuchi 0  5  0
+room_north_1_tsuchi 2  5 16
+wayl_tsuchi         3  2  5
+way2x2_tsuchi       1  3  5
+way2x2_tsuchi       1 10 15
+way2x2_tsuchi       1  5  5
+way2x2_tsuchi       1  8 15
+way4_tsuchi         0  7  5
+way2x2_tsuchi       1  8  5
+way2x2_tsuchi       1  5 15
+way2x2_tsuchi       1 10  5
+way2x2_tsuchi       1  3 15
+wayl_tsuchi         0 12  5
+way2x2_tsuchi       0  2  6
+way2x2_tsuchi       0 12 13
+way2x2_tsuchi       0  7  6
+way2x2_tsuchi       0  7 13
+way2x2_tsuchi       0 12  6
+way2x2_tsuchi       0  2 13
+way2x2_tsuchi       0  2  8
+way2x2_tsuchi       0 12 11
+way2x2_tsuchi       0 12  8
+way2x2_tsuchi       0  2 11
+item_cap_tsuchi     3  1 10
+way4_tsuchi         0  2 10
+way2x2_tsuchi       1  3 10
+way2x2_tsuchi       1 10 10
+way4_tsuchi         0 12 10
+item_cap_tsuchi     1 13 10
+wayl_tsuchi         2  2 15
+way4_tsuchi         0  7 15
+wayl_tsuchi         1 12 15
