@@ -2,6 +2,7 @@
 // notched screens, which control a finger takes, and the pad the fingers add up to.
 // `ninja -C build-pc touch_controls_test`, then run it.
 
+#include "p2_camera_look.h"
 #include "touch_layout.hpp"
 
 #include <cstdio>
@@ -59,7 +60,10 @@ static void test_hit()
     const Layout l = make_layout(1600, 720, {}, 100);
     const Circle a = l[Control::A];
     CHECK(hit(l, a.x + a.r * 1.1f, a.y, false) == Control::A); // a little outside still counts
-    CHECK(hit(l, 800, 360, true) == Control::None);            // the middle of the picture is free
+    // The free right side turns the camera in play, and is free in menus.
+    CHECK(hit(l, 800, 360, true) == Control::Camera);
+    CHECK(hit(l, 800, 360, false) == Control::None);
+    CHECK(hit(l, 640, 200, true) == Control::None); // left of it, above the stick's part
     // The free lower left is the stick in play, and free in menus.
     CHECK(hit(l, 480, 400, true) == Control::Stick);
     CHECK(hit(l, 480, 400, false) == Control::None);
@@ -99,6 +103,49 @@ static void test_stick()
     CHECK(f.pad().stickX == -127);
     f.reset();
     CHECK(f.pad() == Pad{});
+}
+
+static void test_camera()
+{
+    const Layout l = make_layout(1600, 720, {}, 100);
+    const Circle s = l[Control::Stick];
+    Fingers f;
+    // Turn while walking.
+    f.down(1, s.x, s.y, l, true);
+    f.move(1, s.x, s.y - s.r);
+    CHECK(f.down(2, 1000, 250, l, true) == Control::Camera);
+    CHECK(f.take_drag() == 0.0f);
+    f.move(2, 1030, 300);
+    f.move(2, 1050, 200);
+    CHECK((f.pad() == Pad{0, 0, 127, 0, 0}));
+    CHECK(f.take_drag() == 50.0f && f.take_drag() == 0.0f);
+    CHECK(f.down(3, 1000, 250, l, true) == Control::None); // one thumb turns it
+    // Over a button it still turns, and presses nothing.
+    f.move(2, l[Control::A].x, l[Control::A].y);
+    CHECK(f.pad().buttons == 0);
+    f.take_drag();
+    f.move(2, l[Control::A].x - 10, l[Control::A].y);
+    CHECK(f.up(2) == Control::Camera);
+    CHECK(f.take_drag() == -10.0f); // a swipe that ended before the read still counts
+    f.down(2, 1000, 250, l, true);
+    f.move(2, 1100, 250);
+    f.reset();
+    CHECK(f.take_drag() == 0.0f);
+
+    // Radians to the pad's bytes: nothing is lost in small steps, and a flick ends within two ticks.
+    float pending = 0.0f;
+    int sum       = 0;
+    for (int i = 0; i < 100; ++i) {
+        pending += 0.001f;
+        sum += p2look::take(pending);
+    }
+    CHECK(sum >= 32 && sum <= 33);
+    pending = -5.0f;
+    CHECK(p2look::take(pending) == -127);
+    CHECK(p2look::take(pending) <= -126);
+    CHECK(p2look::take(pending) >= -1);
+    CHECK(p2look::unpack(p2look::pack(0)) == 0.0f);
+    CHECK(p2look::unpack(p2look::pack(-127)) == -127 * p2look::kStep);
 }
 
 static void test_buttons()
@@ -164,6 +211,7 @@ int main()
     test_layout();
     test_hit();
     test_stick();
+    test_camera();
     test_buttons();
     if (sFailures != 0) {
         std::printf("touch_controls_test: %d checks failed\n", sFailures);

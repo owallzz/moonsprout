@@ -2024,7 +2024,7 @@ void SettingsWindow::build_input(Rml::Element* content) {
             .help = "The throw cursor follows the mouse, like pointer controls on the Wii: point where "
                     "you want to throw or whistle and the captain turns to face it. The stick or "
                     "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
-                    "over the game. Online games use Classic aim for now.",
+                    "over the game. Works in online games too, also when others use Classic aim.",
         });
     rows.toggle(s.input.menuPointer,
         {
@@ -2039,14 +2039,18 @@ void SettingsWindow::build_input(Rml::Element* content) {
         rows.toggle(s.input.touchControls,
             {
                 .label = "Touch Controls",
-                .help = "Show a stick and buttons on the screen while you play by touch. They step aside "
-                        "when you use a controller, and come back when you touch the screen.",
+                .help = "Show a stick and buttons on the screen while you play by touch. Drag a thumb over the "
+                        "free right side of the screen to turn the camera. The controls step aside when "
+                        "you use a controller, and come back when you touch the screen.",
             });
         rows.number(s.input.touchSize, {.min = 70, .max = 140, .step = 10, .suffix = "%"},
             {.label = "Touch Control Size", .help = "How large the on-screen controls are. They never grow past "
                                                     "what fits the screen."});
         rows.number(s.input.touchOpacity, {.min = 20, .max = 100, .step = 10, .suffix = "%"},
             {.label = "Touch Control Opacity", .help = "How solid the on-screen controls look over the game."});
+        rows.number(s.input.touchCameraSpeed, {.min = 25, .max = 300, .step = 25, .suffix = "%"},
+            {.label = "Touch Camera Speed", .help = "How far the camera turns when you drag a thumb over the free "
+                                                    "right side of the screen."});
     }
 }
 

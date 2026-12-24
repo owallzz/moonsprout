@@ -17,6 +17,8 @@
 
 #include <mppm/launcher.hpp>
 
+#include <p2_camera_look.h>
+
 #include <aurora/lib/window.hpp>
 #include <aurora/rmlui.hpp>
 #include <dolphin/pad.h>
@@ -46,6 +48,9 @@ static_assert(kPadA == PAD_BUTTON_A && kPadB == PAD_BUTTON_B && kPadX == PAD_BUT
 namespace {
 
 constexpr Sint16 kAxisWake = 16384;
+// The turn, in rad, of a thumb dragged as far as the picture is high, at 100% speed: a comfortable
+// drag, a third of that, is a quarter turn.
+constexpr float kTurnPerHeight = 4.5f;
 
 Fingers sFingers;
 Layout sLayout;
@@ -55,6 +60,7 @@ bool sVirtual      = false; // Aurora's virtual pad is on
 bool sMouseControl = false; // owns_pointer()
 bool sBatchMenu    = false; // a launcher menu was up before this batch of events
 bool sTest         = false;
+float sTurn        = 0.0f; // camera motion the game has not read yet, in rad
 Pad sLogged;
 
 bool launcher_menu_up() {
@@ -482,6 +488,13 @@ void update() {
 void after_pad_read(bool menu) {
     sGameMenu = menu;
     sFingers.after_read();
+    const float drag = sFingers.take_drag();
+    if (menu || !shown() || sLayout.height <= 0.0f) {
+        sTurn = 0.0f;
+    } else {
+        const float speed = static_cast<float>(settings().input.touchCameraSpeed.get()) / 100.0f;
+        sTurn += drag / sLayout.height * kTurnPerHeight * speed;
+    }
     publish();
 }
 
@@ -490,3 +503,5 @@ bool active() { return sTouchMode && settings().input.touchControls.get(); }
 bool owns_pointer() { return sMouseControl; }
 
 } // namespace mppm::touch
+
+extern "C" int p2_host_camera_look(void) { return p2look::take(mppm::touch::sTurn); }

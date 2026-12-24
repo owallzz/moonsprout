@@ -2,6 +2,7 @@
 // the net thread (docs/online/M5_3B_LOCKSTEP.md). No game headers, no Aurora, no SDL.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -14,15 +15,25 @@ constexpr int64_t kRetraceNs     = 1000000000LL * 1001 / 60000;   // 16.683 ms (
 constexpr int64_t kTickNs        = 2 * kRetraceNs;                // P = 33.367 ms
 constexpr int64_t kPhaseMaxNs    = 16 * kTickNs;                  // phase errors beyond this are no samples
 constexpr int kMaxDelay          = 8;                             // d_i cap (ticks)
-constexpr int kMaxWindow         = 32;                            // inputs or bundles in one datagram
+constexpr int kMaxWindow         = 32;                            // inputs or bundles in one datagram (bundles: wire::bundle_window too)
 constexpr uint32_t kCksInterval  = 30;
 constexpr uint8_t kNoSlot        = 255;
 
-// 8 bytes per seat per tick (D9): u16 buttons, s8 stickX, stickY, substickX, substickY, u8 triggerL, triggerR.
+// 10 bytes per seat per tick (D9): u16 buttons, s8 stickX, stickY, substickX, substickY, u8 triggerL,
+// triggerR, then the pointer aim (port/include/p2_pointer_aim.h): u8 direction (analogA), u8 distance
+// (analogB; 0 = no pointer this tick, Classic aim, and the direction is then 0 too). The same layout as
+// the first 10 bytes of a .mpnl slot.
+constexpr size_t kInputBytes = 10;
 struct Input {
-	uint8_t b[8] = {};
-	bool operator==(const Input& o) const { return std::memcmp(b, o.b, 8) == 0; }
+	uint8_t b[kInputBytes] = {};
+	bool operator==(const Input& o) const { return std::memcmp(b, o.b, kInputBytes) == 0; }
 	bool operator!=(const Input& o) const { return !(*this == o); }
+	// A direction without a distance means nothing: senders clear it, decoders refuse it.
+	bool aim_valid() const { return b[9] != 0 || b[8] == 0; }
+	void clean_aim()
+	{
+		if (b[9] == 0) b[8] = 0;
+	}
 };
 
 enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2 };

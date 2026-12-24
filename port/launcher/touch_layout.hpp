@@ -15,7 +15,8 @@
 
 namespace mppm::touch {
 
-enum class Control : uint8_t { Stick, CStick, DPad, A, B, X, Y, Z, L, R, Start, Menu, Count, None = Count };
+enum class Control : uint8_t { Stick, CStick, DPad, A, B, X, Y, Z, L, R, Start, Menu, Count, None = Count, Camera };
+// Camera is not drawn and has no place in the layout: it is the free right side of the screen (hit).
 constexpr size_t kControlCount = static_cast<size_t>(Control::Count);
 
 // The PAD_* bits of dolphin/pad.h (touch_controls.cpp checks that they agree).
@@ -85,7 +86,7 @@ inline Layout make_layout(float width, float height, const Edges& safe, int size
 constexpr float kReach = 1.25f;
 
 // `floating`: in play the free lower left of the screen is the stick too (it starts under the
-// thumb). In menus it is not, so an option there can be tapped.
+// thumb), and the free right side turns the camera. In menus neither is, so an option there can be tapped.
 inline Control hit(const Layout& layout, float x, float y, bool floating) {
     Control best = Control::None;
     float bestAt = kReach;
@@ -104,6 +105,9 @@ inline Control hit(const Layout& layout, float x, float y, bool floating) {
         y > layout.height * 0.35f)
     {
         return Control::Stick;
+    }
+    if (best == Control::None && floating && layout[Control::A].r > 0.0f && x >= layout.width * 0.42f) {
+        return Control::Camera;
     }
     return best;
 }
@@ -140,12 +144,16 @@ public:
         if (control == Control::None || find(id) != nullptr) {
             return Control::None;
         }
-        if (is_stick(control) && find(control) != nullptr) {
-            return Control::None; // one thumb per stick
+        if ((is_stick(control) || control == Control::Camera) && find(control) != nullptr) {
+            return Control::None; // one thumb per stick, and one for the camera
         }
         for (Finger& f : mFingers) {
             if (f.control != Control::None) {
                 continue;
+            }
+            if (control == Control::Camera) {
+                f = {id, control, x, y, 0.0f, x, y};
+                return control;
             }
             const Circle& c = layout[control];
             f = {id, control, c.x, c.y, c.r, x, y};
@@ -164,6 +172,9 @@ public:
         Finger* f = find(id);
         if (f == nullptr) {
             return false;
+        }
+        if (f->control == Control::Camera) {
+            mDrag += x - f->x;
         }
         const uint16_t before = bits(*f);
         f->x = x;
@@ -187,6 +198,14 @@ public:
     void reset() {
         mFingers = {};
         mLatched = 0;
+        mDrag    = 0.0f;
+    }
+
+    // How far the camera's thumb went to the right since the last call.
+    float take_drag() {
+        const float drag = mDrag;
+        mDrag = 0.0f;
+        return drag;
     }
 
     // A tap can start and end between two of the game's 30 Hz pad reads: its press stays in pad()
@@ -296,6 +315,7 @@ private:
 
     std::array<Finger, kMax> mFingers{};
     uint16_t mLatched = 0;
+    float mDrag = 0.0f;
 };
 
 } // namespace mppm::touch

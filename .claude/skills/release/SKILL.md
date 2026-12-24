@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a Moonsprout release or prerelease. Picks the next version, tags it, lets the Release workflow build Windows (installer + portable zip), Linux (AppImage + tar.gz) macOS (arm64 + Intel dmg) and Android (arm64 APK, when the signing key is in the repo secrets) on GitHub-hosted runners, then checks the published release, its download links and assets. Use when the user says "release", "prerelease", "cut a release", "ship a build", "make a test build", "publish vX.Y.Z", or asks to rebuild or fix a release.
+description: Cut a Moonsprout release or prerelease. Picks the next version, tags it, lets the Release workflow build Windows (installer + portable zip), Linux (AppImage + tar.gz + Flatpak bundle) macOS (arm64 + Intel dmg) and Android (arm64 APK, when the signing key is in the repo secrets) on GitHub-hosted runners, then checks the published release, its download links and assets. Use when the user says "release", "prerelease", "cut a release", "ship a build", "make a test build", "publish vX.Y.Z", or asks to rebuild or fix a release.
 ---
 
 # Releasing Moonsprout
@@ -95,10 +95,11 @@ gh release view <tag> --json isPrerelease,isDraft,assets,url \
   -q '{url, isPrerelease, isDraft, assets: [.assets[] | {name, size}]}'
 ```
 
-It must have exactly these 11 files (12 with the Android APK), with sizes in the tens of MB (not a few KB):
+It must have exactly these 12 files (13 with the Android APK), with sizes in the tens of MB (not a few KB):
 
 - `Moonsprout-<version>-windows-x64-setup.exe` and `…-windows-x64-portable.zip`
 - `Moonsprout-<version>-linux-x86_64.AppImage` and `…-linux-x86_64.tar.gz`
+- `Moonsprout-<version>-linux-x86_64.flatpak`
 - `Moonsprout-<version>-macos-arm64.dmg` and `…-macos-x86_64.dmg`
 - `Moonsprout-<version>-macos-arm64.zip` and `…-macos-x86_64.zip` (the app and `recomplauncher.json`, for RecompLauncher)
 - `Moonsprout-<version>-macos-universal.dmg` and `…-macos-universal.zip` (both architectures in one app, joined with lipo by the `macos-universal` job)
@@ -106,7 +107,7 @@ It must have exactly these 11 files (12 with the Android APK), with sizes in the
   the `android` job logs a warning and the release has no APK)
 - `SHA256SUMS.txt`
 
-Every package except the installer and the dmg carries `recomplauncher.json` from the repository root
+Every package except the installer, the dmg and the Flatpak carries `recomplauncher.json` from the repository root
 at its top (and the AppImage at its AppDir root), so RecompLauncher can set the game up. Check it is
 there: `unzip -l …-portable.zip | grep recomplauncher`, `tar -tzf …-linux-x86_64.tar.gz | grep recomplauncher`.
 
@@ -161,6 +162,8 @@ smoke-tested under Wine (the `org.winehq.Wine` flatpak, headless under `xvfb-run
 |---|---|
 | `.github/workflows/release.yml` | The workflow: one job for the version, one build per platform, one job that publishes |
 | `tools/release/package-linux.sh` | AppImage (linuxdeploy) and portable tar.gz |
+| `tools/release/package-flatpak.sh` | The `.flatpak` bundle, from `packaging/flatpak/` (docs/FLATPAK.md) |
+| `tools/release/check-flatpak-sources.sh` | Fails when the Flatpak manifest and the CMake files pin different dependencies |
 | `tools/release/check-websocket.sh` | Fails unless a Linux binary has libcurl's WebSocket API (online lobby); run by CI and the release |
 | `tools/release/package-windows.ps1` | Inno Setup installer and portable zip (with `portable.txt`) |
 | `tools/release/package-macos.sh` | `Moonsprout.app` in a dmg (ad-hoc signed, not notarized), and in a zip with `recomplauncher.json` |

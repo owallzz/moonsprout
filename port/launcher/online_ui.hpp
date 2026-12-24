@@ -49,6 +49,10 @@ std::string config_line(const mppm::online::Config& config);
 const char* mode_label(mppm::online::Mode mode);
 // "Stage 3" / "Course 12" for a 0-based index.
 std::string stage_label(mppm::online::Mode mode, int stage);
+// Stages of the mode: the disc's, then for Battle the arenas the mods that are on add. Reads the
+// mods folder again (refresh_arenas) when a window opens, so it follows the Mods window.
+int stage_count(mppm::online::Mode mode);
+void refresh_arenas();
 // "Normal" for 0, else the number.
 std::string handicap_label(int value);
 // The team marker of M5.3a (team 0: vermillion square; team 1: blue square in a white frame), as a
@@ -72,5 +76,7 @@ std::string end_body(const mppm::online::Snapshot& snap);
 
 // Leave the session and go back to the start menu (in game: a restart into it, SETTINGS 13).
 void leave_to_start_menu();
+// The same on the next update(): for callers inside a game tick.
+void request_quit_to_start_menu();
 
 } // namespace mppm::ui::online_ui

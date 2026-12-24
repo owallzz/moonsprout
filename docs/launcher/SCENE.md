@@ -481,10 +481,10 @@ frame is rotated into the world by the stage azimuth (section 8). All values **t
 
 | Actor | Model | Home (x, z) | Faces | Leaf | Shadow (radius/height) |
 |---|---|---|---|---|---|
-| Olimar | `orima1.bmd` | (9.1, 293.0) | camera, 20° to its left | — | 4 / 10 |
-| Red Pikmin | `piki_p2_red.bmd` | (21.5, 290.0) | between Olimar and the camera | leaf | 2 / 10 |
-| Yellow Pikmin | `piki_p2_yellow.bmd` | (-3.2, 284.0) | between Olimar and the camera | leaf | 2 / 10 |
-| Blue Pikmin | `piki_p2_blue.bmd` | (13.4, 264.3) | between Olimar and the camera | leaf | 2 / 10 |
+| Olimar | `orima1.bmd` | (8.0, 286.0) | camera, 20° to its left | — | 4 / 10 |
+| Red Pikmin | `piki_p2_red.bmd` | (23.0, 283.0) | between Olimar and the camera | leaf | 2 / 10 |
+| Yellow Pikmin | `piki_p2_yellow.bmd` | (-6.5, 277.0) | between Olimar and the camera | leaf | 2 / 10 |
+| Blue Pikmin | `piki_p2_blue.bmd` | (14.8, 254.0) | between Olimar and the camera | leaf | 2 / 10 |
 | Ship | `ufo.bmd` | (0, 0), model yaw = gen yaw | — | — | 30 / 100, lifted 60 (as the pod at `onyonMgr.cpp:377-381`) |
 
 Scale 1.0 for all. Red and Olimar are nearest the camera (about 62-64 units), yellow 72, blue 92
@@ -642,7 +642,7 @@ cast to finish. Differences from the plan above, all found on screen:
   Pikmin run round the blue one's spot; the chaser trips, `KOROBU` + `GETUP`), yawn chain, hop wave,
   visit (Olimar walks to a Pikmin beside or in front of him and kneels, `MIZUNOMI`), watch the cursor,
   and bloom (from 80 s, `GROWUP1` with the leaf becoming a bud, later a flower). An event is rolled
-  every 11-20 s after the last (the first at 8-12 s, 9-14 s after a wake-up); while one is due
+  every 9-16 s after the last (the first at 8-12 s, 9-14 s after a wake-up); while one is due
   nobody starts a new fidget.
 - Pace: idle clips play at 26 frames a second instead of 30 (`kIdlePace`; jumps, flips, trips and
   `KIZUKU` keep 30, since they read as reactions). Fidgets come every 7-13 s for Olimar and 5-11 s
@@ -888,7 +888,7 @@ staging, shots and fixes above stay in place for when the open defects are solve
 
 ## 11. Take-off
 
-Starts on `P2_SCENE_CMD_PLAY`. About 17.7 s (Play to `P2_SCENE_DONE`), eight shots, with the Onions.
+Starts on `P2_SCENE_CMD_PLAY`. About 14.1 s (Play to `P2_SCENE_DONE`), eight shots, with the Onions.
 Built in PC2 (`SceneTakeoff.{h,cpp}`, `SceneOnion.{h,cpp}`) and reworked in TP for more character and a
 departure that visibly leaves the planet; everything runs on scene seconds (`Section::frameDt`), so it
 plays at the same speed at any frame rate. Older notes further down describe earlier take-offs; where
@@ -904,40 +904,42 @@ longest wait); the clip-frame beats are `Takeoff::flightBeats`.
 | T / clip frame | Shot | Beat | Cue |
 |---|---|---|---|
 | 0.00 | S1 | Sitting or sleeping actors play `GETUP` at 45 f/s first. Olimar faces the lens; Pikmin turn to him, `KIZUKU` staggered 0.12 s | `LAUNCH_BEGIN` |
-| 0.35 | S1 | Olimar nods: two dips of the head (look-at pitch), looking at the player | |
-| 1.15 | S1 | Olimar turns to the Pikmin and whistles (`FUE`, sound `PSSE_PL_SHUGO`) until 1.95 | |
-| 1.95 | S1 | The cheer, staggered 0.15 s: red somersaults (`ROLLJUMP` 35), yellow and blue hop (`JUMP`); `YATTA` at 0.3 volume, at most two | |
-| 2.75 | S1 | Pikmin `RUN2` at 120 u/s to the nearest foot of their own Onion (detour 12 units lens-side if the run passes within 10 of Olimar) | |
-| 2.80 | S1 | Olimar looks at the lens once more and nods (the beat before the dash) | |
-| 3.15 | S1 | Olimar turns to the ship | |
-| 3.30 | S1 | Olimar runs to `start1`, speed `clamp(dist/1.3, 110, 160)` | `HOP` |
-| 3.60 | **S2** | Wide reverse: Onions, Pikmin arriving, Olimar running toward the camera | |
-| run | S2 | Yellow trips 55% into its run: `KOROBU` (≤0.55 s), `GETUP` brisk (≤0.35 s), `PSSE_PK_VC_LAND`, then dashes on at 115% | |
-| arrival | S2 | Each Pikmin climbs its leg (`HNOBORU`, 1.0 s along `OnionActor::legPoint`, shrinking to 0.6 over the last third), is hidden, the Onion gulps (`in.bck`) | |
-| 4.70 | **S2b** | Close on the yellow and red legs: Pikmin climbing in | |
-| 5.90 | S2b | **Gate**: all Pikmin aboard and Olimar at `start1` (at most 1.0 s). Olimar turns to the ship | |
-| 6.00 | **S3** | Medium shot by the ship: Olimar turns round to the lens and looks at it | |
-| 6.15 | S3 | He waves goodbye for 1.25 s (`Actor::wave`) | |
-| 7.50 | S3 | `JUMP`, ship `suction`, beam emitters 0-2, `0x381F`; the camera leans 75% toward him and the lens opens 40 → 50° as he rides | `BOARD` |
-| 7.85-9.00 | S3 | Beam ride, after the hop's wind-up: Bezier into `orima`, 1.5 turns, scale to 0.3 | |
-| 9.00 | S3 | Olimar hidden, beam stopped, burp A, `0x381E`; pistons 30 → 90 over 0.8 s; the ship dips on its legs under his weight (spring 2.4 Hz, damping 0.32, kick 9 units/s) | |
-| 9.12 | S3 | The lid lets go: the `suction` clip, which the beam held in its open loop (frames 9-20), plays out its own close at 24 frames a second; the lid meets the seal at clip frame 21.6 (about 9.37 s) with `PSSE_EV_POD_CLOSE` (0x3835) and a second kick to the legs, rebounds and settles by frame 29, which matches the lift-off clip's first frame | |
-| 9.10 | | Propellers spin up 0 → 800°/s over 1 s | |
-| 9.35 | | Burp B | |
-| 9.80 / 9.95 / 10.10 | **S4** | Red, blue, yellow rise: sparkle (s02 emitter 0) on `flow`, leaves (emitter 8) under red and blue; legs fold over 0.9 s from +0.2 s; propeller spread 1 → 1.8; `0x3010` | |
-| 11.05 | | Music fades over 2 s | |
-| 11.10 | **S5** | The ship trembles (±0.4 at 9 Hz) and starts to rock on its legs (lean about the ground point, 2.6 / 3.3 Hz, building to 0.7°); plumes 5/6 at alpha 60, shake builds; ambient petals fade out; the ship crouches 2.2 units on its legs over the last 1.1 s before ignition and springs back up by clip frame 8; `PSSE_EV_ROCKET_TAKEOFF` (0x380F) at 0.55, a six-second build from rumble to roar that carries through the lift-off | |
-| 12.45 | S5 | Clip frame 0: lift-off clip, jets 1-4, leaves 7, plumes to alpha 120, roar `0x300E`; vapour trails (the exhaust trail, emitter 1, at 0.42) start on the three Onions' bodies; Onions switch to the clip's height | `IGNITE` |
+| 0.20 | S1 | Olimar nods: two dips of the head (look-at pitch), looking at the player | |
+| 0.60 | S1 | Olimar turns to the Pikmin and whistles (`FUE`, sound `PSSE_PL_SHUGO` at 0.6) until 1.20 | |
+| 1.20 | S1 | The cheer, staggered 0.15 s: red somersaults (`ROLLJUMP` 35), yellow and blue hop (`JUMP`); `YATTA` at 0.18 volume, at most two | |
+| 1.75 | S1 | Pikmin `RUN2` at 150 u/s to the nearest foot of their own Onion (detour 12 units behind him, away from the lens, if the run passes within 10 of Olimar) | |
+| 1.80 | S1 | Olimar looks at the lens once more and nods (the beat before the dash) | |
+| 2.05 | S1 | Olimar turns to the ship | |
+| 2.15 | S1 | Olimar runs to `start1`, speed `clamp(dist/1.3, 110, 160)` | `HOP` |
+| 2.40 | **S2** | Low reverse from beside the run: Onions, Pikmin arriving, Olimar running toward the camera | |
+| run | S2 | Yellow trips 55% into its run: `KOROBU` (≤0.40 s), `GETUP` brisk (≤0.30 s), `PSSE_PK_VC_LAND`, then dashes on at 130% | |
+| arrival | S2 | Each Pikmin climbs its leg (`HNOBORU`, 0.7 s along `OnionActor::legPoint`, shrinking to 0.6 over the last third), is hidden, the Onion gulps (`in.bck`) | |
+| 3.30 | **S2b** | Close on the yellow and red legs: Pikmin climbing in | |
+| 4.20 | S2b | **Gate**: all Pikmin aboard and Olimar at `start1` (at most 1.4 s; about 0.7 s in practice, which every later clock time comes after). Olimar turns to the ship | |
+| 4.30 | **S3** | Medium shot by the ship: Olimar turns round to the lens and looks at it | |
+| 4.40 | S3 | He waves goodbye for 0.95 s (`Actor::wave`) | |
+| 5.40 | S3 | `JUMP`, ship `suction`, beam emitters 0-2, `0x381F` at 0.75; the camera leans 75% toward him and the lens opens 40 → 50° as he rides | `BOARD` |
+| 5.70-6.65 | S3 | Beam ride, after the hop's wind-up: Bezier into `orima`, 1.5 turns, scale to 0.3 | |
+| 6.65 | S3 | Olimar hidden, beam stopped, burp A, `0x381E` at 0.55; pistons 30 → 90 over 0.8 s; the ship dips on its legs under his weight (spring 2.4 Hz, damping 0.32, kick 9 units/s) | |
+| 6.77 | S3 | The lid lets go: the `suction` clip, which the beam held in its open loop (frames 9-20), plays out its own close at 24 frames a second; the lid meets the seal at clip frame 21.6 (about 6.89 s) with `PSSE_EV_POD_CLOSE` (0x3835) at 0.65 and a second kick to the legs, rebounds and settles by frame 29, which matches the lift-off clip's first frame | |
+| 6.70 | | Propellers spin up 0 → 800°/s over 1 s | |
+| 6.95 | | Burp B | |
+| 7.15 / 7.27 / 7.39 | **S4** | Red, blue, yellow rise: sparkle (s02 emitter 0) on `flow`, leaves (emitter 8) under red and blue; legs fold over 0.9 s from +0.2 s; propeller spread 1 → 1.8; `0x3010` | |
+| 7.75 | | Music fades over 1.4 s; `PSSE_EV_ROCKET_TAKEOFF` (0x380F) at 0.8 starts under it, a six-second build from rumble to roar that carries through the lift-off | |
+| 8.15 | **S5** | The ship trembles (±0.4 at 9 Hz) and starts to rock on its legs (lean about the ground point, 2.6 / 3.3 Hz, building to 0.7°); plumes 5/6 at alpha 60, shake builds; ambient petals fade out; the ship crouches 2.2 units on its legs over the last 0.85 s before ignition and springs back up by clip frame 8 | |
+| 9.15 | S5 | Clip frame 0: lift-off clip, jets 1-4, leaves 7, plumes to alpha 120, roar `0x300E`; vapour trails (the exhaust trail, emitter 1, at 0.42) start on the three Onions' bodies; Onions switch to the clip's height | `IGNITE` |
 | frame 8 | S5 | Body leaves the ground, shake 1.2, the rocking peaks at 2.2° and dies away by frame 40 | `LIFTOFF` |
 | frame 20 | **S6** | Aerial: above the convoy looking down past the ship and the Onions at the forest; the map is drawn, fogged | |
 | frame 41, 48 | S6 | Leaf rustle `0x86F`; plumes and leaves stop | |
-| frame 70 | **S7** | Wide, from far off and low: the four craft climb on their trails; jets' glow down to alpha 110; the sky darkens toward space and stars come out | |
-| frame 120 | S7 | Fade 0.75 s in `fadeColor`, every pooled sound fades with it | `EXIT_FRAME` |
-| ~17.7 | | Section ends | `P2_SCENE_DONE` |
+| frame 58 | **S7** | Wide, from far off and low: the four craft climb on their trails; jets' glow down to alpha 110; the sky darkens toward space and stars come out | |
+| frame 96 | S7 | Fade 0.75 s in `fadeColor`, every pooled sound fades with it | `EXIT_FRAME` |
+| ~14.1 | | Section ends | `P2_SCENE_DONE` |
 
-Measured headless (Xvfb, `MPPM_SCENE_SPEED=0.5`, halved): cues at 0, 3.30, 7.64, 12.59, 12.99,
-16.89 s, done at 17.66 s. Every cue keeps its order; the UI follows the cues (DESIGN 7.1). The launcher's
-fallback `kFullTimes` (`prelaunch.cpp`, used only when the scene hangs) still holds the PC2 times.
+Measured headless on Windows (hidden desktop, real time): cues at 0, 2.14, 6.08, 9.83, 10.23,
+13.31 s, done at 14.08 s. Every cue keeps its order; the UI follows the cues (DESIGN 7.1). The launcher's
+fallback `kFullTimes` (`prelaunch.cpp`, used only when the scene hangs) holds the same times.
+
+The boarding's sounds play below full volume so that the launch is the loudest moment of the sequence.
 
 Under the fade (normal or skip) motion continues but no beat, cut, sound or emitter starts. Skip:
 0.3 s fade, both demo sets stopped, music faded if still up (checked: skip 4 s in, done 0.28 s later).
@@ -975,11 +977,11 @@ to the fade. The log line `scene: take-off: Pikmin <n> aboard at <T> s` helps tu
 | Shot | Eye | Target | FOV | Move |
 |---|---|---|---|---|
 | S1 | idle eye → +(-4, 1, -14) over 2.4 s | idle target, 35% toward Olimar's head, spring ω 4 | idle × 1 → 33/36 | |
-| S2 | (60, 40, 40), drifting -10 X | (-40, 30, 430) | 50 | |
-| S2b | (100, 45, 180), creeping 6% in (both Onions stay whole in frame) | (-70, 46, 470) | 44 | |
+| S2 | (78, 22, 165), drifting -10 X | (-45, 30, 430) | 46 | |
+| S2b | (92, 34, 262), creeping 6% in | (-60, 44, 480) | 46 | |
 | S3 | (-38, 16, 200) | (-6, 17, 120), 75% toward Olimar while he rides, spring ω 3 | 40 → 50 from `BOARD` | |
 | S4 | (70, 40, 800), past the Onions back at the ship, all three apart | (0, 100 + 0.5 × mean lift, 250) | 48 | |
-| S5 | (-110, 4, 240) | (0, 75, 0), then `body_s` with spring ω 5.5 | 44 | shake, rocking ship |
+| S5 | (-95, 4, 205) | (0, 75, 0), then `body_s` with spring ω 5.5 | 44 | shake, rocking ship |
 | S6 | (-170, h + 600, -300), turning 14° round the site; h follows 82% of the convoy's climb since the cut | (40, mid, 300) | 52 → 46 | shake dies in 0.5 s |
 | S7 | (-800, 450 + 35% of the climb since the cut, -200) | (0, h0 + 70% of the climb since the cut + 90, 250): the aim lags, so the craft rise through the frame | 40 → 30 | sky darkens, stars |
 
@@ -999,7 +1001,7 @@ mean body), stage frame; `h0` is `mid` at the cut.
 - S6 draws the map (the forest seen from above, in the area's fog). S7 leaves it out
   (`Takeoff::skyShot`): from far off and low its backdrop would stand in the lower picture.
 - The sky in S7: the section draws its gradient from `SceneLightMgr::mSkyTop` / `mSkyZenith`; the
-  take-off saves them at Play and, from frame 70 to 120, eases them toward space (`kSpaceTop`
+  take-off saves them at Play and, from frame 58 to 96, eases them toward space (`kSpaceTop`
   (52, 86, 160), `kSpaceZenith` (8, 14, 44)) in `Takeoff::updateSky` and puts the area's own back when it
 ends (`Takeoff::init` forgets them, so a new section takes its own). Stars: `SceneEffects::setStars(alpha)`, 420 fixed points above
   8° drawn first in `SceneEffects::draw` as additive soft dots (hexagon fans, alpha falling to 0 at the rim) 9000 units out (depth-tested

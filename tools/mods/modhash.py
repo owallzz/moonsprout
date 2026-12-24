@@ -9,13 +9,15 @@ two hashes:
   mppm: mods: hash <mods hash, 64 hex> content <content hash, 64 hex>
 
 Usage:
-  modhash.py MODS_DIR [--build-id HEX | --exe PATH] [--mppm-version X.Y.Z] [--json FILE]
+  modhash.py MODS_DIR [--build-id HEX | --exe PATH] [--mppm-version X.Y.Z] [--bundled DIR] [--json FILE]
   modhash.py --selftest
 
   --build-id HEX   the build id of the game (the "# build=" line of a checksum log)
   --exe PATH       compute the build id as the game does: FNV-1a 64 of the executable (slow:
                    about half a minute for a 165 MB file)
   --mppm-version   the version to check the "mppm" key against (default 0.1.0)
+  --bundled DIR    the mods that come with the game (res/mods beside the program); one is used when
+                   load_order.txt turns it on and MODS_DIR has no folder of the same id
   --json FILE      also write the scan as JSON (mods, states, issues, conflicts, hashes)
 
 Without a build id the content hash is printed as "-". Checks that need the disc (does the
@@ -57,7 +59,7 @@ MPPM_RE = re.compile(r"^>=([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?$")
 COMPONENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 DEVICE_NAMES = {"con", "prn", "aux", "nul"} | {"com%d" % i for i in range(1, 10)} | \
     {"lpt%d" % i for i in range(1, 10)}
-KNOWN_KEYS = ("id", "version", "name", "mppm", "files", "author", "description", "affects")
+KNOWN_KEYS = ("id", "version", "name", "mppm", "files", "author", "description", "affects", "scale")
 
 VS_STAGES = "/user/abe/vs/stages.txt"
 CHALLENGE_STAGES = ("/user/matoba/challenge/stages.txt", "/user/matoba/challenge/kfes-stages.txt")
@@ -375,14 +377,59 @@ def read_manifest(mod, mod_dir, mppm_version):
     for k in doc:
         if k not in KNOWN_KEYS:
             mod.warning(mpath, "Unknown key \"%s\" ignored." % control_free(str(k))[:64])
-    files = doc.get("files")
+    mod.scale = scale_entries(mod, doc) if "scale" in doc else []
+    files = doc.get("files", [] if "scale" in doc else None)
     if "files" not in doc:
+        if "scale" in doc:
+            return files
         mod.error(mpath, "\"files\" is missing.")
         return None
     if not isinstance(files, list) or not (1 <= len(files) <= MAX_FILES):
         mod.error(mpath, "\"files\" must be a list of 1 to %d paths." % MAX_FILES)
         return None
     return files
+
+
+def scale_entries(mod, doc):
+    """The "scale" key: [(path, rule text)], the text the game hashes in place of file bytes."""
+    shape = "\"scale\" must be a list of {\"files\": [paths], \"values\": {\"group\": {\"id\": multiplier}}}."
+    rules = doc.get("scale")
+    out = []
+    if not isinstance(rules, list) or not rules:
+        mod.error("mod.json", shape)
+        return out
+    for rule in rules:
+        if not isinstance(rule, dict) or set(rule) != {"files", "values"} or \
+                not isinstance(rule["files"], list) or not rule["files"] or \
+                not all(isinstance(f, str) for f in rule["files"]) or \
+                not isinstance(rule["values"], dict) or not rule["values"]:
+            mod.error("mod.json", shape)
+            return []
+        text = "mppm-scale-v1\n"
+        if any(g not in [str(i) for i in range(1, 17)] for g in rule["values"]):
+            mod.error("mod.json", "A group in \"scale\" must be a number from 1 to 16.")
+            return []
+        for g in sorted(rule["values"], key=int):
+            values = rule["values"][g]
+            if not isinstance(values, dict) or not values:
+                mod.error("mod.json", shape)
+                return []
+            for k in sorted(values):
+                v = values[k]
+                if not re.match(r"^[a-z0-9]{4}$", k):
+                    mod.error("mod.json", "A value id in \"scale\" must be 4 characters of a-z and 0-9, such as fp00.")
+                    return []
+                milli = v * 1000.0 if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+                if not 0.5 < milli < 100000.5 or abs(milli - round(milli)) > 1e-6:
+                    mod.error("mod.json", "A multiplier in \"scale\" must be a number from 0.001 to 100 with at "
+                                          "most 3 decimals.")
+                    return []
+                text += "%s %s %d\n" % (g, k, round(milli))
+        out += [(f, text.encode("ascii")) for f in rule["files"]]
+    if len(out) > MAX_FILES:
+        mod.error("mod.json", "\"scale\" may list at most %d files." % MAX_FILES)
+        return []
+    return out
 
 
 def inside(path, root):
@@ -453,6 +500,15 @@ def scan_mod(mods_dir, folder, mppm_version):
         validate_file(mod, p, key, data)
         keys[key] = True
         mod.files.append((p, key, len(data), hashlib.sha256(data).digest()))
+    for p, rule in mod.scale:
+        key, kind, msg = check_path(p)
+        if msg or kind != "archive":
+            mod.error(control_free(p)[:MAX_PATH] or "-", msg or "Only files inside archives (archives/...) can be scaled.")
+        elif key in keys:
+            mod.error(p, "Two entries name the same file (%s)." % key[1:])
+        else:
+            keys[key] = True
+            mod.files.append((p, key, len(rule), hashlib.sha256(rule).digest()))
     mod.size = total
     return mod
 
@@ -494,18 +550,19 @@ def read_load_order(mods_dir, folder_issues):
     return order
 
 
-def scan(mods_dir, mppm_version="0.1.0"):
+def scan(mods_dir, mppm_version="0.1.0", bundled_dir=None):
     res = {"dir": mods_dir, "mods": [], "folder_issues": [], "order": None, "conflicts": [],
            "mounted": []}
-    if not os.path.isdir(mods_dir):
+    if not os.path.isdir(mods_dir) and not bundled_dir:
         return res
     folders = []
-    for name in sorted(os.listdir(mods_dir)):
+    for name in sorted(os.listdir(mods_dir)) if os.path.isdir(mods_dir) else []:
         if name.startswith("."):
             continue
         full = os.path.join(mods_dir, name)
         if os.path.isdir(full):  # follows a symlinked mod folder (the player put it there)
             folders.append(name)
+    own = set(folders)
     if len(folders) > MAX_MOD_FOLDERS:
         res["folder_issues"].append(Issue("warning", "-", "More than %d mod folders; the rest are ignored." % MAX_MOD_FOLDERS))
         folders = folders[:MAX_MOD_FOLDERS]
@@ -514,6 +571,12 @@ def scan(mods_dir, mppm_version="0.1.0"):
     by_folder = {}
     for name in folders:
         by_folder[name] = scan_mod(mods_dir, name, mppm_version)
+    if bundled_dir and os.path.isdir(bundled_dir):
+        for name in sorted(os.listdir(bundled_dir)):
+            if name in own or not ID_RE.match(name) or not os.path.isdir(os.path.join(bundled_dir, name)):
+                continue
+            by_folder[name] = scan_mod(bundled_dir, name, mppm_version)
+            folders.append(name)
     listed = []
     for mid, on in (order or []):
         mod = by_folder.get(mid)
@@ -689,6 +752,7 @@ def main(argv=None):
     ap.add_argument("--build-id", default=None)
     ap.add_argument("--exe", default=None)
     ap.add_argument("--mppm-version", default="0.1.0")
+    ap.add_argument("--bundled", default=None, help="the folder of the mods that come with the game")
     ap.add_argument("--json", default=None, help="also write the scan as JSON to this file")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
@@ -714,7 +778,7 @@ def main(argv=None):
             return 2
     if not version_tuple(a.mppm_version):
         ap.error("--mppm-version: not a version")
-    res = scan(a.mods_dir, a.mppm_version)
+    res = scan(a.mods_dir, a.mppm_version, a.bundled)
     s, mh, ch = report(res, build_id, sys.stdout)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:

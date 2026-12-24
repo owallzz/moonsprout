@@ -44,6 +44,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+; The mods that come with the game: an update must not leave one behind that it no longer has.
+; Players' own mods are in the data folder, not here.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\res\mods"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "portable.txt"
 

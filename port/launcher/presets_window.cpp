@@ -250,7 +250,7 @@ public:
 } // namespace
 
 PresetsWindow::PresetsWindow(std::string selected)
-    : Window(Props{.tabBar = false, .styleSheets = {"res/rml/mods.rcss", "res/rml/presets.rcss"}}), mSelected(std::move(selected)) {
+    : Window(Props{.tabBar = false, .styleSheets = {"res/rml/mods.rcss"}}), mSelected(std::move(selected)) {
     mRoot->SetClass("mods", true); // the Mods window's two panes and notes
     mRoot->SetClass("presets", true);
     sHaveSelect = false; // a choice left for a window that was open before

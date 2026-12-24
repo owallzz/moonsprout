@@ -14,8 +14,11 @@
 namespace mppm::session::wire {
 
 constexpr uint8_t kMagic    = 0xB5;
+// kVersion is the datagram header's, kProto the session protocol's. A change of a payload after HELLO
+// bumps kProto only: HELLO and REJECT still decode on both sides, so the host can tell a player with
+// another build why it was refused (a header version mismatch is just a dropped connection).
 constexpr uint8_t kVersion  = 1;
-constexpr uint16_t kProto   = 1;
+constexpr uint16_t kProto   = 2; // 2: Input is 10 bytes (pointer aim); 1: 8 bytes
 constexpr size_t kHeader    = 8;
 constexpr size_t kMaxNameChars = 24; // a name: at most 24 code points, as mppm-server keeps (sanitize_name) ...
 constexpr size_t kMaxName   = 96;     // ... so at most 96 bytes of UTF-8
@@ -218,5 +221,17 @@ std::string utf8_cut(const std::string& s, size_t maxBytes, size_t maxChars = (s
 std::string clean_name(const std::string& in);
 
 inline int popcount4(uint8_t m) { return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1); }
+
+constexpr size_t kMaxDatagram = 1200; // net::kMaxDatagram (endpoint.cpp checks that they agree)
+constexpr size_t kBundleFixed = 64;   // a BUNDLE without bundles and events, the header included
+constexpr size_t kEventBytes  = 8;
+// Bundles one BUNDLE may carry so that it fits a datagram even with every event: 32 with up to 3
+// seats, 26 with 4. The rest of a longer window follows once the peer acknowledged these.
+inline int bundle_window(uint8_t slotMask)
+{
+	const size_t each = (size_t)popcount4(slotMask) * kInputBytes;
+	const size_t room = kMaxDatagram - kBundleFixed - (size_t)kMaxEvents * kEventBytes;
+	return each == 0 || room / each >= (size_t)kMaxWindow ? kMaxWindow : (int)(room / each);
+}
 
 } // namespace mppm::session::wire

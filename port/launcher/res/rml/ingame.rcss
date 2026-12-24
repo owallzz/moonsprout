@@ -46,9 +46,9 @@ body.in-game-bar.fit-1 popup tab-bar tab {
     padding: 0 13dp;
 }
 
-/* RmlUi draws a box-shadow at the bar's unshrunk width, so a bar that had to give way showed a
- * second, wider rim running off the picture. The compact bar goes without its shadow. */
-body.in-game-bar.fit-1 popup {
+/* A shadow that reaches past the viewport is drawn as a second, wider rim running off the picture
+ * (MenuBar::fit_to_width), so a bar nearly as wide as the viewport goes without. */
+body.in-game-bar.no-shadow popup {
     box-shadow: none;
 }
 
@@ -88,6 +88,11 @@ body.in-game-bar.fit-5 popup mark {
 /* Without the mark the first tab's focus ring needs room from the bar's rounded cap. */
 body.in-game-bar.fit-5 popup {
     padding: 0 10dp;
+}
+
+body.in-game-bar.fit-6 popup tab-bar tab {
+    margin: 8dp 1dp;
+    padding: 0 6dp;
 }
 
 /* ---- Overlay corner stack: FPS pill and cheats badge ---- */

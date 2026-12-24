@@ -137,7 +137,7 @@ Why it goes here:
 - Some code reads `mPadStatus[n].err` raw, so the hook overwrites `mPadStatus` itself, including `err`. The per-object `mPadReplay` hook (`JUTGamePad.cpp:178-186`) is not enough.
 
 What `p2_net_exchange` does:
-- Packs each local slot into about 8 bytes (`u16 button; s8 sx,sy,cx,cy; u8 tl,tr`) and tags it with `T + delay`.
+- Packs each local slot into 10 bytes (`u16 button; s8 sx,sy,cx,cy; u8 tl,tr; u8 aimDir,aimDist`) and tags it with `T + delay`. The last two are pointer aim, already reduced to an offset from the captain on the sender (`port/include/p2_pointer_aim.h`); `aimDist` 0 is Classic aim, so aim modes can be mixed in one game.
 - Writes every slot from bundle `T`. Empty slots get `PAD_ERR_NO_CONTROLLER` on every peer.
 - Applies any `{tick, eventId, arg}` records in bundle `T` (§2.9).
 - Is skipped while `nonsim` is active and when called from `JUTException`.

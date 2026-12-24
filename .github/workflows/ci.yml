@@ -52,7 +52,7 @@ jobs:
       # server labels stay local: they need quiet clocks, helper processes or a running server.
       - name: Build the self-tests
         run: |
-          targets="p2libm_selftest p2mods_selftest p2net_selftest controller_layout_test audio_dsp_test speedrun_test pointer_aim_test rando_test menu_mouse_test touch_controls_test preset_test"
+          targets="p2libm_selftest p2mods_selftest p2net_selftest controller_layout_test audio_dsp_test speedrun_test pointer_aim_test rando_test menu_mouse_test touch_controls_test preset_test ui_scale_test material_id_test"
           if ninja -C build-pc -t targets all | grep -q '^p2bitflag_test:'; then targets="$targets p2bitflag_test"; fi
           cmake --build build-pc --target $targets
       - name: Run the self-tests
@@ -291,6 +291,50 @@ jobs:
         with:
           path: ~/.ccache-ci
           key: ccache-android-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # The Flatpak (docs/FLATPAK.md), as a downloadable artifact. The container is the Flatpak project's CI
+  # image, which has the SDK the manifest names; Ubuntu 24.04's own Flatpak is too old for it.
+  flatpak:
+    name: Flatpak x86_64
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08@sha256:da1a416ff36581a49002a90a5c02450b0b402f3c7334a3810e359d845ae293dd
+      options: --privileged # flatpak-builder makes its own sandboxes; it cannot mount rofiles-fuse here
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version comes from the tags
+          submodules: recursive
+      - name: Own the checkout # git refuses to read another user's repository
+        run: chown -R "$(id -u)" .
+      # flatpak-builder keeps its ccache in its state folder; kept between runs, see the macOS job.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build-flatpak/state/ccache
+          key: ccache-flatpak-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-flatpak-x86_64-
+      - name: Build
+        id: build
+        shell: bash
+        run: |
+          mkdir -p build-flatpak/state/ccache
+          printf 'max_size = 1G\ncompression = true\n' > build-flatpak/state/ccache/ccache.conf
+          version=$(git describe --tags --match 'v*')
+          tools/release/package-flatpak.sh "${version#v}" dist --install-deps-from=flathub --disable-rofiles-fuse
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonsprout-linux-x86_64-flatpak-ci
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save the compiler cache
+        if: always() && steps.build.outcome != 'skipped' # see the macOS job
+        uses: actions/cache/save@v4
+        with:
+          path: build-flatpak/state/ccache
+          key: ccache-flatpak-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
 
   server:
     name: Lobby server

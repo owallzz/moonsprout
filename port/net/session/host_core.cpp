@@ -890,7 +890,7 @@ void HostCore::send_bundle(Member& m, int64_t now)
 	b.slotMask = m_started ? m_cfg.slotMask : 0;
 	if (m_started && m_completed > m.ackBundle) {
 		uint32_t first = m.ackBundle + 1;
-		uint32_t count = std::min<uint32_t>(m_completed - m.ackBundle, kMaxWindow);
+		uint32_t count = std::min<uint32_t>(m_completed - m.ackBundle, (uint32_t)wire::bundle_window(b.slotMask));
 		b.firstTick    = first;
 		b.count        = (uint8_t)count;
 		for (uint32_t i = 0; i < count; ++i)

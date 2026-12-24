@@ -1,7 +1,10 @@
 // M5.3b netsim (see netsim.hpp).
 #include "netsim.hpp"
 
+#include "p2_pointer_aim.h"
+
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -84,6 +87,7 @@ struct Peer {
 	uint32_t alignCount = 0;
 	bool alignSet = false;
 	uint64_t hash = 1469598103934665603ull;
+	Captain captains[kMaxSeats];
 	PeerResult res;
 	bool verbose = false;
 	int lastDelay = 0;
@@ -119,6 +123,45 @@ Input gen_input(int seat, uint32_t t)
 	in.b[3] = (uint8_t)(x >> 16);
 	in.b[4] = (uint8_t)(x >> 24);
 	return in;
+}
+
+void move_captain(Captain& c, const Input& in)
+{
+	c.x += (float)(int8_t)in.b[2] * 0.05f;
+	c.z += (float)(int8_t)in.b[3] * 0.05f;
+	if (p2pointer::active(in.b[9])) {
+		const float a = p2pointer::unpack_angle(in.b[8]), r = p2pointer::unpack_radius(in.b[9], kMaxCursor);
+		c.curX = r * std::sin(a);
+		c.curZ = r * std::cos(a);
+	} else { // Classic: the stick steers the cursor
+		c.curX = std::clamp(c.curX + (float)(int8_t)in.b[2] * 0.1f, -kMaxCursor, kMaxCursor);
+		c.curZ = std::clamp(c.curZ + (float)(int8_t)in.b[3] * 0.1f, -kMaxCursor, kMaxCursor);
+	}
+}
+
+void aim_input(Input& in, int seat, uint32_t t, const Captain& c, float windowW, float windowH)
+{
+	// The mouse circles, now and then over the edge of the picture (no pointer there).
+	const float phase = (float)t * 0.07f + (float)seat;
+	const float mx    = windowW * (0.5f + 0.55f * std::sin(phase));
+	const float my    = windowH * (0.6f + 0.3f * std::cos(phase * 1.7f));
+	float fx = 0, fy = 0;
+	if (!p2pointer::window_to_content(mx, my, windowW, windowH, windowW, windowH, fx, fy)) return;
+	// A camera 300 behind and 250 above the captain, looking along +Z and down 40 degrees.
+	const float cs = 0.76604444f, sn = 0.64278761f;
+	const float eyeW[3]    = { c.x, 250.0f, c.z - 300.0f };
+	const float rows[3][3] = { { -1, 0, 0 }, { 0, cs, sn }, { 0, sn, -cs } };
+	float view[3][4];
+	for (int r = 0; r < 3; ++r) {
+		for (int k = 0; k < 3; ++k) view[r][k] = rows[r][k];
+		view[r][3] = -(rows[r][0] * eyeW[0] + rows[r][1] * eyeW[1] + rows[r][2] * eyeW[2]);
+	}
+	float eye[3], dir[3], x = 0, z = 0;
+	p2pointer::picture_ray(view, 45.0f, windowW / windowH, fx * 2 - 1, 1 - fy * 2, eye, dir);
+	if (!p2pointer::ray_ground(eye, dir, 0.0f, x, z)) return;
+	const p2pointer::Packed p = p2pointer::pack(x - c.x, z - c.z, kMaxCursor);
+	in.b[8] = p.angle;
+	in.b[9] = p.radius;
 }
 
 Result run(const Options& o)
@@ -198,12 +241,12 @@ Result run(const Options& o)
 		if (o.impairPeer >= 0 && !changed1 && o.impairChangeAt && trueNow - startTime >= o.impairChangeAt) {
 			changed1 = true;
 			peers[o.impairPeer]->tr->set_impair(o.impairNew);
-			if (o.impairPeer != 0) peers[0]->tr->set_impair(o.impairNew); // both directions of that path
+			if (o.impairPeer != 0 && !o.impairSendOnly) peers[0]->tr->set_impair(o.impairNew); // both directions of that path
 		}
 		if (o.impairPeer >= 0 && !changed2 && o.impairChange2At && trueNow - startTime >= o.impairChange2At) {
 			changed2 = true;
 			peers[o.impairPeer]->tr->set_impair(peers[o.impairPeer]->spec.impair);
-			if (o.impairPeer != 0) peers[0]->tr->set_impair(peers[0]->spec.impair);
+			if (o.impairPeer != 0 && !o.impairSendOnly) peers[0]->tr->set_impair(peers[0]->spec.impair);
 		}
 		bool allDone = true;
 		for (auto& pp : peers) {
@@ -273,7 +316,11 @@ Result run(const Options& o)
 				allDone = false;
 				continue;
 			}
-			if (p.seat >= 0) s.input(T, gen_input(p.seat, T));
+			if (p.seat >= 0) {
+				Input in = gen_input(p.seat, T);
+				if (p.spec.aimWindowW > 0) aim_input(in, p.seat, T, p.captains[p.seat], p.spec.aimWindowW, p.spec.aimWindowH);
+				s.input(T, in);
+			}
 			Input b[kMaxSeats];
 			uint8_t mask = 0;
 			s.take(T, b, mask);
@@ -283,6 +330,11 @@ Result run(const Options& o)
 				p.hash = fnv(p.hash, &T, 4);
 				p.hash = fnv(p.hash, &mask, 1);
 				p.hash = fnv(p.hash, b, sizeof(b));
+				for (int seat = 0; seat < kMaxSeats; ++seat) {
+					move_captain(p.captains[seat], b[seat]);
+					p.res.aimTicks[seat] += p2pointer::active(b[seat].b[9]) ? 1 : 0;
+				}
+				p.hash = fnv(p.hash, p.captains, sizeof(p.captains));
 				if (T % 1000 == 0) p.res.hashAt.push_back(p.hash);
 			}
 			const bool barrierRead = !p.nextValid;

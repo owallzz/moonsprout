@@ -203,6 +203,7 @@ struct Settings {
         Var<bool> touchControls; // Touch: the on-screen pad (touch_controls.hpp)
         Var<int> touchSize;      // percent
         Var<int> touchOpacity;   // percent
+        Var<int> touchCameraSpeed; // percent; a thumb on the free right side turns the camera
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;

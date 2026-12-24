@@ -1,0 +1,57 @@
+# Four Corners (Moonsprout, battle-arenas mod): Two bases, two treasure rooms and a cross between them.
+{
+	{c000} 4 1	# floors
+	{_eof}
+}
+1
+{
+	{f000} 4 0	# first floor
+	{f001} 4 0	# last floor
+	{f002} 4 36	# most enemies and plants
+	{f003} 4 0	# treasures
+	{f004} 4 0	# gates
+	{f014} 4 0	# dead ends turned into caps
+	{f005} 4 4	# rooms, when no layout is used
+	{f006} 4 0.100000	# corridor share, when no layout is used
+	{f007} 4 0	# geyser
+	{f008} -1 vs_5_conc.txt	# map units, from the disc
+	{f009} -1 normal_light_cha.ini	# light, from the disc
+	{f00A} -1 none	# surroundings, from the disc
+	{f010} 4 0	# hidden hole
+	{f011} 4 2	# wall and floor sound set
+	{f012} 4 0	# music set
+	{f013} 4 0	# floor below the map
+	{f015} 4 1	# version
+	{f016} 4 0.000000	# Waterwraith timer
+	{f017} 4 0	# sinking walls
+	{_eof}
+}
+# enemies and plants: name, weight (tens: how many for sure, ones: chance of more), place
+{
+	5
+	Pelplant 100
+	0
+	YellowKochappy 40
+	1
+	UjiA 40
+	0
+	Egg 40
+	1
+	Egg 20
+	5
+}
+# treasures
+{
+	0
+}
+# gates
+{
+	0
+}
+# dead ends
+{
+	1
+	0
+	Egg 10
+	1
+}

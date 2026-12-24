@@ -36,7 +36,7 @@ struct W {
 		u16((uint16_t)c.size());
 		bytes((const uint8_t*)c.data(), c.size());
 	}
-	void input(const Input& in) { bytes(in.b, 8); }
+	void input(const Input& in) { bytes(in.b, kInputBytes); }
 };
 
 // Reader: every read checks the remaining length; `bad` latches.
@@ -98,7 +98,12 @@ struct R {
 	}
 	std::string str8(size_t max, bool& over) { return str(u8(), max, over); }
 	std::string str16(size_t max, bool& over) { return str(u16(), max, over); }
-	void input(Input& in) { bytes(in.b, 8); }
+	// False for an input no sender makes (dropped as Invalid, like any other broken rule).
+	bool input(Input& in)
+	{
+		bytes(in.b, kInputBytes);
+		return in.aim_valid();
+	}
 	bool done() const { return !bad && i == n; }
 };
 
@@ -540,8 +545,9 @@ Result decode(const uint8_t* p, size_t n, InputPkt& m)
 		r.bad = true; // the length the fields imply cannot be checked: structurally malformed
 		return Result::Malformed;
 	}
-	for (int i = 0; i < m.count; ++i) r.input(m.inputs[i]);
-	const bool bad = (m.slot != kNoSlot && m.slot >= kMaxSeats) || (m.slot == kNoSlot && m.count != 0) || m.delay > kMaxDelay ||
+	bool aimOk = true;
+	for (int i = 0; i < m.count; ++i) aimOk &= r.input(m.inputs[i]);
+	const bool bad = !aimOk || (m.slot != kNoSlot && m.slot >= kMaxSeats) || (m.slot == kNoSlot && m.count != 0) || m.delay > kMaxDelay ||
 	                 (m.count > 0 && m.firstTag == 0);
 	return finish(r, bad);
 }
@@ -609,9 +615,10 @@ Result decode(const uint8_t* p, size_t n, BundlePkt& m)
 		r.bad = true;
 		return Result::Malformed;
 	}
+	bool aimOk = true;
 	for (int i = 0; i < m.count; ++i)
 		for (int s = 0; s < kMaxSeats; ++s) {
-			if (m.slotMask & (1u << s)) r.input(m.bundles[i][s]);
+			if (m.slotMask & (1u << s)) aimOk &= r.input(m.bundles[i][s]);
 			else m.bundles[i][s] = Input{};
 		}
 	for (int e = 0; e < m.nEvents; ++e) {
@@ -620,7 +627,7 @@ Result decode(const uint8_t* p, size_t n, BundlePkt& m)
 		m.events[e].arg  = r.u8();
 		m.events[e].seq  = r.u16();
 	}
-	const bool bad = (m.count > 0 && m.firstTick == 0) || ((m.flags & kBundleRelease) && m.releaseCount == 0) || (m.waitMask & 0xF0) != 0;
+	const bool bad = !aimOk || (m.count > 0 && m.firstTick == 0) || ((m.flags & kBundleRelease) && m.releaseCount == 0) || (m.waitMask & 0xF0) != 0;
 	return finish(r, bad);
 }
 
