@@ -566,7 +566,7 @@ void drive_area(Game::SingleGameSection* game, int state, PADStatus* st)
 			fflush(stdout);
 			if (coop_reads() > 0 && inside != sCoopEntering) finish(false, "%d Pikmin came into the cave, not %d", inside, sCoopEntering);
 		}
-		if (sInState % 90 == 30) press(st, PAD_BUTTON_A);
+		if (coop_reads() > 0 && sInState % 90 == 30) press(st, PAD_BUTTON_A);
 		// Co-op: the floor's opening scene plays full screen first.
 		if (coop_reads() > 0 && sInState < sTicks * 3 && (movie_busy() || !sCoopMoved || (coop_reads() > 1 && !sCoopLeft))) return;
 		if (sInState >= sTicks / 2) check_coop(), finish(true, "played course %d and entered cave %s", sTarget.course, game->mCaveID.getStr());
