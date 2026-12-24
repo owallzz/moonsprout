@@ -16,7 +16,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Moonsprout's Android entry point. BorealisActivity (extern/borealis) brings SDL's activity,
@@ -31,6 +33,54 @@ public final class MoonsproutActivity extends BorealisActivity {
     private static final String HANDOFF_HEADER = "mppm-restart 1\n";
     // A handoff older than this was never picked up (the restart failed): an ordinary start ignores it.
     private static final long HANDOFF_MAX_AGE_MS = 60_000;
+    // The save folder RecompSaveDoor opens (AndroidManifest.xml).
+    private static final String SAVES_DIR = "USA";
+
+    // The save files when the game left the screen, or null while it is on it.
+    private Map<String, String> savesWhenStopped;
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        savesWhenStopped = saveFiles();
+    }
+
+    /**
+     * RecompLauncher can put another save in place (a newer one from the player's PC, a backup)
+     * while the game waits in the background. The game would carry on with the old one in memory and
+     * write it over the new one at the next save, so it starts again instead.
+     */
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Map<String, String> before = savesWhenStopped;
+        savesWhenStopped = null;
+        if (before != null && !before.equals(saveFiles())) {
+            Log.i(TAG, "The saves changed while the game was in the background: starting again");
+            restart();
+        }
+    }
+
+    /** Every save file by path, with its size and time. */
+    private Map<String, String> saveFiles() {
+        Map<String, String> files = new HashMap<>();
+        listFiles(new File(getFilesDir(), SAVES_DIR), files);
+        return files;
+    }
+
+    private static void listFiles(File dir, Map<String, String> out) {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (child.isDirectory()) {
+                listFiles(child, out);
+            } else {
+                out.put(child.getPath(), child.length() + " " + child.lastModified());
+            }
+        }
+    }
 
     /**
      * The game's command line. This activity is exported (it is the launcher entry), so the

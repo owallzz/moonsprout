@@ -462,7 +462,8 @@ void clear_binding(int port, Device device, Input input) {
 // Keys that keep their launcher meaning and can never be bound: menu, fullscreen, cancel, clear.
 bool reserved_key(int scancode) {
     return scancode == SDL_SCANCODE_F1 || scancode == SDL_SCANCODE_F11 || scancode == SDL_SCANCODE_ESCAPE ||
-           scancode == SDL_SCANCODE_DELETE || scancode == SDL_SCANCODE_BACKSPACE;
+           scancode == SDL_SCANCODE_DELETE || scancode == SDL_SCANCODE_BACKSPACE ||
+           scancode == SDL_SCANCODE_AC_BACK; // Android's Back button
 }
 
 // Back opens the menu (ui/input.cpp) and cancels a capture here; Guide belongs to the system.

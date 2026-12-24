@@ -286,7 +286,7 @@ first 64 bytes alone:
 | 25 | 1 | record size = 48 |
 | 26 | 1 | start mode: 0 = boot, 1 = VS start barrier, 2 = Challenge start barrier (version 5 only) |
 | 27 | 1 | VS stage, or the Challenge course (0 to 29) with start mode 2 (`0xFF` = none) |
-| 28 | 4 | flags: bit 0 = synthetic, bit 1 = recorded in an online session (M5.3b; informational, also in online version 3 and 4 logs) |
+| 28 | 4 | flags: bit 0 = synthetic, bit 1 = recorded in an online session (M5.3b; informational, also in online version 3 and 4 logs); bit 2 = the select screen runs between matches (online recordings from the version that added it; without it a replay starts the same match again) |
 | 32 | 1 | tick order: 0 = draw-first, 1 = update-first |
 | 33 | 1 | versions 4 and 5: captains = 4 (0 and 2 are read as 2, anything else fails with exit 2); versions 2 and 3: zero |
 | 34 | 1 | version 5: VS handicap of team 0 (Red), 1 to 10, 0 = stock; older versions: zero |

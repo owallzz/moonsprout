@@ -4,7 +4,9 @@
 #include "menu_bar.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
+#include "presets.hpp"
 #include "speedrun.hpp"
+#include "touch_controls.hpp"
 
 #include "ui/ui.hpp"
 #include "ui/window.hpp"
@@ -14,6 +16,8 @@
 #include <fmt/format.h>
 #include <mppm/launcher.hpp>
 #include <p2_host.h>
+#include <p2_mods.hpp>
+#include <p2_net.h>
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_timer.h>
@@ -36,6 +40,7 @@ const Rml::String kDocumentSource = R"RML(
     <hud-corner id="corner" corner="tl">
         <fps id="fps" />
         <speedrun id="speedrun"><run-time id="run-time" /><run-split id="run-split" /></speedrun>
+        <race-badge id="race" />
         <cheats-badge id="cheats"><icon class="warning" /><span>Cheats on</span></cheats-badge>
     </hud-corner>
     <pipeline-progress id="pipeline-progress">
@@ -143,6 +148,12 @@ Rml::Element* create_menu_hint(Rml::Element* parent) {
     elem->SetClass("menu-notification", true);
     auto* message = append(elem, "message");
     auto* row = append(message, "row");
+    if (touch::active()) {
+        append_text_element(row, "span", "Tap");
+        append(row, "icon")->SetClass("settings", true);
+        append_text_element(row, "span", "to open the menu");
+        return elem;
+    }
     append_text_element(row, "span", "Press");
     append_text_element(row, "key-cap", "F1");
     if (const Rml::String pad = menu_button_name(); !pad.empty()) {
@@ -257,6 +268,7 @@ Overlay::Overlay() : Document(kDocumentSource, true, DocumentScope::Overlay) {
     mCorner = mDocument->GetElementById("corner");
     mFps = mDocument->GetElementById("fps");
     mCheats = mDocument->GetElementById("cheats");
+    mRace = mDocument->GetElementById("race");
     mSpeedrun = mDocument->GetElementById("speedrun");
     mRunTime = mDocument->GetElementById("run-time");
     mRunSplit = mDocument->GetElementById("run-split");
@@ -299,6 +311,7 @@ void Overlay::update() {
     mBarOpen = in_game_menu_open();
     update_corner();
     update_speedrun();
+    update_race();
     const auto* bar = MenuBar::current();
     const float cornerLeft = mCorner->GetAbsoluteLeft();
     const bool underBar = mBarOpen && bar != nullptr &&
@@ -321,16 +334,20 @@ void Overlay::update() {
 }
 
 bool Overlay::corner_covered() const {
+    const bool anyPill = mFps->HasAttribute("open") || mCheats->HasAttribute("open") ||
+                         mSpeedrun->HasAttribute("open") || mRace->HasAttribute("open");
+    return anyPill && window_reaches(*mCorner);
+}
+
+bool Overlay::window_reaches(Rml::Element& element) const {
     auto* context = mDocument->GetContext();
-    if (context == nullptr ||
-        (!mFps->HasAttribute("open") && !mCheats->HasAttribute("open") && !mSpeedrun->HasAttribute("open")))
-    {
+    if (context == nullptr) {
         return false;
     }
-    // The pills' box, a little enlarged so they don't touch a window's edge either.
+    // The element's box, a little enlarged so it doesn't touch a window's edge either.
     const float margin = 4.0f * dp_ratio(mDocument);
-    const Rml::Vector2f pos = mCorner->GetAbsoluteOffset(Rml::BoxArea::Border);
-    const Rml::Vector2f size = mCorner->GetBox().GetSize(Rml::BoxArea::Border);
+    const Rml::Vector2f pos = element.GetAbsoluteOffset(Rml::BoxArea::Border);
+    const Rml::Vector2f size = element.GetBox().GetSize(Rml::BoxArea::Border);
     const float l = pos.x - margin, t = pos.y - margin;
     const float r = pos.x + size.x + margin, b = pos.y + size.y + margin;
     for (int i = 0; i < context->GetNumDocuments(); i++) {
@@ -382,6 +399,33 @@ void Overlay::update_corner() {
             mCheats->RemoveAttribute("open");
         }
     }
+}
+
+// The code every racer should see (presets.hpp): shown while the locked settings are the ones in
+// force, so never online, where the host's are.
+void Overlay::update_race() {
+    // Not before the boot has mounted the mods: frames drawn earlier (the shader warm-up) would show
+    // the code of a game without them.
+    const bool show = presets::race() != nullptr && launcher::game_booted() && !launcher::prelaunch_open() &&
+                      mods::mounted().ran && !p2_net_active();
+    if (!show) {
+        if (mRace->HasAttribute("open")) {
+            mRace->RemoveAttribute("open");
+        }
+        return;
+    }
+    // Checked again every second: the randomizer and Vanilla Rules come in after the mods.
+    const auto now = clock::now();
+    if (mRace->HasAttribute("open") && now - mRaceChecked < std::chrono::seconds(1)) {
+        return;
+    }
+    mRaceChecked = now;
+    if (std::string code = presets::running_race_code(); code != mRaceCode) {
+        mRaceCode = std::move(code);
+        std::fprintf(stderr, "mppm: race: code %s\n", mRaceCode.c_str());
+        set_text_content(mRace, "Race " + mRaceCode);
+    }
+    mRace->SetAttribute("open", "");
 }
 
 void Overlay::update_speedrun() {
@@ -487,7 +531,8 @@ void Overlay::update_toasts() {
     float y = (mBarOpen ? kToastTopUnderBarDp : compact ? kToastTopCompactDp : kToastTopDp) * ratio;
     // Keep clear of the FPS pill / cheats badge when they share the top-right corner.
     if (mCorner->GetAttribute<Rml::String>("corner", "") == "tr" &&
-        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open")))
+        (mFps->HasAttribute("open") || mCheats->HasAttribute("open") || mSpeedrun->HasAttribute("open") ||
+            mRace->HasAttribute("open")))
     {
         y = std::max(y, ((mCornerUnderBar ? 92.0f : 12.0f) + 26.0f + 10.0f) * ratio);
     }
@@ -572,7 +617,8 @@ void Overlay::update_pipeline_progress() {
     } else {
         const float ratio = dp_ratio(mDocument);
         const bool sharesCorner = mCorner->GetAttribute<Rml::String>("corner", "") == "bl" &&
-                                  (mFps->HasAttribute("open") || mCheats->HasAttribute("open"));
+                                  (mFps->HasAttribute("open") || mCheats->HasAttribute("open") ||
+                                      mRace->HasAttribute("open"));
         mPipeline->SetProperty(Rml::PropertyId::Bottom,
             Rml::Property((sharesCorner ? 16.0f + 26.0f + 8.0f : 16.0f) * ratio, Rml::Unit::PX));
     }
@@ -580,6 +626,7 @@ void Overlay::update_pipeline_progress() {
     const bool show = settings().interface.shaderIndicator.get() &&
                       clock::now() >= mPipelineStart + kPipelineOpenDelay &&
                       !is_prelaunch_taking_off() &&
+                      !window_reaches(*mPipeline) && // it would cover a tab or the close button
                       (overMenu || mPrelaunchSeen == clock::time_point{} || clock::now() >= mPrelaunchSeen + kPipelineAfterMenu);
     if (show != mPipeline->HasAttribute("open")) {
         if (show) {
@@ -648,7 +695,7 @@ void Overlay::update_controller_warning() {
     for_each_visible_document([&windowOpen](Document& doc) {
         windowOpen = windowOpen || doc.scope() == DocumentScope::Window;
     });
-    const bool show = noInput && !windowOpen && !is_prelaunch_open() && mFrames > 2;
+    const bool show = noInput && !touch::active() && !windowOpen && !is_prelaunch_open() && mFrames > 2;
     if (show) {
         if (mControllerWarning == nullptr) {
             mControllerWarning = create_controller_warning(mDocument);

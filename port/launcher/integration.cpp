@@ -2,6 +2,7 @@
 
 #include "menu_registry.hpp"
 #include "prelaunch.hpp"
+#include "presets_window.hpp"
 
 #include "controller_config.hpp"
 #include "menu_bar.hpp"
@@ -12,6 +13,7 @@
 #include "restart.hpp"
 #include "disc.hpp"
 #include "saves_window.hpp"
+#include "touch_controls.hpp"
 #include "settings.hpp"
 #include "self_update.hpp"
 #include "update_check.hpp"
@@ -116,6 +118,7 @@ void register_settings_actions() {
             return update_check::summary();
         });
     ui::set_settings_action(SettingsAction::InstallUpdate, [] { ui::open_update_window(); });
+    ui::set_settings_action(SettingsAction::PresetManager, [] { ui::open_presets_window(); });
     // A remembered verification belongs to one file (SETTINGS 2, Verify Disc).
     sConnections.push_back(settings().backend.discPath.on_change([] { disc::forget_verification(); }));
 }
@@ -293,6 +296,7 @@ void set_game_held(bool held) {
 
 void update() {
     apply_player_leds(false);
+    touch::update();
     ui::online_ui::update();
     self_update::frame();
 }

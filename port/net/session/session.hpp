@@ -42,6 +42,8 @@ void note_prewait(uint32_t tick, int64_t waitedPastDueNs); // the late-sampling 
 void wait_state(bool waiting, uint32_t tick, int64_t sinceNs, bool loading);
 bool barrier_pending();
 void reached_tick(uint32_t tick); // after a read: the bots follow the host's reads; test hooks
+void select_opened();            // the select screen between matches came up: a notice says who chooses
+void match_stage(int stage);     // the stage or course chosen there, for Snapshot::config
 void leave_now(uint8_t byeReason);// the game asks to leave (MPPM_NET_TEST_LEAVE_AT, window close)
 // p2_net_crash_stop (any thread): the net thread says BYE (error) at once, so the others drop this
 // seat (a crashed host ends the session) instead of waiting on a game that cannot go on. True when a

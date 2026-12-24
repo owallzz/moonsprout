@@ -14,6 +14,8 @@ inline constexpr char kNavAxisEvent[] = "navaxis";
 inline constexpr Rml::Input::KeyIdentifier kResetKey = Rml::Input::KI_F13;
 
 void handle_event(const SDL_Event& event) noexcept;
+// As a press of F1 (the touch controls' menu button).
+void press_menu_key() noexcept;
 void update_input() noexcept;
 void reset_input_state() noexcept;
 void sync_input_block() noexcept;

@@ -326,10 +326,17 @@ int p2_net_online(void);                 /* 1 from START applied until the sessi
 int p2_net_local_slot(void);             /* this machine's seat 0..3 in an online session; -1 offline or spectator */
 int p2_net_ch_stage(void);               /* 2P Challenge course of --ch-stage, a version 5 replay or the session; -1 none */
 int p2_net_vs_handicap(int team);        /* VS handicap of the session or replay for team 0/1; 0 = stock */
+int p2_net_select_between(void);         /* 1 in an online session or a replay of one: the players choose each match after the
+                                          * first, and nothing asks each machine's memory card */
+void p2_net_select_opened(void);         /* the select screen between matches comes up: tells the players who chooses */
+void p2_net_match_stage(int stage);      /* the stage or course chosen there, for the launcher's online window */
+int p2_net_quit_to_menu(void);           /* "quit" there: 1 = the session ends and the start menu comes back; 0 = no start menu */
 int p2_net_tick_ready(uint32_t tick);    /* online: bundle `tick` present and no unreleased barrier before it; offline 1 */
 void p2_net_game_poll(void);             /* host, once per pass on the game thread: applies START/END, notices */
 void p2_net_build_hash(uint8_t out[32]); /* D19; computed once, thread-safe */
 /* ---- gameside: port/game/net/vs_boot.cpp ---- */
+int p2_net_select_done(int stage, int playType);           /* TitleState: the select screen was confirmed */
+int p2_net_select_cancel(void* section, void* titleState); /* TitleState: it was left; 1 = handled */
 int p2_net_ch_inject(void* section, void* titleState); /* TitleState::execChallenge once its DVD load completed */
 /* ---- host: port/main.cpp ---- */
 int p2_host_net_hold(int (*ready)(void*), void* arg);  /* hold loop until ready(arg) or quit; 1 ready, 0 quit */

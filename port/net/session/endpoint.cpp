@@ -6,6 +6,8 @@
 
 namespace mppm::session {
 
+static_assert(wire::kMaxDatagram == net::kMaxDatagram, "wire::bundle_window must fit the transport's datagram");
+
 Endpoint::Endpoint(net::Transport* transport, Hooks hooks, GameLink* link)
     : m_transport(transport), m_hooks(std::move(hooks)), m_link(link ? link : &m_ownLink)
 {

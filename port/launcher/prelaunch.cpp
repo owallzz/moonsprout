@@ -145,7 +145,7 @@ constexpr double kCheckingShowSeconds = 0.8;
 // kFullTimes is the live scene's take-off (used only if the scene hangs or fails mid-way);
 // kBackdropTimes keeps the still backdrop's ship and flash at their own pace when no scene is live
 // at Play.
-constexpr double kFullTimes[]     = {0, 3300, 7640, 12590, 12990, 16890, 17660};
+constexpr double kFullTimes[]     = {0, 2140, 6080, 9830, 10230, 13310, 14080};
 constexpr double kBackdropTimes[] = {0, 600, 1400, 2800, 3070, 5600, 6350};
 constexpr double kOffTimes[]      = {0, -1, -1, -1, -1, 0, 400};
 // With a live scene the timeline follows its cues only, however slowly the game runs. The nominal

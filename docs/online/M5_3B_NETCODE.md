@@ -575,7 +575,7 @@ part 1 does less:
 | D5 | shim `port/net/enet_juice.c` | `port/net/transport/enet_juice.c`; ENet built from the pinned tarball by our own CMake target with `unix.c`'s 8 socket functions renamed by compile definitions; libjuice agents behind synthetic `240.0.0.x` addresses | no ENet source patch |
 | D6 | direct first, relay as fallback | `--net-mode auto`: ICE when the server lists ICE servers; else, with the builtin relay offered, direct (LAN, then public with punches) for 1.5 s each, then the relay; else direct. Tests force `direct`, `ice` or `relay` | on one machine every direct path works, so the relay and TURN tests must force the mode |
 | D7 | netem for the 100 ms simulated WAN | in-process send-side impairment in the transport, enabled only by `--net-impair` / `MPPM_NET_IMPAIR` | `tc netem` needs root |
-| D8, D9 | tag t + d; 8-byte inputs | as planned: a player samples port 0 at read t and tags it t + d_i, with a neutral prefix 1..d_i at the start; `err` from the seat map | - |
+| D8, D9 | tag t + d; 8-byte inputs | as planned (10 bytes since protocol 2, which added pointer aim): a player samples port 0 at read t and tags it t + d_i, with a neutral prefix 1..d_i at the start; `err` from the seat map | - |
 | D10 | "one hard jump at the load barrier" | each peer reports `loadedTick`; the host sends `RELEASE(B, G)` once every seated player reached B; the game thread jumps its retrace grid so tick B+1 runs at G on every peer, and drops the stale retrace message of JUTVideo's one-slot queue | holding the bundle on the host does not align anyone |
 | D11 | phase-slew time sync: at most 1 ms per retrace, one hard jump at the load barrier | NTP-style offset from the minimum-RTT sample over 2 s; an unwrapped phase error from `(hostTick, hostDue)` in bundles; online the tick grid is fixed (a long tick under 4 ticks is caught up, one tick per retrace); whole ticks of a correction move the grid at once at any time (`p2_host_tick_shift`, log `phase shift`, up to 16 ticks); the slew (at most 1 ms per retrace) corrects only the rest | stalls do not absorb whole-tick differences: after the stage load's long ticks (inside sim ticks) the grids were whole ticks apart, and with the slew alone the others stalled for seconds (M5_3B_LOCKSTEP.md, deviations) |
 | D12, D13 | `d_i = max(1, ceil((path_p99 + e + m)/P))` | one-way delays from synced timestamps, `d_i = clamp(ceil((up_i + max other down_j + 3 ms)/P), 1, 8)`, increases at once (the skipped tag is a copy), decreases at barriers, +1 when a seat's blame exceeds 2% over 3 s | RTT/2 hides asymmetric paths |
@@ -601,6 +601,24 @@ self-hosted compose stack with coturn, the relayed share of real peers, own-capt
 item 5) and "checksums identical with prediction on and off", the latency options (item 6, allowed to
 come later), and the latency figures on a probe rig under netem (part 1 measures press-to-present in
 software under Xvfb, which is not a display latency).
+
+## After a match
+
+The lobby's stage and handicaps are used for the first match only. After it (and after quitting a match
+from the pause menu) the game's own select screen comes up inside the session, in lockstep: player 1
+picks the stage or course, and each player sets their own handicap with L and R. Each match gets a new
+seed (`p2_net_floor_begin`). Quitting there (B, then yes) ends the session on every machine and goes
+back to the start menu. A single player leaves with the in-game menu's Online window, as during a match.
+
+- Nothing on these screens may depend on one machine's memory card: online, every Challenge course is
+  open, the clear marks are hidden, and the Challenge result does not offer to save.
+- Harness runs (`--vs-stage`, `--ch-stage`, synthetic replays, recordings without flags bit 2) still
+  start the same match again, as their logs expect.
+- `m53b_test.sh` sends random input, so a round that ends early now spends time on the select screen,
+  where checksum lines are L lines. Its limit of 95% C lines may need more room.
+- Test: `tools/net/vs_match_test.py DISC --server mppm-server` (about two minutes).
+  `MPPM_VS_END_TEST=<ticks>` ends every match after that time, and `MPPM_NET_TEST_MENU_QUIT=1` lets a
+  command-line run leave through the select screen.
 
 ## Known limits
 

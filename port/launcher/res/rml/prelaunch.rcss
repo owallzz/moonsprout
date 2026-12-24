@@ -1799,7 +1799,9 @@ body.launch-handoff skip-hint {
 
     hero { align-items: center; }
     wordmark-box { width: 70vw; height: 17.5vw; margin-left: 0; }
-    menu-list { width: 100%; align-items: stretch; }
+    /* Room for the halo and the focus ring (48dp) beside a full-width button: a shadow that reaches past
+       the viewport is drawn as a second, wider outline. */
+    menu-list { width: 100%; padding: 0 28dp; align-items: stretch; }
     #menu-list button { width: auto; }
 
     /* The scrim rises from the bottom (the menu) and a lighter band comes down from the top behind

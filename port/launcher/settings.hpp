@@ -199,7 +199,12 @@ struct Settings {
         Var<bool> playerLed;
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
+        Var<bool> clickThrow; // Mouse: left click is another A button in play (port/include/p2_click_throw.h)
         Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
+        Var<bool> touchControls; // Touch: the on-screen pad (touch_controls.hpp)
+        Var<int> touchSize;      // percent
+        Var<int> touchOpacity;   // percent
+        Var<int> touchCameraSpeed; // percent; a thumb on the free right side turns the camera
         // Menu Buttons, one per player (SETTINGS 4): which face buttons confirm and back out in menus.
         Var<MenuButtons> p1MenuButtons;
         Var<MenuButtons> p2MenuButtons;
@@ -351,6 +356,12 @@ struct Meta {
     void (*setOverlayDefault)(borealis::config::Overlay& overlay, VarBase& var);
     // Parses --cvar syntax without setting anything. Throws borealis::config::InvalidValueError.
     void (*checkText)(VarBase& var, std::string_view text);
+    // The var's user value, else its default: what the player chose, without any overlay.
+    nlohmann::json (*userJson)(const VarBase& var);
+    nlohmann::json (*defaultJson)(const VarBase& var);
+    // `value` as the var would store it (type checked, clamped, sanitized), without setting anything.
+    // Throws borealis::config::InvalidValueError.
+    nlohmann::json (*normalize)(const VarBase& var, const nlohmann::json& value);
 };
 
 // How a change made on the start menu applies (live_options_design 3.5). The in-game behaviour
@@ -368,6 +379,14 @@ MenuApply menu_apply(const Meta& meta);
 // What a change of this var on the start menu needs now. AtBoot is Relaunch once the game has
 // booted behind the menu, else Nothing; None is Nothing.
 MenuAction menu_action(const Meta& meta, bool gameBooted);
+
+// Whether presets carry this var (docs/launcher/PRESETS.md). A new bool, number or choice is carried
+// without a change here; a new text var is NOT (it could hold a path, a name or an address) until it
+// is added to the list in settings.cpp, and neither is anything under backend., tools. or online.
+bool settings_shareable(const Meta& meta);
+// Whether a race locks this var: everything that is not Net::Local, plus the randomizer and Vanilla
+// Rules. A new Synced or Forced var is covered without a change here.
+bool settings_race_relevant(const Meta& meta);
 
 // Every var of Settings, in declaration order.
 std::span<const Meta> settings_meta();
@@ -391,6 +410,14 @@ borealis::config::Overlay& speedrun_overlay();
 // speedrun::on_game_boot calls it when the mode is on as the game boots.
 void lock_speedrun_mode();
 bool speedrun_mode_locked();
+
+// Race lockout (presets.hpp, docs/launcher/PRESETS.md): priority 450, above the command line and the
+// environment, below Vanilla Rules (which a race preset can turn on) and netplay.
+borealis::config::Overlay& race_overlay();
+// Locks every race-relevant var to values[key] (normalized JSON), or to its default when the key is
+// absent. The caller has checked the values; one that does not parse falls back to the default.
+void lock_race_settings(const nlohmann::json& values);
+void unlock_race_settings();
 
 // Applies "key=value" overrides into cvar_overlay(). Unknown keys and bad values are reported on
 // stderr and skipped. Returns the number applied.

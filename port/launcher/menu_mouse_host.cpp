@@ -13,6 +13,7 @@
 #include "menu_mouse_host.hpp"
 
 #include "settings.hpp"
+#include "touch_controls.hpp"
 #include "ui/ui.hpp"
 
 #include <p2_menu_mouse.h>
@@ -171,7 +172,7 @@ void handle_event(const SDL_Event& event) {
     }
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (sBatchUi || !game_has_mouse() || !sBatchFocused) {
+        if (!click_is_for_game()) {
             return; // the launcher's, or a click that only focuses the window
         }
         sEngaged = true; // a click counts as pointing, moved or not
@@ -196,6 +197,12 @@ void handle_event(const SDL_Event& event) {
         break;
     }
 }
+
+bool click_is_for_game() { return !sBatchUi && game_has_mouse() && sBatchFocused; }
+
+bool game_has_focus() { return game_has_mouse() && window_focused(); }
+
+bool key_bound(int port, int key) { return bound(port, key); }
 
 } // namespace mppm::menu_mouse
 
@@ -253,7 +260,7 @@ extern "C" int p2_host_menu_mouse(int port, P2MenuMouse* out) {
     }
 
     SDL_Window* window = aurora::window::get_sdl_window();
-    if (window == nullptr || !game_has_mouse()) {
+    if (window == nullptr || !game_has_mouse() || mppm::touch::owns_pointer()) {
         drop_input(); // and the pointer moved over the launcher's window is not a move in the game
         return 1;
     }

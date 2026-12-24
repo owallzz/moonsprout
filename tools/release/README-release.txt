@@ -8,6 +8,7 @@ choose "Choose Disc Image" (or drop the image onto the window).
 Settings and saves:
   Windows  %APPDATA%\mppm  (portable build: the "data" folder next to Moonsprout.exe)
   Linux    ~/.local/share/mppm
+  Flatpak  ~/.var/app/io.github.owallzz.moonsprout/data/mppm
   macOS    ~/Library/Application Support/mppm
 
 Moonsprout is a fan project. It is not affiliated with, endorsed by or sponsored by

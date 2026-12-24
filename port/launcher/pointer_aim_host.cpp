@@ -1,11 +1,13 @@
 // Mouse pointer aim, host side (input.pointerAim; design in port/include/p2_pointer_aim.h).
 // Turns the mouse into a point of the game's picture for port/game/pointer_aim.cpp.
 //
-// Test hook: MPPM_POINTER_AIM_TEST=fx,fy (fractions of the picture) stands in for the mouse and
-// skips the focus checks, so a headless run (hidden desktop, no real pointer) can aim. It still
+// Test hook: MPPM_POINTER_AIM_TEST=fx,fy[,r] (fractions of the picture) stands in for the mouse and
+// skips the focus checks, so a headless run (hidden desktop, no real pointer) can aim. With r it
+// circles around fx,fy at that radius, one turn in 4 s of real time. It still
 // needs the setting on (MPPM_POINTER_AIM=1 or --cvar input.pointerAim=true).
 
 #include "settings.hpp"
+#include "touch_controls.hpp"
 #include "ui/ui.hpp"
 
 #include <p2_pointer_aim.h>
@@ -17,6 +19,7 @@
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_video.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -27,13 +30,14 @@ struct TestPoint {
     bool set = false;
     float x  = 0.0f;
     float y  = 0.0f;
+    float r  = 0.0f;
 };
 
 const TestPoint& test_point() {
     static const TestPoint point = [] {
         TestPoint p;
         if (const char* env = std::getenv("MPPM_POINTER_AIM_TEST")) {
-            p.set = std::sscanf(env, "%f,%f", &p.x, &p.y) == 2;
+            p.set = std::sscanf(env, "%f,%f,%f", &p.x, &p.y, &p.r) >= 2;
         }
         return p;
     }();
@@ -59,6 +63,8 @@ bool sEngaged = false;
 
 } // namespace
 
+extern "C" int p2_host_mouse_port(void) { return mouse_port(); }
+
 extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
     if (!mppm::settings().input.pointerAim.get()) {
         sEngaged = false;
@@ -66,8 +72,11 @@ extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
         return 0;
     }
     if (const TestPoint& test = test_point(); test.set) {
-        *fx   = test.x;
-        *fy   = test.y;
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+        const auto ms  = std::chrono::duration_cast<std::chrono::milliseconds>(now).count() % 4000;
+        const float a  = static_cast<float>(ms) * (p2pointer::kTwoPi / 4000.0f);
+        *fx   = test.x + test.r * std::cos(a);
+        *fy   = test.y + test.r * std::sin(a);
         *port = mouse_port();
         return 1;
     }
@@ -83,6 +92,11 @@ extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
     }
     if (mppm::ui::any_document_visible()) {
         return 0; // the launcher has the mouse (and the game's pads are blocked)
+    }
+    if (mppm::touch::active()) {
+        sEngaged = false; // SDL's mouse is a finger: a thumb on the stick is not aiming
+        sLastX   = -1.0f;
+        return 0;
     }
     float mx = 0.0f;
     float my = 0.0f;
