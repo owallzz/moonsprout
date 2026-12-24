@@ -17,6 +17,9 @@
 //   zukan:pellet      the Treasure Hoard, the same.
 //   ending:debt       the ending after paying the debt (movie, credits, final results).
 //   ending:complete   the ending after collecting every treasure.
+//   days:N            the whole loop, from the file select on with the save that is on the card (a new
+//                     game when there is none): start the file, play, end the day, save, pick an area on
+//                     the world map, N times, up to the start of the next day.
 //
 // MPPM_STORY_ENEMIES=<name> logs every enemy of each area or floor once (`mppm: story: enemy <name>
 // health H/MAX attack A`), then has the first enemy of that name (1: the first with an attack value)
@@ -71,6 +74,8 @@
 #include "Screen/Game2DMgr.h"
 #include "Screen/screenMgr.h"
 #include "Dolphin/pad.h"
+#include "Game/MemoryCard/Mgr.h"
+#include "System.h"
 #include "p2_host.h"
 
 #include <stdarg.h>
@@ -80,14 +85,14 @@
 
 namespace {
 
-enum Kind { K_None = 0, K_Area, K_Cave, K_Zukan, K_Ending };
+enum Kind { K_None = 0, K_Area, K_Cave, K_Zukan, K_Ending, K_Days };
 
 struct Target {
 	Kind kind     = K_None;
 	int course    = 0;
 	int cave      = 0;
 	bool enter    = false; // area:C:enter
-	int sub       = 0;     // zukan: 0 teki, 1 pellet; ending: 0 debt, 1 complete
+	int sub       = 0;     // zukan: 0 teki, 1 pellet; ending: 0 debt, 1 complete; days: how many
 	char text[64] = { 0 };
 };
 
@@ -181,10 +186,13 @@ void parse()
 		t.kind = K_Ending;
 		t.sub  = strcmp(v, "ending:complete") == 0 ? 1 : 0;
 		ok     = true;
+	} else if (strncmp(v, "days:", 5) == 0) {
+		t.kind = K_Days;
+		ok     = parse_int(v + 5, 1, 30, &t.sub);
 	}
 	if (!ok) {
 		fprintf(stderr,
-		        "mppm: story: bad MPPM_STORY_TEST '%s' (area:C[:enter], cave:C:K, zukan:teki|pellet, ending:debt|complete); "
+		        "mppm: story: bad MPPM_STORY_TEST '%s' (area:C[:enter], cave:C:K, zukan:teki|pellet, ending:debt|complete, days:N); "
 		        "ignored\n",
 		        v);
 		return;
@@ -667,6 +675,44 @@ void drive_zukan(Game::SingleGameSection* game, int state, PADStatus* st)
 	}
 }
 
+void drive_days(Game::SingleGameSection* game, int state, PADStatus* st)
+{
+	static int sDays     = 0;
+	static bool sEnding  = false;
+	static int sPrevious = -1;
+	if (state != sPrevious) {
+		sPrevious = state;
+		if (state == Game::SingleGame::SGS_DayEnd) sDays++;
+		if (state == Game::SingleGame::SGS_Game) {
+			sEnding = false;
+			printf("mppm: story: day %d in course %d, %d days played\n", (int)Game::gameSystem->mTimeMgr->mDayCount + 1,
+			       game->mCurrentCourseInfo->mCourseIndex, sDays);
+			fflush(stdout);
+		}
+		wait_for("the next step of the day");
+	}
+	note_movie();
+	if (state != Game::SingleGame::SGS_Game) {
+		// Yes, the first file, the first area: what A does on each of these screens.
+		if (sInState > 100 && sInState % 50 == 0) press(st, state == Game::SingleGame::SGS_Movie ? PAD_BUTTON_START : PAD_BUTTON_A);
+		// "Create a game file?" on an empty card starts on No.
+		if (state == Game::SingleGame::SGS_File && sInState > 100 && sInState % 50 >= 30 && sInState % 50 < 36
+		    && sys->mCardMgr->checkStatus() != Game::MemoryCard::Mgr::MCS_Ready) {
+			st[0].err    = PAD_ERR_NONE;
+			st[0].stickX = -100;
+		}
+		return;
+	}
+	if (sInState % 90 == 30) press(st, PAD_BUTTON_A); // through any message box
+	if (sInState < sTicks || movie_busy() || sEnding) return;
+	if (coop_reads() > 0 && !sCoopMoved && sInState < sTimeout) return;
+	check_coop();
+	if (sDays >= sTarget.sub) finish(true, "%d days, saved each evening, now day %d", sDays, (int)Game::gameSystem->mTimeMgr->mDayCount + 1);
+	sEnding = true;
+	Game::gameSystem->mTimeMgr->setEndTime();
+	Game::gameSystem->mTimeMgr->mCurrentTimeOfDay += 0.01f;
+}
+
 void drive_ending(Game::SingleGameSection* game, int state, PADStatus* st)
 {
 	// The ending is entered from a loaded area, as the repay demo does at the end of a day
@@ -716,7 +762,7 @@ extern "C" int p2_story_skip_save(void)
 
 extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 {
-	if (!p2_story_active()) return 0;
+	if (!p2_story_active() || sTarget.kind == K_Days) return 0;
 	static bool sDone = false;
 	if (sDone) return 0; // a later return to the file select runs the stock menu
 	sDone = true;
@@ -798,6 +844,8 @@ extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 extern "C" void p2_story_pad(PADStatus* st)
 {
 	if (!p2_story_active() || st == nullptr) return;
+	// Online every machine runs this driver on the pads both players sent: it must count ticks, not reads.
+	if (p2_net_story() && (!p2_net_session_active() || p2_net_nonsim() > 0)) return;
 	sReads++;
 	sInState++;
 
@@ -821,6 +869,7 @@ extern "C" void p2_story_pad(PADStatus* st)
 	case K_Cave: drive_cave(game, state, st); break;
 	case K_Zukan: drive_zukan(game, state, st); break;
 	case K_Ending: drive_ending(game, state, st); break;
+	case K_Days: drive_days(game, state, st); break;
 	default: break;
 	}
 	check_wait();

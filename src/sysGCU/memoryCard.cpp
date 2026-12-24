@@ -3,6 +3,7 @@
 #include "types.h"
 
 #if TARGET_PC
+#define OSTryLockMutex(mutex) p2_net_card_try_lock(mutex) // online co-op story: the same tick on every machine
 static u8 ATTRIBUTE_ALIGN(32) sCardWorkArea[CARD_WORKAREA_SIZE];
 #else
 static CARDMemoryCard ATTRIBUTE_ALIGN(32) sCardWorkArea;
@@ -287,7 +288,7 @@ void MemoryCardMgr::cardProc(void* data)
 			detach(CARDSLOT_SlotA);
 			break;
 		default:
-			doCardProc(data, currCmd);
+			doCardProc(data, currCmd); PC_ONLY(p2_net_card_done();)
 		}
 
 		memset(&mCommands[mCurrentCommandIdx], 205, sizeof(MemoryCardMgrCommand));

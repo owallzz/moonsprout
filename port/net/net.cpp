@@ -1139,7 +1139,7 @@ extern "C" int p2_net_vs_stage(void)
 	if (!on()) return -1;
 	if (mppm::session::started()) { // M5.3b: the session's stage for the Battle modes
 		const auto& c = mppm::session::config();
-		return c.mode == mppm::session::Mode::Challenge ? -1 : (int)c.stage;
+		return c.mode >= mppm::session::Mode::Challenge ? -1 : (int)c.stage;
 	}
 	if (s_replay.loaded && s_replay.startMode == 1) return s_replay.vsStage == 0xFF ? -1 : (int)s_replay.vsStage;
 	if (s_replay.loaded && s_replay.startMode == 2) return -1;
@@ -1215,7 +1215,8 @@ extern "C" void p2_net_session_begin(void)
 	s_lineCount     = 0;
 	s_lastTotal     = 0;
 
-	s_recPath = onl ? online_record_path() : s_cfg.record;
+	// A story session is not recorded: the log has no room for the save it starts from, and days are long.
+	s_recPath = p2_net_story() ? std::string() : onl ? online_record_path() : s_cfg.record;
 	if (!s_recPath.empty()) {
 		s_recFile = std::fopen(s_recPath.c_str(), "wb");
 		if (!s_recFile) {
@@ -1263,7 +1264,7 @@ extern "C" void p2_net_session_begin(void)
 		              mppm::session::local_seat(), s_recPath.empty() ? "-" : s_recPath.c_str());
 	}
 	std::fprintf(stderr, "mppm: net: session start seed=%u start=%s order=%s sim-k=%.2f%s\n", s_seed,
-	             p2_net_vs_stage() >= 0 ? "vs" : (p2_net_ch_stage() >= 0 ? "challenge" : "boot"),
+	             p2_net_vs_stage() >= 0 ? "vs" : (p2_net_ch_stage() >= 0 ? "challenge" : p2_net_story() ? "story" : "boot"),
 	             p2_net_tick_order() == P2_TICK_ORDER_UPDATE_FIRST ? "update" : "draw", (double)p2_net_sim_k(kDefaultSimK), playersBuf);
 	if (s_replay.loaded && s_replay.syncedHash != 0 && s_replay.syncedHash != s_syncedHash) {
 		std::fprintf(stderr, "mppm: net: warning: the replay was recorded with other Synced settings (hash %08x, this run %08x)\n",
@@ -1761,7 +1762,7 @@ extern "C" int p2_net_vs_players(void)
 {
 	if (mppm::session::started()) { // M5.3b: the session's seats (Battle 2, Battle 2 vs 2 4, Challenge 2)
 		const auto& c = mppm::session::config();
-		return c.mode == mppm::session::Mode::Challenge ? kStockCaptains : (int)c.seats;
+		return c.mode >= mppm::session::Mode::Challenge ? kStockCaptains : (int)c.seats;
 	}
 	if (!on() || p2_net_vs_stage() < 0) return kStockCaptains;
 	if (s_replay.loaded) return s_replay.captains; // the header wins (do_init warned about a different flag)
@@ -1793,6 +1794,29 @@ extern "C" int p2_net_view_captain(void)
 // ---- M5.3b ------------------------------------------------------------------------------------
 
 extern "C" int p2_net_online(void) { return mppm::session::started() && !mppm::session::ended() ? 1 : 0; }
+
+extern "C" int p2_net_story(void)
+{
+	return mppm::session::started() && mppm::session::config().mode == mppm::session::Mode::Story ? 1 : 0;
+}
+
+extern "C" int p2_net_waiting_for_start(void) { return mppm::session::cli_online() && !mppm::session::started() ? 1 : 0; }
+
+extern "C" int p2_net_story_mount(void)
+{
+	const std::vector<uint8_t> save = mppm::session::take_save();
+	return p2_launcher_coop_card_mount(save.data(), save.size(), mppm::session::is_host() ? 1 : 0);
+}
+
+extern "C" void p2_net_story_end(void)
+{
+	if (s_leaving) return;
+	s_leaving = true;
+	mppm::session::leave_now(1); // wire::kByeLeft
+	std::fprintf(stderr, "mppm: net: story left for the title: the session ends\n");
+}
+
+extern "C" void p2_net_story_written(void) { p2_launcher_coop_card_written(); }
 
 extern "C" int p2_net_local_slot(void) { return mppm::session::started() ? mppm::session::local_seat() : -1; }
 

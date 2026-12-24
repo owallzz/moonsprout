@@ -13,7 +13,7 @@
 
 namespace mppm::online {
 
-enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2 }; // seats: 2, 4, 2
+enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2, Story = 3 }; // seats: 2, 4, 2, 2
 enum class Phase : uint8_t {
     Idle,       // no lobby
     Connecting, // talking to the server or connecting to the host
@@ -145,4 +145,13 @@ void p2_launcher_online_started(void);
 // The players chose "quit" on the select screen between matches: leave the session and go back to the
 // start menu. May be called every tick until the restart happens.
 void p2_launcher_online_quit(void);
+// Co-op story (port/launcher/saves_window.cpp). Every player runs on a copy of the host's save, on a
+// memory card of its own in <data>/net/story-card; nobody else's save is read or written.
+// mount: game thread, before the file select. Puts `gci` (0 bytes = no save yet) on that card and
+// switches the game to it. `host` = this machine's own save is to follow the copy. 0 = it failed.
+int p2_launcher_coop_card_mount(const uint8_t* gci, size_t size, int host);
+// written: card thread, after a command. On the host, copies a changed save back into the real one.
+void p2_launcher_coop_card_written(void);
 }
+// Net thread: this machine's Pikmin 2 save as a .gci (empty = none). False and a sentence when it cannot be read.
+bool p2_launcher_coop_save_read(std::vector<uint8_t>& gci, std::string& err);

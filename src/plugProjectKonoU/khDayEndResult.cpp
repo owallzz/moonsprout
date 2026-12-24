@@ -1501,14 +1501,14 @@ void ObjDayEndResultIncP::statusSlot()
 			callIncPSE(i);
 		}
 
-		if (mPikiCountersList[i - 1]->mSlotFinished && !mPikiCountersList[i]->_A9) {
+		if (PC_ONLY(i > 0 &&) mPikiCountersList[i - 1]->mSlotFinished && !mPikiCountersList[i]->_A9) {
 			mPikiCountersList[i]->startSlot(msVal._10);
 			callIncPSE(i);
 			break;
 		}
 	}
 
-	if (mPikiCountersList[mCounterNum - 1]->mSlotFinished) {
+	if (PC_ONLY(mCounterNum <= 0 ||) mPikiCountersList[mCounterNum - 1]->mSlotFinished) { // PC: no Pikmin found yet
 		if (!mSlotChangeDelay) {
 			effectCommon();
 			mNextBtnFadePane->fadein();
@@ -1532,7 +1532,7 @@ void ObjDayEndResultIncP::statusDecPSlot()
 			callDecPSE(i);
 		}
 
-		if (mDeathCountersList[i - 1]->mSlotFinished && !mDeathCountersList[i]->_A9) {
+		if (PC_ONLY(i > 0 &&) mDeathCountersList[i - 1]->mSlotFinished && !mDeathCountersList[i]->_A9) {
 			mDeathCountersList[i]->startSlot(msVal._10);
 			callDecPSE(i);
 			break;

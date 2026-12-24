@@ -45,7 +45,7 @@ void MainResultState::init(SingleGameSection* game, StateArg* arg)
 	int money = playData->mPokoCount;
 	accountEarnings(game, playData->mMainCropMemory, false);
 	playData->mPokoCount = money;
-	sys->dvdLoadUseCallBack(&mDvdThread, mLoadDelegate);
+	PC_SWITCH(, sys->dvdLoadUseCallBack(&mDvdThread, mLoadDelegate);) // PC: last, as an online session loads inside this call
 	mStatus                        = Result_LoadData;
 	mMainHeap                      = nullptr;
 	playData->mDeadNaviID.typeView = 0;
@@ -56,7 +56,7 @@ void MainResultState::init(SingleGameSection* game, StateArg* arg)
 	}
 	naviMgr->killAll();
 	itemMgr->killAllExceptOnyonMgr();
-	mPelletMgr = gameSystem->detachObjectMgr_reuse(pelletMgr);
+	mPelletMgr = gameSystem->detachObjectMgr_reuse(pelletMgr); PC_ONLY(sys->dvdLoadUseCallBack(&mDvdThread, mLoadDelegate);)
 }
 
 /**

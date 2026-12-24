@@ -571,7 +571,7 @@ std::string HostCore::status_line() const
 void HostCore::set_config(Mode mode, int stage, int h0, int h1)
 {
 	if (m_started) return;
-	const int maxStage = mode == Mode::Challenge ? 29 : 254;
+	const int maxStage = mode == Mode::Story ? 0 : mode == Mode::Challenge ? 29 : 254;
 	m_p.mode        = mode;
 	m_p.stage       = std::clamp(stage, 0, maxStage);
 	m_p.handicap[0] = (uint8_t)(mode == Mode::Battle ? std::clamp(h0, 0, 10) : 0);
@@ -694,7 +694,24 @@ void HostCore::maybe_auto_start(int64_t now)
 bool HostCore::start(int64_t now)
 {
 	if (!can_start()) return false;
+	std::vector<uint8_t> save;
+	if (m_p.mode == Mode::Story && m_p.loadSave) {
+		std::string err;
+		if (!m_p.loadSave(save, err) || save.size() > kMaxSave) {
+			m_p.autoStart = false; // or it would try again on every tick
+			CoreNote note;
+			note.kind  = CoreNote::Notice;
+			note.kind2 = 3;
+			note.title = "The story can't start";
+			note.text  = err.empty() ? "Your save file is too large." : err;
+			m_env.note(note);
+			m_env.log("start refused: " + note.text);
+			return false;
+		}
+	}
 	m_cfg             = SessionConfig{};
+	m_cfg.saveBytes   = (uint32_t)save.size();
+	m_cfg.saveHash    = save.empty() ? 0 : save_hash(save.data(), save.size());
 	m_cfg.sessionTag  = m_p.sessionTag ? m_p.sessionTag : 1;
 	m_cfg.seed        = m_p.seed;
 	m_cfg.mode        = m_p.mode;
@@ -743,8 +760,19 @@ bool HostCore::start(int64_t now)
 		std::lock_guard<std::mutex> lk(m_env.link().mu);
 		m_env.link().config    = m_cfg;
 		m_env.link().localSeat = m_hostSlot;
+		m_env.link().save      = save;
 	}
 	std::vector<uint8_t> d;
+	// The save goes first on the same reliable, ordered channel, so a client has all of it at START.
+	for (size_t off = 0; off < save.size(); off += wire::kSavePart) {
+		wire::SavePart part;
+		part.total  = (uint32_t)save.size();
+		part.offset = (uint32_t)off;
+		part.data.assign(save.begin() + (ptrdiff_t)off, save.begin() + (ptrdiff_t)std::min(save.size(), off + wire::kSavePart));
+		wire::encode(d, 0, part);
+		send_all_control(d);
+		d.clear();
+	}
 	wire::encode(d, 0, m_cfg);
 	send_all_control(d);
 	N2G st;
@@ -854,6 +882,9 @@ void HostCore::try_complete(int64_t now)
 		g.tick = x;
 		g.mask = m_cfg.slotMask;
 		for (int s = 0; s < kMaxSeats; ++s) g.seat[s] = b[s];
+		for (int s = 0; s < m_seats; ++s) {
+			if (m_seat[s].dropped && m_seat[s].dropE == x) g.gone |= (uint8_t)(1u << s);
+		}
 		m_env.to_game(g);
 	}
 	m_env.link().waitMask.store(m_waitMask, std::memory_order_relaxed);
@@ -1068,7 +1099,7 @@ void HostCore::drop_seat(int seat, uint8_t reason, int64_t now)
 	n.kind  = CoreNote::Notice;
 	n.kind2 = 2;
 	n.title = member_name(s.member) + " left the game";
-	n.text  = "Their captain stands still for the rest of the match.";
+	n.text  = m_cfg.mode == Mode::Story ? "You can play on alone." : "Their captain stands still for the rest of the match.";
 	m_env.note(n);
 	try_complete(now);
 	try_release(now);

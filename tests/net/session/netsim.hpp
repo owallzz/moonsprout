@@ -39,6 +39,8 @@ struct PeerSpec {
 
 struct Options {
 	Mode mode          = Mode::Battle;
+	std::vector<uint8_t> save;              // Mode::Story: the host's save file
+	bool saveFails     = false;             // Mode::Story: it cannot be read
 	uint32_t ticks     = 18000;
 	std::vector<PeerSpec> peers;            // [0] = the host
 	int64_t stepNs     = 500000;            // simulation step
@@ -73,6 +75,8 @@ struct PeerResult {
 	int delay = 0;
 	std::vector<std::pair<int64_t, int>> delayLog; // (true time, d) changes
 	bool neutralFromDrop = true;            // every bundle >= E had neutral input for the dropped seat
+	std::map<int, uint32_t> maskOff;        // seat -> the first tick whose mask was without it
+	std::vector<uint8_t> save;              // GameLink::save
 	uint32_t lastTagGapCheck = 0;
 	std::vector<std::string> logs;
 	size_t syncedLen = 0;                   // the Synced JSON of the START this endpoint got

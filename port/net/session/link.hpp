@@ -48,6 +48,7 @@ struct N2G {
 	uint32_t tick = 0;
 	uint32_t count = 0;
 	uint8_t mask  = 0;
+	uint8_t gone  = 0; // Bundle: seats whose drop takes effect at `tick`
 	int64_t ns    = 0;
 	Input seat[kMaxSeats];
 };
@@ -74,6 +75,7 @@ struct GameLink {
 	Spsc<N2G, 8192> n2g;
 	std::mutex mu;               // the rare payloads below
 	SessionConfig config;
+	std::vector<uint8_t> save;   // Mode::Story: the host's save file, set with config (empty = it has none)
 	int localSeat = -1;          // -1 spectator
 	EndInfo end;
 	std::atomic<uint32_t> waitMask{ 0 };

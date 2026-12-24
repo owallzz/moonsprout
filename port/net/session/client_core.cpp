@@ -345,6 +345,9 @@ void ClientCore::handle_bundle(const wire::BundlePkt& b, int64_t recvNs, int64_t
 		g.tick = t;
 		g.mask = b.slotMask;
 		for (int s = 0; s < kMaxSeats; ++s) g.seat[s] = b.bundles[i][s];
+		for (int e = 0; e < b.nEvents; ++e) { // every packet with this tick carries its events
+			if (b.events[e].id == 1 && b.events[e].tick == t && b.events[e].arg < kMaxSeats) g.gone |= (uint8_t)(1u << b.events[e].arg);
+		}
 		m_env.to_game(g);
 	}
 	while (!m_have.empty() && m_have.begin()->first == m_ack + 1) {
@@ -443,11 +446,25 @@ void ClientCore::on_datagram(uint32_t peer, const uint8_t* p, size_t n, int64_t 
 		request_lobby_wishes(now);
 		return;
 	}
+	case wire::SAVE: {
+		wire::SavePart s;
+		if (m_started || wire::decode(p, n, s) != wire::Result::Ok) return;
+		if (s.offset == 0) m_save.clear();
+		if (s.offset != m_save.size()) return; // START's size and hash then refuse it
+		m_save.insert(m_save.end(), s.data.begin(), s.data.end());
+		return;
+	}
 	case wire::START: {
 		if (m_started) return;
 		SessionConfig c;
 		if (wire::decode(p, n, c) != wire::Result::Ok) {
 			m_env.log("bad START from the host");
+			return;
+		}
+		if (c.mode != Mode::Story) m_save.clear();
+		if (m_save.size() != c.saveBytes || (c.saveBytes && save_hash(m_save.data(), m_save.size()) != c.saveHash)) {
+			m_env.log(fmt("the host's save did not arrive whole (%zu of %u bytes)", m_save.size(), c.saveBytes));
+			end(kEndError, "error", "The host's save file didn't arrive in one piece. Try again.");
 			return;
 		}
 		m_cfg     = c;
@@ -475,6 +492,7 @@ void ClientCore::on_datagram(uint32_t peer, const uint8_t* p, size_t n, int64_t 
 			std::lock_guard<std::mutex> lk(m_env.link().mu);
 			m_env.link().config    = m_cfg;
 			m_env.link().localSeat = m_seat;
+			m_env.link().save.swap(m_save);
 		}
 		N2G g;
 		g.kind = N2G::Start;

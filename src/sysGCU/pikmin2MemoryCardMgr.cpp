@@ -10,6 +10,10 @@
 #include "JSystem/JKernel/JKRHeap.h"
 #include "System.h"
 
+#if TARGET_PC
+#define OSTryLockMutex(mutex) p2_net_card_try_lock(mutex) // online co-op story: the same tick on every machine
+#endif
+
 namespace Game {
 namespace MemoryCard {
 

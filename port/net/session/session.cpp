@@ -225,7 +225,8 @@ void read_cli_args(Cli& c, int argc, char** argv, bool strict)
 			if (m == "battle") c.mode = Mode::Battle;
 			else if (m == "2v2") c.mode = Mode::Battle2v2;
 			else if (m == "challenge") c.mode = Mode::Challenge;
-			else bad("bad --mode '" + m + "' (battle, 2v2 or challenge)");
+			else if (m == "story") c.mode = Mode::Story;
+			else bad("bad --mode '" + m + "' (battle, 2v2, challenge or story)");
 		} else if (name == "stage") {
 			if ((v = take()) && get_int(v, 0, 254, "--stage", x)) c.stage = x;
 		} else if (name == "handicap") {
@@ -695,6 +696,7 @@ void Session::create_endpoint(net::Transport* t)
 	hp.sessionTag  = random_u32();
 	hp.tickOrder   = (uint8_t)p2_net_tick_order();
 	hp.simK        = 3.6f;
+	hp.loadSave    = [](std::vector<uint8_t>& gci, std::string& err) { return p2_launcher_coop_save_read(gci, err); };
 	m_ep->make_host(hp);
 }
 
@@ -1473,6 +1475,18 @@ const SessionConfig& config()
 }
 
 int local_seat() { return g_s && g_s->started() ? g_s->seat() : -1; }
+bool is_host() { return g_s && g_s->started() && g_s->kind() != Kind::Join; }
+
+std::vector<uint8_t> take_save()
+{
+	std::vector<uint8_t> save;
+	if (g_s) {
+		std::lock_guard<std::mutex> lk(g_s->link().mu);
+		save.swap(g_s->link().save);
+	}
+	return save;
+}
+
 std::string code() { return g_s ? g_s->code() : std::string("local"); }
 bool ready(uint32_t tick) { return g_s && g_s->side().ready(tick); }
 bool over(uint32_t tick) { return !g_s || g_s->side().over(tick); }

@@ -206,6 +206,11 @@ Result run(const Options& o)
 				for (int k = 0; k < 60; ++k) hp.mods += (k ? "," : "") + std::string("mod") + std::to_string(k) + "@1.0.0";
 			}
 			hp.sessionTag = 0x5EED1234;
+			hp.loadSave   = [&o](std::vector<uint8_t>& gci, std::string& err) {
+				gci = o.save;
+				err = "test";
+				return !o.saveFails;
+			};
 			p->ep->make_host(hp);
 			p->seat = 0;
 		} else {
@@ -326,6 +331,8 @@ Result run(const Options& o)
 			s.take(T, b, mask);
 			for (const auto& [seat, e] : s.drops())
 				if (T >= e && b[seat] != Input{}) p.res.neutralFromDrop = false;
+			for (int seat = 0; seat < kMaxSeats; ++seat)
+				if ((s.config_mask() & ~mask) & (1u << seat)) p.res.maskOff.emplace(seat, T);
 			if (T <= o.ticks) {
 				p.hash = fnv(p.hash, &T, 4);
 				p.hash = fnv(p.hash, &mask, 1);
@@ -422,6 +429,7 @@ Result run(const Options& o)
 			std::lock_guard<std::mutex> lk(p.ep->link().mu);
 			p.res.syncedLen = p.ep->link().config.syncedJson.size();
 			p.res.mods      = p.ep->link().config.mods;
+			p.res.save      = p.ep->link().save;
 		}
 		if (p.ep->client()) {
 			p.res.phaseAbsUs = p.ep->client()->phase_samples();

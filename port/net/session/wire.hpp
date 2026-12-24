@@ -18,7 +18,9 @@ constexpr uint8_t kMagic    = 0xB5;
 // bumps kProto only: HELLO and REJECT still decode on both sides, so the host can tell a player with
 // another build why it was refused (a header version mismatch is just a dropped connection).
 constexpr uint8_t kVersion  = 1;
-constexpr uint16_t kProto   = 2; // 2: Input is 10 bytes (pointer aim); 1: 8 bytes
+// 4: Mode::Story, SAVE, START's save size and hash; 3 is taken by the rules byte of the battle rule sets;
+// 2: Input is 10 bytes (pointer aim); 1: 8 bytes
+constexpr uint16_t kProto   = 4;
 constexpr size_t kHeader    = 8;
 constexpr size_t kMaxNameChars = 24; // a name: at most 24 code points, as mppm-server keeps (sanitize_name) ...
 constexpr size_t kMaxName   = 96;     // ... so at most 96 bytes of UTF-8
@@ -34,9 +36,10 @@ enum Type : uint8_t {
 	HELLO = 1, WELCOME = 2, REJECT = 3, LOBBY = 4, REQ = 5, START = 6, RELEASE = 7, DROP = 8,
 	DESYNC = 9, CKSLINE = 10, END = 11, BYE = 12,
 	CHUNK = 13, // a control message above kMaxChunked bytes in parts (the transport caps a datagram at 1200)
+	SAVE = 14,  // a part of the host's save file, in order, before START (Mode::Story)
 	INPUT = 32, BUNDLE = 33,
 };
-inline bool is_control(uint8_t t) { return t >= HELLO && t <= CHUNK; }
+inline bool is_control(uint8_t t) { return t >= HELLO && t <= SAVE; }
 // CHUNK payload: u8 index, u8 count (2..16), then up to kChunkBytes bytes of the whole datagram.
 constexpr size_t kMaxChunked = 1100;
 constexpr size_t kChunkBytes = 1000;
@@ -126,6 +129,12 @@ struct End {
 struct Bye {
 	uint8_t reason = 0;
 };
+constexpr size_t kSavePart = 1000;
+struct SavePart {
+	uint32_t total  = 0; // bytes of the whole file, <= kMaxSave
+	uint32_t offset = 0; // where this part starts; 0 starts over
+	std::vector<uint8_t> data; // 1..kSavePart bytes
+};
 
 constexpr uint32_t kNoLoaded = 0xFFFFFFFFu;
 
@@ -186,6 +195,7 @@ void encode(std::vector<uint8_t>& out, uint32_t tag, const Desync& m);
 void encode(std::vector<uint8_t>& out, uint32_t tag, const CksLine& m);
 void encode(std::vector<uint8_t>& out, uint32_t tag, const End& m);
 void encode(std::vector<uint8_t>& out, uint32_t tag, const Bye& m);
+void encode(std::vector<uint8_t>& out, uint32_t tag, const SavePart& m);
 void encode(std::vector<uint8_t>& out, uint32_t tag, const InputPkt& m);
 void encode(std::vector<uint8_t>& out, uint32_t tag, const BundlePkt& m);
 
@@ -205,6 +215,7 @@ Result decode(const uint8_t* p, size_t n, Desync& m);
 Result decode(const uint8_t* p, size_t n, CksLine& m);
 Result decode(const uint8_t* p, size_t n, End& m);
 Result decode(const uint8_t* p, size_t n, Bye& m);
+Result decode(const uint8_t* p, size_t n, SavePart& m);
 Result decode(const uint8_t* p, size_t n, InputPkt& m);
 Result decode(const uint8_t* p, size_t n, BundlePkt& m);
 

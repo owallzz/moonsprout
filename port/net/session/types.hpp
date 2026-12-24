@@ -36,11 +36,21 @@ struct Input {
 	}
 };
 
-enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2 };
+enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2, Story = 3 }; // Story: co-op story, stage unused
+constexpr uint8_t kLastMode = 3;
 inline int mode_seats(Mode m) { return m == Mode::Battle2v2 ? 4 : 2; }
 inline const char* mode_name(Mode m)
 {
-	return m == Mode::Battle2v2 ? "2v2" : (m == Mode::Challenge ? "challenge" : "battle");
+	return m == Mode::Battle2v2 ? "2v2" : m == Mode::Challenge ? "challenge" : m == Mode::Story ? "story" : "battle";
+}
+
+// The host's save file (a .gci), sent before START of a story session: FNV-1a over its bytes.
+constexpr size_t kMaxSave = 512 * 1024;
+inline uint32_t save_hash(const uint8_t* p, size_t n)
+{
+	uint32_t h = 2166136261u;
+	for (size_t i = 0; i < n; ++i) h = (h ^ p[i]) * 16777619u;
+	return h;
 }
 
 // START payload (wire type 6). Everything every peer needs to enter the same match.
@@ -62,6 +72,8 @@ struct SessionConfig {
 	uint8_t build[32]     = {};
 	uint8_t content[32]   = {};
 	std::string mods;                // <= 1023
+	uint32_t saveBytes    = 0;       // Story: size of the host's save, sent as SAVE parts before START; 0 = it has none
+	uint32_t saveHash     = 0;       // save_hash of it (0 with saveBytes 0)
 };
 
 // Why a session ended (mirrors mppm::online::EndReason).
