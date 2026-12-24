@@ -145,8 +145,47 @@ const char* link_glyph(online::Link link) {
     return "";
 }
 
-const char* mode_label(online::Mode mode) {
-    switch (mode) {
+namespace {
+struct MatchType {
+    online::Mode mode;
+    online::Rules rules;
+};
+constexpr MatchType kTypes[kMatchTypes] = {
+    {online::Mode::Battle, online::Rules::Stock},
+    {online::Mode::Battle2v2, online::Rules::Stock},
+    {online::Mode::Battle, online::Rules::Heave},
+    {online::Mode::Battle2v2, online::Rules::Heave},
+    {online::Mode::Challenge, online::Rules::Stock},
+};
+} // namespace
+
+int match_type(const online::Config& config) {
+    for (int i = 0; i < kMatchTypes; ++i) {
+        if (kTypes[i].mode == config.mode && kTypes[i].rules == config.rules) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+void set_match_type(online::Config& config, int type) {
+    const MatchType& t = kTypes[std::clamp(type, 0, kMatchTypes - 1)];
+    config.mode = t.mode;
+    config.rules = t.rules;
+}
+
+const char* rules_note(const online::Config& config) {
+    return config.rules == online::Rules::Heave
+               ? "One big marble, halfway between the Onions. The team with more Pikmin on it pulls it home. "
+                 "First to 2 rounds wins."
+               : "";
+}
+
+const char* mode_label(const online::Config& config) {
+    if (config.rules == online::Rules::Heave) {
+        return config.mode == online::Mode::Battle2v2 ? "Heave 2 vs 2" : "Heave";
+    }
+    switch (config.mode) {
     case online::Mode::Battle:
         return "Battle";
     case online::Mode::Battle2v2:
@@ -177,7 +216,7 @@ std::string handicap_label(int value) {
 }
 
 std::string config_line(const online::Config& config) {
-    return fmt::format("{} {} {}", mode_label(config.mode), kDot, stage_label(config.mode, config.stage));
+    return fmt::format("{} {} {}", mode_label(config), kDot, stage_label(config.mode, config.stage));
 }
 
 Rml::Element* append_team_marker(Rml::Element* parent, int team) {

@@ -268,6 +268,7 @@ void encode(std::vector<uint8_t>& out, uint32_t tag, const Lobby& m)
 	w.u8(m.seats);
 	w.u8(m.handicap[0]);
 	w.u8(m.handicap[1]);
+	w.u8(m.rules);
 	const size_t count = m.members.size() > (size_t)kMaxMembers ? (size_t)kMaxMembers : m.members.size();
 	w.u8((uint8_t)count);
 	for (size_t i = 0; i < count; ++i) {
@@ -294,6 +295,7 @@ Result decode(const uint8_t* p, size_t n, Lobby& m)
 	m.seats      = r.u8();
 	m.handicap[0] = r.u8();
 	m.handicap[1] = r.u8();
+	m.rules       = r.u8();
 	const uint8_t count = r.u8();
 	if (count > kMaxMembers) over = true;
 	m.members.clear();
@@ -310,7 +312,8 @@ Result decode(const uint8_t* p, size_t n, Lobby& m)
 		if (mm.slot != kNoSlot && mm.slot >= kMaxSeats) over = true;
 		if (m.members.size() < (size_t)kMaxMembers) m.members.push_back(std::move(mm));
 	}
-	const bool bad = over || m.mode > 2 || (m.seats != 2 && m.seats != 4) || m.phase > 1 || m.handicap[0] > 10 || m.handicap[1] > 10;
+	const bool bad = over || m.mode > 2 || (m.seats != 2 && m.seats != 4) || m.phase > 1 || m.handicap[0] > 10 || m.handicap[1] > 10 ||
+	                 !rules_ok((Mode)m.mode, m.rules);
 	return finish(r, bad);
 }
 
@@ -345,6 +348,7 @@ void encode(std::vector<uint8_t>& out, uint32_t tag, const SessionConfig& m)
 	for (int i = 0; i < kMaxSeats; ++i) w.u32(m.slotMember[i]);
 	w.u8(m.handicap[0]);
 	w.u8(m.handicap[1]);
+	w.u8(m.rules);
 	w.u8(m.tickOrder);
 	uint32_t kBits;
 	std::memcpy(&kBits, &m.simK, 4);
@@ -372,6 +376,7 @@ Result decode(const uint8_t* p, size_t n, SessionConfig& m)
 	for (int i = 0; i < kMaxSeats; ++i) m.slotMember[i] = r.u32();
 	m.handicap[0] = r.u8();
 	m.handicap[1] = r.u8();
+	m.rules       = r.u8();
 	m.tickOrder   = r.u8();
 	uint32_t kBits = r.u32();
 	std::memcpy(&m.simK, &kBits, 4);
@@ -385,7 +390,7 @@ Result decode(const uint8_t* p, size_t n, SessionConfig& m)
 	const bool bad = over || mode > 2 || (m.seats != 2 && m.seats != 4) || m.seats != mode_seats(m.mode) ||
 	                 (m.slotMask & ~((1u << m.seats) - 1)) != 0 || m.tickOrder > 1 || !(m.simK >= 1.0f && m.simK <= 3.6f) ||
 	                 m.cksInterval == 0 || m.maxDelay < 1 || m.maxDelay > kMaxDelay || m.handicap[0] > 10 || m.handicap[1] > 10 ||
-	                 m.sessionTag == 0;
+	                 !rules_ok(m.mode, m.rules) || m.sessionTag == 0;
 	return finish(r, bad);
 }
 

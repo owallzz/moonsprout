@@ -1631,7 +1631,7 @@ only shows and drives an online session; the session itself (lobby server, conne
 is `mppm::online` in `port/net/session`, declared in `port/include/p2_online.hpp`. Every call
 returns at once (the work runs on the net thread), so the windows poll `snapshot()`, `stall()` and
 `take_notices()` every frame. Files: `port/launcher/online_ui.hpp` (shared helpers),
-`online_window.{hpp,cpp}` (Multiplayer), `online_overlay.{hpp,cpp}` (wait pill),
+`online_window.{hpp,cpp}` (Multiplayer), `online_overlay.{hpp,cpp}` (wait pill), `heave_strip.{hpp,cpp}` (the score strip of a Heave match, in the same document),
 `online_status_window.{hpp,cpp}` (in-game Online window), `online_hooks.cpp` (hooks, mirror,
 notices, end messages), `res/rml/online.rcss`.
 
@@ -1674,7 +1674,7 @@ bottom. Esc from the right pane goes back to the list; from the list it closes t
   is set. Choose one in Settings › Online.". Without a server the two panes show that sentence and
   **Open Settings** (the settings window over this one, on the ONLINE tab).
 - **Host a game.** "Pick the match. The others join with the code you get." **Mode** (stepper:
-  Battle, Battle 2 vs 2, Challenge), **Stage** ("Stage 1" … "Stage 10") or **Course** ("Course 1" …
+  Battle, Battle 2 vs 2, Heave, Heave 2 vs 2, Challenge; a line under it says what Heave is), **Stage** ("Stage 1" … "Stage 10") or **Course** ("Course 1" …
   "Course 30"), for Battle a **Handicaps** section with **Red team** and **Blue team** ("Normal", 1-10;
   team markers in the label), a **Lobby** section with **Password** (shown as dots, placeholder
   "None", "Optional. Players need it to join."), and the primary **Create lobby**

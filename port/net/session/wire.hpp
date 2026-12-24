@@ -18,7 +18,7 @@ constexpr uint8_t kMagic    = 0xB5;
 // bumps kProto only: HELLO and REJECT still decode on both sides, so the host can tell a player with
 // another build why it was refused (a header version mismatch is just a dropped connection).
 constexpr uint8_t kVersion  = 1;
-constexpr uint16_t kProto   = 2; // 2: Input is 10 bytes (pointer aim); 1: 8 bytes
+constexpr uint16_t kProto   = 3; // 3: LOBBY and START carry the match rules; 2: Input is 10 bytes (pointer aim); 1: 8 bytes
 constexpr size_t kHeader    = 8;
 constexpr size_t kMaxNameChars = 24; // a name: at most 24 code points, as mppm-server keeps (sanitize_name) ...
 constexpr size_t kMaxName   = 96;     // ... so at most 96 bytes of UTF-8
@@ -94,6 +94,7 @@ struct Lobby {
 	uint8_t stage       = 0;
 	uint8_t seats       = 2;
 	uint8_t handicap[2] = { 0, 0 };
+	uint8_t rules       = 0;
 	std::vector<LobbyMember> members;
 };
 struct Req {

@@ -73,6 +73,8 @@ constexpr uint32_t kEventSlotByte   = 11;        // port 0's slot: the test even
 constexpr int kStockCaptains        = 2;
 constexpr uint16_t kLogVersionV5    = 5;         // M5.3b: version 4 plus start mode 2 (Challenge) and the VS handicaps
 constexpr uint32_t kHandicapByte    = 34;        // version 5: handicap of team 0 (Red), 35: team 1 (Blue); 0 = stock
+constexpr uint16_t kLogVersionV6    = 6;         // version 5 plus the match rules
+constexpr uint32_t kRulesByte       = 44;        // version 6: P2_VS_RULES_*, never 0
 constexpr uint32_t kMaxChStage      = 29;        // 2P Challenge courses 0..29
 constexpr uint32_t kOnlineFlag      = 2u;        // header flags bit 1: recorded in an online session
 constexpr uint32_t kSelectFlag      = 4u;        // header flags bit 2: the select screen runs between matches
@@ -99,6 +101,7 @@ struct Config {
 	int vsPlayers      = 0;    // M5.3a: --vs-players / MPPM_VS_PLAYERS (2 or 4), 0 = not given
 	int viewCaptain    = -1;   // M5.3a: --view-captain / MPPM_VIEW_CAPTAIN (0..3), -1 = stock split
 	int chStage        = -1;   // M5.3b: --ch-stage / MPPM_CH_STAGE (0..29), -1 = none
+	int vsRules        = P2_VS_RULES_STOCK; // --vs-rules / MPPM_VS_RULES
 };
 
 struct ReplayLog {
@@ -117,6 +120,7 @@ struct ReplayLog {
 	std::string modsList;                           // version 3: from byte 128, "" = stock
 	int captains = kStockCaptains;                  // version 4: byte 33; versions 2 and 3: 2
 	uint8_t handicap[2] = { 0, 0 };                 // version 5: bytes 34, 35
+	uint8_t rules = P2_VS_RULES_STOCK;              // version 6: byte 44
 	std::vector<uint8_t> records; // count * 48
 	uint32_t count = 0;
 };
@@ -384,6 +388,17 @@ int parse_players(const char* s, const char* what)
 	std::exit(2);
 }
 
+// --vs-rules / MPPM_VS_RULES: anything unknown ends the run, so a test never plays the stock rules by mistake.
+int parse_rules(const char* s, const char* what)
+{
+	const std::string v = s;
+	if (v == "battle") return P2_VS_RULES_STOCK;
+	if (v == "heave") return P2_VS_RULES_HEAVE;
+	std::fprintf(stderr, "mppm: net: bad %s '%s' (battle or heave); exiting 2\n", what, s);
+	std::fflush(stderr);
+	std::exit(2);
+}
+
 // M5.3a: --view-captain / MPPM_VIEW_CAPTAIN, 0..3. Presentation only, so a bad value is ignored.
 void parse_view_captain(const char* s, const char* what, int* out)
 {
@@ -433,6 +448,7 @@ void read_env(Config& c)
 	}
 	if (const char* v = std::getenv("MPPM_VS_PLAYERS"); v && *v) c.vsPlayers = parse_players(v, "MPPM_VS_PLAYERS");
 	if (const char* v = std::getenv("MPPM_VIEW_CAPTAIN"); v && *v) parse_view_captain(v, "MPPM_VIEW_CAPTAIN", &c.viewCaptain);
+	if (const char* v = std::getenv("MPPM_VS_RULES"); v && *v) c.vsRules = parse_rules(v, "MPPM_VS_RULES");
 	if (const char* v = std::getenv("MPPM_CH_STAGE"); v && *v) { // M5.3b
 		if (parse_u32(v, &n) && n <= kMaxChStage) c.chStage = (int)n;
 		else std::fprintf(stderr, "mppm: net: bad MPPM_CH_STAGE '%s' (0 to %u); ignored\n", v, kMaxChStage);
@@ -511,6 +527,8 @@ void read_args(Config& c, int argc, char** argv)
 			}
 		} else if (name == "vs-players") {
 			if ((val = take())) c.vsPlayers = parse_players(val, "--vs-players");
+		} else if (name == "vs-rules") {
+			if ((val = take())) c.vsRules = parse_rules(val, "--vs-rules");
 		} else if (name == "view-captain") {
 			if ((val = take())) parse_view_captain(val, "--view-captain", &c.viewCaptain);
 		} else if (name == "ch-stage") { // M5.3b: direct boot into 2P Challenge course N
@@ -574,14 +592,14 @@ void load_replay(const std::string& path)
 		fail_init("replay log is version 1 (M5.1a): its ticks include loading passes; make a new one with netlog.py synth", path);
 	}
 	const uint16_t version = get_u16le(h + 4);
-	if (version != kLogVersionV2 && version != kLogVersion && version != kLogVersionV4 && version != kLogVersionV5) fail_init("replay log has an unsupported version", path);
+	if (version != kLogVersionV2 && version != kLogVersion && version != kLogVersionV4 && version != kLogVersionV5 && version != kLogVersionV6) fail_init("replay log has an unsupported version", path);
 	uint32_t hdrSize = get_u16le(h + 6);
 	if (hdrSize < kLogHeaderSize || hdrSize > data.size()) fail_init("replay log has a bad header size", path);
 	s_replay.version = version;
 	if (version >= kLogVersion) {
 		// 128 fixed bytes, then the mod list area (16 to 1024 bytes) with a NUL inside it.
 		if (hdrSize < kLogV3FixedSize + kLogV3ListMin || hdrSize > kLogV3FixedSize + kLogV3ListMax) {
-			fail_init("replay log has a bad header size (versions 3 to 5: 144 to 1152)", path);
+			fail_init("replay log has a bad header size (versions 3 to 6: 144 to 1152)", path);
 		}
 		const uint8_t* list = h + kLogV3FixedSize;
 		const size_t area   = hdrSize - kLogV3FixedSize;
@@ -591,14 +609,18 @@ void load_replay(const std::string& path)
 		std::memcpy(s_replay.contentHash, h + 96, kLogHashSize);
 		s_replay.modsList.assign((const char*)list, (const char*)nul - (const char*)list);
 	}
-	if (version == kLogVersionV4 || version == kLogVersionV5) {
+	if (version >= kLogVersionV4) {
 		// M5.3a: byte 33 = captains. 0 and 2 mean the stock 2; part 1 plays only 4 more (design D16).
 		const uint8_t n = h[kCaptainsByte];
 		if (n == kMaxCaptains) s_replay.captains = kMaxCaptains;
 		else if (n == 0 || n == kStockCaptains) s_replay.captains = kStockCaptains;
 		else fail_init("replay log has a bad header (version 4: captains byte not 2 or 4)", path);
 	}
-	if (version == kLogVersionV5) {
+	if (version == kLogVersionV6) {
+		if (h[kRulesByte] == P2_VS_RULES_STOCK || h[kRulesByte] > P2_VS_RULES_HEAVE || h[26] != 1) fail_init("replay log has a bad header (version 6: match rules)", path);
+		s_replay.rules = h[kRulesByte];
+	}
+	if (version >= kLogVersionV5) {
 		// M5.3b: the VS handicaps (0 = stock, else 1..10) and start mode 2 (2P Challenge, course at 27).
 		for (int t = 0; t < 2; ++t) {
 			const uint8_t hc = h[kHandicapByte + t];
@@ -607,7 +629,7 @@ void load_replay(const std::string& path)
 		}
 		if (h[26] == 2 && h[27] > kMaxChStage) fail_init("replay log has a bad header (version 5: Challenge course above 29)", path);
 	}
-	if (h[26] > 2 || (h[26] == 2 && version != kLogVersionV5)) fail_init("replay log has a bad header (start mode)", path);
+	if (h[26] > 2 || (h[26] == 2 && version < kLogVersionV5)) fail_init("replay log has a bad header (start mode)", path);
 	if (h[24] != kLogSlots || h[25] != kLogRecordSize) fail_init("replay log has an unsupported record layout", path);
 	s_replay.seed      = get_u32le(h + 8);
 	uint32_t count     = get_u32le(h + 12);
@@ -685,8 +707,11 @@ void do_init(const Config& c)
 		std::fprintf(stderr, "mppm: net: warning: --ch-stage %d differs from the replay header's course %u; using the header\n", s_cfg.chStage,
 		             (unsigned)s_replay.vsStage);
 	}
-	if (s_replay.loaded && s_replay.version == kLogVersionV5 && (s_replay.handicap[0] || s_replay.handicap[1]) && std::getenv("MPPM_VS_HANDICAP")) {
+	if (s_replay.loaded && s_replay.version >= kLogVersionV5 && (s_replay.handicap[0] || s_replay.handicap[1]) && std::getenv("MPPM_VS_HANDICAP")) {
 		std::fprintf(stderr, "mppm: net: warning: MPPM_VS_HANDICAP differs from the replay header's handicaps; using the header\n");
+	}
+	if (s_replay.loaded && s_cfg.vsRules != P2_VS_RULES_STOCK && s_cfg.vsRules != s_replay.rules) {
+		std::fprintf(stderr, "mppm: net: warning: --vs-rules differs from the replay header's rules; using the header\n");
 	}
 	if (s_replay.loaded && s_replay.startMode == 1 && s_cfg.vsPlayers > 0 && s_cfg.vsPlayers != s_replay.captains) {
 		std::fprintf(stderr, "mppm: net: warning: --vs-players %d differs from the replay header's %d captains; using the header\n",
@@ -824,17 +849,19 @@ void write_pending_l()
 // recordings stay version 3 byte for byte (byte 33 zero).
 // M5.3b: version 5 = version 4 plus start mode 2 (Challenge, course at 27) and the VS handicaps at 34/35,
 // written only for a Challenge session or non-stock handicaps; flags bit 1 = recorded online.
+// Version 6 = version 5 plus the match rules at 44, written only for rules other than stock.
 void write_record_header(FILE* f, uint32_t tickCount)
 {
 	const int captains = p2_net_vs_players();
 	const int course   = p2_net_ch_stage();
+	const int rules    = p2_net_vs_rules();
 	const int hc0 = p2_net_vs_handicap(0), hc1 = p2_net_vs_handicap(1);
-	const bool v5      = course >= 0 || hc0 != 0 || hc1 != 0;
+	const bool v5      = course >= 0 || hc0 != 0 || hc1 != 0 || rules != P2_VS_RULES_STOCK;
 	const std::string list = header_list();
 	const uint32_t size    = kLogV3FixedSize + list_area_size(list.size());
 	uint8_t h[kLogV3FixedSize + kLogV3ListMax] = {};
 	put_u32le(h + 0, kLogMagic);
-	put_u16le(h + 4, v5 ? kLogVersionV5 : (captains > kStockCaptains ? kLogVersionV4 : kLogVersion));
+	put_u16le(h + 4, rules != P2_VS_RULES_STOCK ? kLogVersionV6 : v5 ? kLogVersionV5 : (captains > kStockCaptains ? kLogVersionV4 : kLogVersion));
 	put_u16le(h + 6, (uint16_t)size);
 	put_u32le(h + 8, s_seed);
 	put_u32le(h + 12, tickCount);
@@ -850,6 +877,7 @@ void write_record_header(FILE* f, uint32_t tickCount)
 	if (v5) {
 		h[kHandicapByte]     = (uint8_t)hc0;
 		h[kHandicapByte + 1] = (uint8_t)hc1;
+		h[kRulesByte]        = (uint8_t)rules;
 	}
 	float k = p2_net_sim_k(kDefaultSimK);
 	uint32_t kBits;
@@ -1813,8 +1841,15 @@ extern "C" int p2_net_vs_handicap(int team)
 	if (team < 0 || team > 1) return 0;
 	if (mppm::session::started()) return mppm::session::config().handicap[team];
 	if (!on()) return 0;
-	if (s_replay.loaded && s_replay.version == kLogVersionV5) return s_replay.handicap[team];
+	if (s_replay.loaded && s_replay.version >= kLogVersionV5) return s_replay.handicap[team];
 	return 0;
+}
+
+extern "C" int p2_net_vs_rules(void)
+{
+	if (mppm::session::started()) return mppm::session::config().rules;
+	if (!on() || p2_net_vs_stage() < 0) return P2_VS_RULES_STOCK;
+	return s_replay.loaded ? s_replay.rules : s_cfg.vsRules;
 }
 
 extern "C" int p2_net_select_between(void)

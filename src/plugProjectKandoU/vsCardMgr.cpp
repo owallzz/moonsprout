@@ -589,7 +589,7 @@ void VsGame::CardMgr::SlotMachine::start()
 		selector.mValues[RESET_BEDAMA] = total * resetBedamaProb;
 	}
 
-	mSelectedSlot = selector.selectCard();
+	PC_ONLY(if (p2_vs_heave()) selector.mValues[RESET_BEDAMA] = 0;) mSelectedSlot = selector.selectCard();
 
 	mPrevSelected = mSelectedSlot;
 	_28           = randFloat();

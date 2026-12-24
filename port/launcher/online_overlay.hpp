@@ -17,6 +17,7 @@
 // windows and modals open over it as usual. The session's hold loop keeps calling
 // launcher::update(), so the pill animates and takes input while the game waits.
 
+#include "heave_strip.hpp"
 #include "ui/button.hpp"
 #include "ui/document.hpp"
 
@@ -55,6 +56,7 @@ private:
     Rml::Element* mPill = nullptr;
     Rml::Element* mText = nullptr;
     Rml::Element* mSeconds = nullptr;
+    std::unique_ptr<HeaveStrip> mHeave; // above the pill, in a Heave match
     std::unique_ptr<Button> mButton;
     Action mAction = Action::None;
     std::string mActionLabel;

@@ -533,11 +533,11 @@ std::string OnlineWindow::view_key() const {
     case Phase::Starting: {
         const Member* s = self();
         return fmt::format("room|{}|{}|{}|{}|{}|{}", static_cast<int>(mSnap.role), mSnap.seats,
-                           static_cast<int>(mSnap.config.mode), s != nullptr && s->slot >= 0 ? 1 : 0,
+                           online_ui::match_type(mSnap.config), s != nullptr && s->slot >= 0 ? 1 : 0,
                            s != nullptr && s->contentOk ? 1 : 0, s != nullptr && s->spectator ? 1 : 0);
     }
     default:
-        return fmt::format("home|{}|{}|{}", online_ui::server_url(), static_cast<int>(mHostConfig.mode),
+        return fmt::format("home|{}|{}|{}", online_ui::server_url(), online_ui::match_type(mHostConfig),
                            mNeedPassword ? 1 : 0);
     }
 }
@@ -670,12 +670,16 @@ void OnlineWindow::build_host_form(Pane& pane) {
     add_form_header(pane, "Host a game", "Pick the match. The others join with the code you get.");
     auto& mode = pane.add_child<Stepper>(Stepper::Props{
         .key = "Mode",
-        .values = {0, 1, 2},
-        .format = [](int v) { return std::string(online_ui::mode_label(static_cast<Mode>(v))); },
-        .getValue = [this] { return static_cast<int>(mHostConfig.mode); },
+        .values = range(0, online_ui::kMatchTypes - 1),
+        .format = [](int v) {
+            online::Config c;
+            online_ui::set_match_type(c, v);
+            return std::string(online_ui::mode_label(c));
+        },
+        .getValue = [this] { return online_ui::match_type(mHostConfig); },
         .setValue =
             [this](int v) {
-                mHostConfig.mode = static_cast<Mode>(v);
+                online_ui::set_match_type(mHostConfig, v);
                 mHostConfig.stage = std::min(mHostConfig.stage, online_ui::stage_count(mHostConfig.mode) - 1);
                 mHostError.clear();
                 mPendingFocus = "mode";
@@ -683,6 +687,9 @@ void OnlineWindow::build_host_form(Pane& pane) {
             },
     });
     remember("mode", mode);
+    if (const char* note = online_ui::rules_note(mHostConfig); *note != '\0') {
+        pane.add_rml(note_rml(kGlyphInfo, "info", note))->SetClass("online-notes", true);
+    }
     auto& stage = pane.add_child<Stepper>(Stepper::Props{
         .key = mHostConfig.mode == Mode::Challenge ? "Course" : "Stage",
         .values = range(0, online_ui::stage_count(mHostConfig.mode) - 1),
@@ -827,6 +834,7 @@ void OnlineWindow::take_handoff() {
         if (action == "host") {
             const int mode = j.value("mode", 0);
             mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
+            mHostConfig.rules = mHostConfig.mode != Mode::Challenge && j.value("rules", 0) == 1 ? online::Rules::Heave : online::Rules::Stock;
             mHostConfig.stage = std::clamp(j.value("stage", 0), 0, online_ui::stage_count(mHostConfig.mode) - 1);
             if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
                 for (int team = 0; team < 2; ++team) {
@@ -866,6 +874,7 @@ void OnlineWindow::create_lobby() {
     if (mOverGame) {
         restart_into({{"action", "host"},
                          {"mode", static_cast<int>(mHostConfig.mode)},
+                         {"rules", static_cast<int>(mHostConfig.rules)},
                          {"stage", mHostConfig.stage},
                          {"handicap", {mHostConfig.handicap[0], mHostConfig.handicap[1]}},
                          {"password", mHostPassword}},
@@ -947,13 +956,17 @@ void OnlineWindow::build_room_right(Pane& pane) {
     if (host) {
         auto& mode = pane.add_child<Stepper>(Stepper::Props{
             .key = "Mode",
-            .values = {0, 1, 2},
-            .format = [](int v) { return std::string(online_ui::mode_label(static_cast<Mode>(v))); },
-            .getValue = [this] { return static_cast<int>(mSnap.config.mode); },
+            .values = range(0, online_ui::kMatchTypes - 1),
+            .format = [](int v) {
+            online::Config c;
+            online_ui::set_match_type(c, v);
+            return std::string(online_ui::mode_label(c));
+        },
+            .getValue = [this] { return online_ui::match_type(mSnap.config); },
             .setValue =
                 [this](int v) {
                     online::Config c = mSnap.config;
-                    c.mode = static_cast<Mode>(v);
+                    online_ui::set_match_type(c, v);
                     c.stage = std::min(c.stage, online_ui::stage_count(c.mode) - 1);
                     if (c.mode != Mode::Battle) {
                         c.handicap[0] = c.handicap[1] = 0;
@@ -1007,7 +1020,7 @@ void OnlineWindow::build_room_right(Pane& pane) {
             });
             row.root()->SetClass("info-row", true);
         };
-        info("Mode", [this] { return std::string(online_ui::mode_label(mSnap.config.mode)); });
+        info("Mode", [this] { return std::string(online_ui::mode_label(mSnap.config)); });
         info(mSnap.config.mode == Mode::Challenge ? "Course" : "Stage",
              [this] { return online_ui::stage_label(mSnap.config.mode, mSnap.config.stage); });
         if (mSnap.config.mode == Mode::Battle) {
@@ -1016,6 +1029,10 @@ void OnlineWindow::build_room_right(Pane& pane) {
                                    online_ui::handicap_label(mSnap.config.handicap[1]));
             });
         }
+    }
+
+    if (const char* note = online_ui::rules_note(mSnap.config); *note != '\0') {
+        pane.add_rml(note_rml(kGlyphInfo, "info", note))->SetClass("online-notes", true);
     }
 
     // Status: why the game can't start yet, or that it can (help-pane style).

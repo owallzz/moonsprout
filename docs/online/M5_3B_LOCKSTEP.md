@@ -117,8 +117,8 @@ Every datagram starts with an 8-byte header: `u8 0xB5`, `u8 version 1`, `u8 type
 `u32 sessionTag` (0 before START; a datagram with another session's tag is dropped silently).
 Little-endian; ENet carries the length; u32 microsecond fields wrap (differences are `int32`).
 
-The session protocol (`wire::kProto`, in HELLO) is **2**. Protocol 1 had 8-byte inputs, without pointer
-aim. The host refuses another protocol with REJECT reason 1 ("This game uses another version of the
+The session protocol (`wire::kProto`, in HELLO) is **3**. Protocol 2 had no match rules in LOBBY and START; protocol 1 had
+8-byte inputs, without pointer aim. The host refuses another protocol with REJECT reason 1 ("This game uses another version of the
 online protocol."); the header version stays 1 so that both sides can still read HELLO and REJECT.
 
 An **input** is 10 bytes: `u16 buttons`, `s8 stickX, stickY, substickX, substickY`, `u8 triggerL,
@@ -133,9 +133,9 @@ Control channel (reliable, ordered):
 | 1 | HELLO | client -> host | `u16 proto`, `u32 member`, `u64 secret`, `u8 spectator`, `u8 len` + name (<= 24 code points, <= 96 bytes), `u8 build[32]`, `u8 content[32]`, `u16 len` + mods (<= 1023) |
 | 2 | WELCOME | host -> client | `u32 member`, `u8 role` (1 player, 2 spectator) |
 | 3 | REJECT | host -> client | `u8 reason` (1 protocol, 2 auth, 3 full, 4 banned, 5 started), `u16 len` + text (<= 200) |
-| 4 | LOBBY | host -> all | `u32 generation`, `u8 phase`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 handicap[2]`, `u8 count`, per member `u32 id`, `u8 slot` (255 none), `u8 flags` (ready, spectator, contentOk, host, connected), `u16 pingMs`, `u8 delay`, `u8 link`, `u8 len` + name (as in HELLO), `u8 len` + note (<= 120 bytes) |
+| 4 | LOBBY | host -> all | `u32 generation`, `u8 phase`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 handicap[2]`, `u8 rules` (0 Battle, 1 Heave; Battle modes only), `u8 count`, per member `u32 id`, `u8 slot` (255 none), `u8 flags` (ready, spectator, contentOk, host, connected), `u16 pingMs`, `u8 delay`, `u8 link`, `u8 len` + name (as in HELLO), `u8 len` + note (<= 120 bytes) |
 | 5 | REQ | client -> host | `u8 what` (1 seat, 2 ready, 3 leave), `i8 value` |
-| 6 | START | host -> all | SessionConfig: `u32 sessionTag`, `u32 seed`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 slotMask`, `u32 slotMember[4]`, `u8 handicap[2]`, `u8 tickOrder`, `f32 simK`, `u16 cksInterval`, `u8 maxDelay`, `u32 syncedHash`, `u16 len` + Synced JSON (<= 2048), `u8 build[32]`, `u8 content[32]`, `u16 len` + mods |
+| 6 | START | host -> all | SessionConfig: `u32 sessionTag`, `u32 seed`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 slotMask`, `u32 slotMember[4]`, `u8 handicap[2]`, `u8 rules`, `u8 tickOrder`, `f32 simK`, `u16 cksInterval`, `u8 maxDelay`, `u32 syncedHash`, `u16 len` + Synced JSON (<= 2048), `u8 build[32]`, `u8 content[32]`, `u16 len` + mods |
 | 7 | RELEASE | host -> all | `u32 barrierTick`, `u16 count`, `u64 releaseHostNs` |
 | 8 | DROP | host -> all | `u8 slot`, `u32 effectiveTick`, `u8 reason` (1 left, 2 timeout, 3 kicked, 4 by host) |
 | 9 | DESYNC | host -> all | `u32 tick`, `u8 slot` (255 spectator), `u32 hostTotal`, `u32 peerTotal` |
@@ -374,6 +374,11 @@ Challenge session or non-stock handicaps; everything else stays version 3 (versi
 captains) byte for byte. The engine reads 2 to 5; a version 5 replay drives `--ch-stage` and the
 handicaps from its header (a differing flag prints one warning; the header wins).
 
+### `.mpnl` version 6
+
+Version 6 = version 5 plus the match rules at byte 44 (`P2_VS_RULES_*` in `port/include/p2_net.h`; 1 = Heave).
+Written only when the rules are not Battle, so an older build refuses the log instead of playing it as Battle.
+
 ### `--ch-stage N`
 
 `--ch-stage N` / `MPPM_CH_STAGE` (0..29): direct boot into 2P Challenge course N, the session starts
@@ -409,7 +414,7 @@ Flags win over the environment; `--flag value` and `--flag=value`.
 | `--spectate` | - | with `--join`: as a spectator |
 | `--name TEXT` | `MPPM_NET_NAME` | player name (overrides `online.playerName`) |
 | `--password TEXT` | - | lobby password |
-| `--mode battle\|2v2\|challenge` | - | host: the mode |
+| `--mode battle\|2v2\|heave\|heave2v2\|challenge` | - | host: the mode |
 | `--stage N` | - | host: VS stage or Challenge course (0..29) |
 | `--handicap R,B` | - | host, battle: handicaps 1..10 |
 | `--slot N` | - | ask for seat N |

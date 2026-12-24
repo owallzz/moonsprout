@@ -26,6 +26,14 @@ const Rml::String kDocumentSource = R"RML(
 </head>
 <body class="online-overlay">
     <wait-row>
+        <heave-strip id="heave">
+            <heave-team class="red"><team-marker class="red" /><heave-rounds id="heave-rounds-0" /></heave-team>
+            <heave-middle>
+                <heave-clock id="heave-clock" />
+                <heave-bar><heave-power id="heave-power-0" /><heave-track><heave-centre /><heave-marble id="heave-marble" /></heave-track><heave-power id="heave-power-1" /></heave-bar>
+            </heave-middle>
+            <heave-team class="blue"><heave-rounds id="heave-rounds-1" /><team-marker class="blue"><team-fill /></team-marker></heave-team>
+        </heave-strip>
         <online-wait id="wait">
             <icon class="spinner" />
             <wait-label><wait-text id="wait-text" /><wait-seconds id="wait-seconds" /></wait-label>
@@ -80,6 +88,7 @@ OnlineOverlay::OnlineOverlay() : Document(kDocumentSource, false, DocumentScope:
         return;
     }
     mPill = mDocument->GetElementById("wait");
+    mHeave = std::make_unique<HeaveStrip>(mDocument);
     mText = mDocument->GetElementById("wait-text");
     mSeconds = mDocument->GetElementById("wait-seconds");
     mButton = std::make_unique<Button>(mPill, "");
@@ -146,6 +155,7 @@ void OnlineOverlay::update() {
     if (!mDocument->IsVisible()) {
         mDocument->Show(Rml::ModalFlag::None, Rml::FocusFlag::None, Rml::ScrollFlag::None);
     }
+    mHeave->update();
     const online::Stall stall = online::in_game() ? online::stall() : online::Stall{};
     const bool open = stall.waiting;
     if (open != mOpen) {

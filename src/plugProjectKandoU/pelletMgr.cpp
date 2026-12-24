@@ -504,7 +504,7 @@ f32 Pellet::getBottomRadius()
  * @note Size: 0xC
  */
 f32 Pellet::getPickRadius()
-{
+{ PC_ONLY(if (p2_vs_heave_marble(this)) return p2_vs_heave_radius(this);)
 	return mConfig->mParams.mPRadius.mData;
 }
 
@@ -1066,7 +1066,7 @@ void Pellet::allocateTexCaster()
  */
 void Pellet::onSetPosition()
 {
-	if (!gameSystem->isZukanMode() && doSpawnBuried()) {
+	if (!gameSystem->isZukanMode() && doSpawnBuried() PC_ONLY(&& !p2_vs_heave_marble(this))) {
 		ItemTreasure::Item* item = (ItemTreasure::Item*)ItemTreasure::mgr->birth();
 		if (item) {
 			mPelletPosition.y = mapMgr->getMinY(mPelletPosition);
@@ -1715,7 +1715,7 @@ void Pellet::entryShape()
 	if (mPelletView == nullptr) {
 		if (mModel) {
 			PSMTXCopy(mBaseTrMatrix.mMatrix.mtxView, mModel->mJ3dModel->mPosMtx);
-			mScale.set(mModel->mJ3dModel->mModelScale);
+			mScale.set(mModel->mJ3dModel->mModelScale); PC_ONLY(p2_vs_heave_draw(this);)
 			mModel->mJ3dModel->calc();
 			mCollTree->update();
 		}
@@ -1937,7 +1937,7 @@ s16 Pellet::getRandomFreeStickSlot()
  * @note Size: 0x20C
  */
 Onyon* Pellet::getPelletGoal()
-{
+{ PC_ONLY(if (p2_vs_heave_marble(this)) return p2_vs_heave_goal(this);)
 	Onyon* goalOnyon;
 
 	if (gameSystem->isVersusMode()
@@ -2109,7 +2109,7 @@ void Pellet::calcStickSlotGlobal(s16 slot, Vector3f& stickPosition)
 		P2ASSERTLINE(4016, validSlot);
 		f32 theta  = TAU / (f32)mSlotCount;
 		theta      = theta * slot + mAngleOffset;
-		f32 radius = mConfig->mParams.mPRadius.mData;
+		f32 radius = mConfig->mParams.mPRadius.mData; PC_ONLY(if (p2_vs_heave_marble(this)) p2_vs_heave_slot(this, slot, &radius, &theta);)
 		pos        = Vector3f(radius * sinf(theta), 0.0f, radius * cosf(theta));
 		int face   = getFace();
 		f32 mid    = (0.5f * mConfig->mParams.mHeight.mData) + 1.0f;

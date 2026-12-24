@@ -115,6 +115,7 @@ struct Cli {
 	Mode mode = Mode::Battle;
 	int stage = 0;
 	int handicap[2] = { 0, 0 };
+	uint8_t rules = kRulesStock;
 	int slot = -1;
 	bool ready = false;
 	int expect = 0;
@@ -222,10 +223,11 @@ void read_cli_args(Cli& c, int argc, char** argv, bool strict)
 		} else if (name == "mode") {
 			if (!(v = take())) continue;
 			const std::string m = v;
-			if (m == "battle") c.mode = Mode::Battle;
-			else if (m == "2v2") c.mode = Mode::Battle2v2;
+			c.rules = m == "heave" || m == "heave2v2" ? kRulesHeave : kRulesStock;
+			if (m == "battle" || m == "heave") c.mode = Mode::Battle;
+			else if (m == "2v2" || m == "heave2v2") c.mode = Mode::Battle2v2;
 			else if (m == "challenge") c.mode = Mode::Challenge;
-			else bad("bad --mode '" + m + "' (battle, 2v2 or challenge)");
+			else bad("bad --mode '" + m + "' (battle, 2v2, heave, heave2v2 or challenge)");
 		} else if (name == "stage") {
 			if ((v = take()) && get_int(v, 0, 254, "--stage", x)) c.stage = x;
 		} else if (name == "handicap") {
@@ -415,7 +417,7 @@ public:
 	}
 	void cmd_config(const online::Config& c)
 	{
-		if (m_ep && m_ep->host()) m_ep->host()->set_config((Mode)c.mode, c.stage, c.handicap[0], c.handicap[1]);
+		if (m_ep && m_ep->host()) m_ep->host()->set_config((Mode)c.mode, c.stage, c.handicap[0], c.handicap[1], (uint8_t)c.rules);
 	}
 	void cmd_start()
 	{
@@ -681,6 +683,7 @@ void Session::create_endpoint(net::Transport* t)
 	hp.stage       = m_cli.stage;
 	hp.handicap[0] = (uint8_t)(m_cli.mode == Mode::Battle ? m_cli.handicap[0] : 0);
 	hp.handicap[1] = (uint8_t)(m_cli.mode == Mode::Battle ? m_cli.handicap[1] : 0);
+	hp.rules       = m_cli.rules;
 	hp.hostSlot    = m_cli.slot >= 0 ? m_cli.slot : 0;
 	hp.hostReady   = m_cli.ready || m_kind == Kind::Bots;
 	hp.autoStart   = m_cli.ready || m_kind == Kind::Bots;
@@ -905,6 +908,7 @@ void Session::publish(int64_t now)
 		s.config.stage       = l.stage;
 		s.config.handicap[0] = l.handicap[0];
 		s.config.handicap[1] = l.handicap[1];
+		s.config.rules       = (online::Rules)l.rules;
 		s.seats              = l.seats;
 		std::vector<online::Member> seated, others;
 		online::Member hostM;
@@ -1168,7 +1172,7 @@ void Session::apply_start()
 	}
 	p2_net_set_synced_hash(m_cfg.syncedHash);
 	p2_net_set_online(1);
-	logline(fmt("online start mode=%s stage=%u seats=%u seat=%d code=%s seed=%u", mode_name(m_cfg.mode), (unsigned)m_cfg.stage,
+	logline(fmt("online start mode=%s stage=%u seats=%u seat=%d code=%s seed=%u", match_name(m_cfg.mode, m_cfg.rules), (unsigned)m_cfg.stage,
 	            (unsigned)m_cfg.seats, m_seat, code().c_str(), m_cfg.seed));
 	p2_launcher_online_started();
 }
@@ -1198,7 +1202,7 @@ void Session::write_report(const EndInfo& e, std::string& path)
 	std::fprintf(f, "host total %08x  peer total %08x\n", e.hostTotal, e.peerTotal);
 	std::fprintf(f, "build hash %s\ncontent hash %s\nmods %s\n", hex(bh).c_str(), hex(ch).c_str(), m_cfg.mods.empty() ? "none" : m_cfg.mods.c_str());
 	std::fprintf(f, "config mode=%s stage=%u seats=%u slotMask=%x members=%u,%u,%u,%u handicap=%u,%u tickOrder=%u simK=%.2f interval=%u synced=%08x\n",
-	             mode_name(m_cfg.mode), (unsigned)m_cfg.stage, (unsigned)m_cfg.seats, (unsigned)m_cfg.slotMask, m_cfg.slotMember[0],
+	             match_name(m_cfg.mode, m_cfg.rules), (unsigned)m_cfg.stage, (unsigned)m_cfg.seats, (unsigned)m_cfg.slotMask, m_cfg.slotMember[0],
 	             m_cfg.slotMember[1], m_cfg.slotMember[2], m_cfg.slotMember[3], (unsigned)m_cfg.handicap[0], (unsigned)m_cfg.handicap[1],
 	             (unsigned)m_cfg.tickOrder, (double)m_cfg.simK, (unsigned)m_cfg.cksInterval, m_cfg.syncedHash);
 	std::fprintf(f, "recording %s\n", seam::record_path().empty() ? "-" : seam::record_path().c_str());
@@ -1418,7 +1422,7 @@ void cli_init(int argc, char** argv, bool replayOrHeadless, int vsStage, int chS
 	if (g_cli.host && (vsStage >= 0 || chStage >= 0)) bad_flags("--host chooses the stage with --mode and --stage, not --vs-stage or --ch-stage");
 	if (g_cli.spectate && g_cli.join.empty()) bad_flags("--spectate needs --join CODE");
 	if (g_cli.mode == Mode::Challenge && g_cli.stage > 29) bad_flags("bad --stage for challenge (0 to 29)");
-	if (g_cli.handicapGiven && g_cli.mode != Mode::Battle) bad_flags("--handicap is for --mode battle only");
+	if (g_cli.handicapGiven && g_cli.mode != Mode::Battle) bad_flags("--handicap is for --mode battle and heave only");
 	if (g_cli.slot >= mode_seats(g_cli.mode) && g_cli.host) bad_flags("--slot is not a seat of this mode");
 	g_cliOnline = true;
 	const Kind kind = g_cli.bots > 0 ? Kind::Bots : (g_cli.host ? Kind::Host : Kind::Join);
@@ -1431,7 +1435,7 @@ void cli_init(int argc, char** argv, bool replayOrHeadless, int vsStage, int chS
 	}
 	std::string name = resolve_name();
 	std::fprintf(stderr, "mppm: net: online (server=%s, role=%s, mode=%s, net-mode=%s, bind=%s)\n", server.empty() ? "-" : server.c_str(),
-	             kind == Kind::Bots ? "bots" : (kind == Kind::Host ? "host" : "join"), mode_name(g_cli.mode), net_mode_name(g_cli.netMode),
+	             kind == Kind::Bots ? "bots" : (kind == Kind::Host ? "host" : "join"), match_name(g_cli.mode, g_cli.rules), net_mode_name(g_cli.netMode),
 	             g_cli.bind.empty() ? "0.0.0.0" : g_cli.bind.c_str());
 	if (!g_cli.impair.empty()) {
 		net::Impair im;
@@ -1604,6 +1608,7 @@ bool host(const Config& config, const std::string& password, std::string& err)
 	c.stage          = config.stage;
 	c.handicap[0]    = config.handicap[0];
 	c.handicap[1]    = config.handicap[1];
+	c.rules          = session::rules_ok(c.mode, (uint8_t)config.rules) ? (uint8_t)config.rules : session::kRulesStock;
 	c.password       = password;
 	c.ready          = false;
 	c.bots           = 0;

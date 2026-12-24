@@ -31,7 +31,7 @@ import tempfile
 
 MAGIC = b"MPNL"
 VERSION = 3             # what synth writes by default with 2 players (the engine writes 3, or 4 with 4 captains)
-VERSIONS = (1, 2, 3, 4, 5) # what the tools read
+VERSIONS = (1, 2, 3, 4, 5, 6) # what the tools read
 HEADER_SIZE = 64     # versions 1 and 2; version 3: V3_FIXED_SIZE + the mod list area
 SLOTS = 4
 SLOT_SIZE = 12
@@ -76,6 +76,9 @@ PLAYER_COUNTS = (2, 4)
 # Challenge session or non-stock handicaps, so every other log stays version 3 or 4.
 HANDICAP_BYTES = (34, 35)
 HANDICAP_MAX = 10
+RULES_BYTE = 44         # version 6: the match rules, never 0 (P2_VS_RULES_* of port/include/p2_net.h)
+RULES = {"battle": 0, "heave": 1}
+RULES_NAMES = {v: k for k, v in RULES.items()}
 CH_COURSES = 30         # --ch-stage 0..29
 # byte 11 of port 0's slot (version 2): test event of the tick (0 = none); code c needs c <= players
 EVENT_NAMES = {1: "captain 0 lethal damage", 2: "captain 1 lethal damage",
@@ -165,6 +168,7 @@ class InputLog(object):
         self.content_hash = bytes(HASH_SIZE)  # version 3; zero = not recorded
         self.mods_list = ""                   # version 3; "" = stock
         self.players = STOCK_PLAYERS          # version 4: byte 33; else 2
+        self.rules = 0                        # version 6: byte 44
         self.handicap = (0, 0)                # version 5: bytes 34/35 (Red, Blue); else stock
         self.data = b""
         self.rec_off = HEADER_SIZE
@@ -295,6 +299,10 @@ def read_input_log(path):
             if max(h) > HANDICAP_MAX:
                 raise LogError("%s: bad header: handicaps %d,%d (version 5: 0 to %d)" % (path, h[0], h[1], HANDICAP_MAX))
             log.handicap = h
+        if version >= 6:
+            log.rules = data[RULES_BYTE]
+            if log.rules == 0 or log.rules not in RULES_NAMES or mode != START_VS:
+                raise LogError("%s: bad header: match rules %d with start mode %d" % (path, log.rules, mode))
     if mode == START_CH:
         if version < 5:
             raise LogError("%s: bad header: start mode 2 (Challenge) needs version 5, the file is version %d"
@@ -532,7 +540,7 @@ def needs_v5(ch_stage, handicap):
 def synth_bytes(seed, synth_seed, ticks, vs_stage=None, version=None,
                 tick_order=TICK_ORDER_UPDATE, sim_k=None, events=None,
                 mods_hash=None, mods_list="", content_hash=None, players=STOCK_PLAYERS,
-                ch_stage=None, handicap=None, online=False, pointer=()):
+                ch_stage=None, handicap=None, online=False, pointer=(), rules=0):
     """A synthetic log. events: {checksum tick T: code}; the code goes into byte 11 of port 0's
     slot in record T-1, so it applies in the pass whose checksum tick is T. players: 2 or 4; port p
     (p < players) comes from PortGen(synth_seed, p), so ports 0 and 1 do not depend on the count.
@@ -553,6 +561,12 @@ def synth_bytes(seed, synth_seed, ticks, vs_stage=None, version=None,
             raise LogError("--ch-stage is 2P Challenge: --players %d is not allowed" % players)
         if handicap != (0, 0):
             raise LogError("--handicap is for Battle, not with --ch-stage")
+    if rules not in RULES_NAMES or (rules and vs_stage is None):
+        raise LogError("bad match rules %r (Battle only)" % (rules,))
+    if version is None and rules:
+        version = 6
+    if (version == 6) != bool(rules):
+        raise LogError("match rules and format version 6 go together")
     if version is None:
         if needs_v5(ch_stage, handicap):
             version = 5
@@ -561,7 +575,7 @@ def synth_bytes(seed, synth_seed, ticks, vs_stage=None, version=None,
     if ticks < 0 or ticks >= OPEN_TICKS:
         raise LogError("bad tick count %d" % ticks)
     if version not in VERSIONS:
-        raise LogError("bad format version %d (1 to 5)" % version)
+        raise LogError("bad format version %d (1 to 6)" % version)
     if players > STOCK_PLAYERS and version < 4:
         raise LogError("%d players need format version 4" % players)
     if needs_v5(ch_stage, handicap) and version < 5:
@@ -615,6 +629,8 @@ def synth_bytes(seed, synth_seed, ticks, vs_stage=None, version=None,
             header[PLAYERS_BYTE] = players
         if version >= 5:
             header[HANDICAP_BYTES[0]], header[HANDICAP_BYTES[1]] = handicap
+        if version >= 6:
+            header[RULES_BYTE] = rules
         header = bytes(header)
     if not all(0 <= p < players for p in pointer):
         raise LogError("bad pointer ports %r (0 to %d)" % (tuple(pointer), players - 1))
@@ -879,8 +895,13 @@ def cmd_synth(a):
             raise LogError("--ch-stage is 2P Challenge: --players %d is not allowed" % a.players)
         if a.handicap is not None:
             raise LogError("--handicap is for Battle, not with --ch-stage")
+    rules = RULES[a.vs_rules]
+    if rules and a.vs_stage is None:
+        raise LogError("--vs-rules needs --vs-stage")
     if a.format_version is None:
-        if needs_v5(a.ch_stage, handicap):
+        if rules:
+            a.format_version = 6
+        elif needs_v5(a.ch_stage, handicap):
             a.format_version = 5
         else:
             a.format_version = 4 if a.players > STOCK_PLAYERS else VERSION
@@ -896,7 +917,7 @@ def cmd_synth(a):
                        tick_order=order, sim_k=a.sim_k, events=events,
                        mods_hash=parse_mods_hash(a.mods_hash), mods_list=a.mods_list or "",
                        players=a.players, ch_stage=a.ch_stage, handicap=handicap, online=a.online,
-                       pointer=parse_ports(a.pointer))
+                       pointer=parse_ports(a.pointer), rules=rules)
     tmp = a.output + ".tmp"
     with open(tmp, "wb") as f:
         f.write(data)
@@ -914,6 +935,8 @@ def cmd_synth(a):
         extra += " players=%d" % a.players
     if a.format_version >= 5 and a.ch_stage is None:
         extra += " handicaps=%d,%d" % handicap
+    if rules:
+        extra += " rules=%s" % a.vs_rules
     if a.online:
         extra += " online"
     where = ("course=%d (Challenge)" % a.ch_stage if a.ch_stage is not None
@@ -971,6 +994,8 @@ def cmd_dump(a):
     print("players:     %d%s" % (log.players, "" if log.version >= 4 else " (version %d: always 2)" % log.version))
     if log.version >= 5:
         print("handicaps:   %s" % fmt_handicap(log.handicap))
+    if log.version >= 6:
+        print("rules:       %s" % RULES_NAMES[log.rules])
     print("flags:       %s" % fmt_flags(log.flags))
     evs = log.events() if log.version >= 2 else []
     if log.version >= 2:
@@ -1012,6 +1037,7 @@ def cmd_cmp_input(a):
                          ("start mode", la.start_mode, lb.start_mode),
                          ("course" if la.challenge() else "vs stage", la.stage, lb.stage),
                          ("captain count", la.players, lb.players),
+                         ("rules", la.rules, lb.rules),
                          ("handicaps", "%d,%d" % la.handicap, "%d,%d" % lb.handicap)):
         if va != vb:
             print("differ: %s (%s vs %s)" % (name, va, vb))
@@ -1615,6 +1641,12 @@ def cmd_selftest(_a):
               "parse v5 Challenge: round trip")
         check(lh5.version == 5 and not lh5.challenge() and lh5.stage == 0 and lh5.handicap == (3, 10),
               "parse v5 handicaps: round trip")
+        pr = os.path.join(d, "rules.mpnl")
+        for players in (2, 4):
+            with open(pr, "wb") as f:
+                f.write(synth_bytes(20261122, 7, 400, 0, players=players, rules=1))
+            lr = read_input_log(pr)
+            check(lr.version == 6 and lr.rules == 1 and lr.players == players, "v6: Heave round trip, %d captains" % players)
         check(lh4.players == 4 and lh4.handicap == (1, 2), "parse v5 with 4 captains: round trip")
         check(lo5.stage == 29 and lo5.flags & FLAG_ONLINE and lo5.flags & FLAG_SYNTHETIC,
               "parse v5: course 29 and the online flag")
@@ -1733,6 +1765,8 @@ def main(argv=None):
                         "--vs-stage, --players 4 or --handicap)")
     p.add_argument("--handicap", default=None, metavar="R,B",
                    help="VS handicaps of Red and Blue, 0 = stock or 1 to 10; non-stock writes version 5 (M5.3b)")
+    p.add_argument("--vs-rules", default="battle", choices=sorted(RULES),
+                   help="what the Battle is played for; other than battle writes version 6")
     p.add_argument("--online", action="store_true",
                    help="set flags bit 1 (recorded in an online session; version 3 or later)")
     p.add_argument("--tick-order", choices=("update", "draw"), default=None,
@@ -1749,7 +1783,7 @@ def main(argv=None):
                    help="captains: 2 (default) or 4; 4 writes version 4 and fills ports 0 to 3")
     p.add_argument("--format-version", type=int, choices=VERSIONS, default=None,
                    help="file format version (default %d, 4 with --players 4, 5 with --ch-stage or "
-                        "--handicap; 2 for builds before M5.2, 1 for builds before M5.1b)" % VERSION)
+                        "--handicap, 6 with --vs-rules heave; 2 for builds before M5.2, 1 for builds before M5.1b)" % VERSION)
     p.add_argument("--mods-hash", default="", metavar="HEX",
                    help="header mods hash, 64 hex digits (version 3; default stock = zero)")
     p.add_argument("--mods-list", default="", metavar="TEXT",

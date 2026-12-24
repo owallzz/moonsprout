@@ -14,6 +14,7 @@
 namespace mppm::online {
 
 enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2 }; // seats: 2, 4, 2
+enum class Rules : uint8_t { Stock = 0, Heave = 1 }; // of a Battle or Battle2v2: P2_VS_RULES_* of p2_net.h
 enum class Phase : uint8_t {
     Idle,       // no lobby
     Connecting, // talking to the server or connecting to the host
@@ -57,6 +58,7 @@ struct Config {                 // chosen by the host, shown to everyone
     Mode mode = Mode::Battle;
     int stage = 0;              // Battle: VS stage index (0..9 on the stock list, then a mod's arenas); Challenge: course index (0..29)
     int handicap[2] = {0, 0};   // Battle (1v1) only: 0 = stock (3), else 1..10; [0] Red, [1] Blue
+    Rules rules = Rules::Stock; // Battle and Battle2v2; Challenge is always Stock
 };
 
 struct Snapshot {

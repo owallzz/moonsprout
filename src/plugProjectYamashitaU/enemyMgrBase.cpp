@@ -212,7 +212,7 @@ EnemyBase* EnemyMgrBase::birth(EnemyBirthArg& arg)
 		mNumObjects++;
 		enemy->birth(arg.mPosition, arg.mFaceDir);
 		enemy->mExistDuration = arg.mExistenceLength;
-		enemy->setOtakaraCode(arg.mOtakaraItemCode);
+		PC_ONLY(p2_vs_no_marbles(arg.mOtakaraItemCode.mValue);) enemy->setOtakaraCode(arg.mOtakaraItemCode);
 
 		enemy->mPelletInfo.mColor       = arg.mPelletInfo.mColor;
 		enemy->mPelletInfo.mSize        = arg.mPelletInfo.mSize;

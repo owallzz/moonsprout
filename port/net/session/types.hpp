@@ -43,6 +43,18 @@ inline const char* mode_name(Mode m)
 	return m == Mode::Battle2v2 ? "2v2" : (m == Mode::Challenge ? "challenge" : "battle");
 }
 
+// What a Battle (1v1 or 2v2) is played for: the values of p2_net_vs_rules() (port/include/p2_net.h).
+constexpr uint8_t kRulesStock = 0;
+constexpr uint8_t kRulesHeave = 1; // one big marble in the middle, the heavier team pulls it home
+constexpr uint8_t kRulesMax   = kRulesHeave;
+inline bool rules_ok(Mode m, uint8_t rules) { return rules <= kRulesMax && (rules == kRulesStock || m != Mode::Challenge); }
+// The --mode name of a match: "battle", "2v2", "challenge", "heave", "heave2v2".
+inline const char* match_name(Mode m, uint8_t rules)
+{
+	if (rules == kRulesHeave) return m == Mode::Battle2v2 ? "heave2v2" : "heave";
+	return mode_name(m);
+}
+
 // START payload (wire type 6). Everything every peer needs to enter the same match.
 struct SessionConfig {
 	uint32_t sessionTag   = 0;
@@ -53,6 +65,7 @@ struct SessionConfig {
 	uint8_t slotMask      = 0x3;
 	uint32_t slotMember[kMaxSeats] = { 0, 0, 0, 0 };
 	uint8_t handicap[2]   = { 0, 0 };
+	uint8_t rules         = kRulesStock;
 	uint8_t tickOrder     = 1;
 	float simK            = 3.6f;
 	uint16_t cksInterval  = kCksInterval;
