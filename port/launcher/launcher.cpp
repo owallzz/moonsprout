@@ -6,6 +6,7 @@
 #include "branding.hpp"
 #include "disc.hpp"
 #include "menu_bar.hpp"
+#include "click_throw_host.hpp"
 #include "menu_mouse_host.hpp"
 #include "touch_controls.hpp"
 #include "integration.hpp"
@@ -390,6 +391,7 @@ void handle_event(const SDL_Event& event) {
             return; // a finger on an on-screen control
         }
         menu_mouse::handle_event(event);
+        click_throw::handle_event(event);
         integration::handle_event(event);
         ui::handle_event(event);
     }
