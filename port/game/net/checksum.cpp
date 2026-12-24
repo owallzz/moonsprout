@@ -260,6 +260,7 @@ extern "C" void p2_net_sim_tick_end(void)
 {
 	p2_net_fight_test_tick();
 	p2_net_perf_sim_end();
+	p2_host_perf_sim(0);
 	if (!p2_net_checksum_due()) {
 		return;
 	}

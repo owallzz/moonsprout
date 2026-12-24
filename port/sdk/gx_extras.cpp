@@ -4,12 +4,16 @@
 
 extern "C" {
 
-// Draw-sync tokens let the CPU wait for the GPU to reach a point in the FIFO. Aurora submits
-// frames as a whole, so the token is simply "reached" immediately.
+// Draw-sync tokens let the CPU wait for the GPU to reach a point in the FIFO. The game only uses
+// them to name the draw stage in its GPU hang report, so the token is simply "reached" immediately.
 static u16 s_drawSyncToken;
 void GXSetDrawSync(u16 token) { s_drawSyncToken = token; }
 u16 p2_GXGetDrawSyncToken(void) { return s_drawSyncToken; }
-void GXWaitDrawDone(void) { }
+// Commands name matrices, vertex arrays and textures by address, and Aurora's FIFO processor reads
+// them on its own thread. BaseGameSection::clearHeap waits here before it frees all of them, in the
+// same host frame as the draws that used them.
+void AuroraGXSync(void);
+void GXWaitDrawDone(void) { AuroraGXSync(); }
 
 // Indirect texture mask: only affects how the hardware treats indirect stages; Aurora derives
 // that from the TEV setup.

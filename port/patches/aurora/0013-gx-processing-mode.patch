@@ -1,0 +1,456 @@
+diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
+index 3ea46e0..68097b5 100644
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -37,6 +37,15 @@ typedef enum {
+   LOG_FATAL,
+ } AuroraLogLevel;
+ 
++typedef enum {
++  /* Process GX commands asynchronously on a worker thread */
++  GX_PROCESSING_THREAD,
++  /* Process GX commands synchronously on the calling thread after each draw (useful for debugging) */
++  GX_PROCESSING_INLINE,
++  /* Process GX commands synchronously only when the FIFO is drained */
++  GX_PROCESSING_DRAIN,
++} AuroraGxProcessingMode;
++
+ typedef struct {
+   int32_t x;
+   int32_t y;
+@@ -103,6 +112,7 @@ typedef struct {
+   AuroraLogCallback logCallback;
+   AuroraLogLevel logLevel;
+   AuroraImGuiInitCallback imGuiInitCallback;
++  AuroraGxProcessingMode gxProcessingMode;
+ 
+   /*
+    * The size of the GameCube's main memory, or MEM1 on the Wii.
+@@ -132,6 +142,17 @@ typedef struct {
+   AuroraWindowSize windowSize;
+ } AuroraInfo;
+ 
++/** GX FIFO counters since start-up, for profiling. The times are only measured while enabled. */
++typedef struct {
++  uint64_t publishes;   /* batches handed to the FIFO processor */
++  uint64_t bytes;       /* command bytes processed */
++  uint64_t drains;      /* times the game thread waited for the processor to catch up */
++  uint64_t drainWaitNs; /* time spent in those waits (includes the processing itself without a worker) */
++  uint64_t processNs;   /* time the processor spent on commands, on whichever thread it runs */
++} AuroraGxFifoStats;
++void aurora_set_gx_fifo_timing(bool enabled);
++void aurora_get_gx_fifo_stats(AuroraGxFifoStats* stats);
++
+ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config);
+ void aurora_shutdown();
+ const AuroraEvent* aurora_update();
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index 9d674a4..5f2c8ce 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -63,6 +63,18 @@ void set_present_viewport(const wgpu::RenderPassEncoder& pass, const gfx::Viewpo
+   const auto scissorBottom = clamp_scissor_coord(std::ceil(viewport.top + viewport.height), surfaceHeight);
+   pass.SetScissorRect(scissorX, scissorY, scissorRight - scissorX, scissorBottom - scissorY);
+ }
++
++gx::fifo::ProcessingMode to_fifo_processing_mode(AuroraGxProcessingMode mode) noexcept {
++  switch (mode) {
++  case GX_PROCESSING_INLINE:
++    return gx::fifo::ProcessingMode::Inline;
++  case GX_PROCESSING_DRAIN:
++    return gx::fifo::ProcessingMode::Drain;
++  case GX_PROCESSING_THREAD:
++  default:
++    return gx::fifo::ProcessingMode::Thread;
++  }
++}
+ #endif
+ 
+ #ifdef AURORA_ENABLE_GX
+@@ -183,7 +195,7 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
+ 
+ #ifdef AURORA_ENABLE_GX
+   gfx::initialize();
+-  gx::fifo::init();
++  gx::fifo::init(to_fifo_processing_mode(g_config.gxProcessingMode));
+   imgui::create_context();
+ #endif
+   const auto size = window::get_window_size();
+@@ -480,6 +492,10 @@ void end_frame(bool present = true) noexcept {
+ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config) {
+   return aurora::initialize(argc, argv, *config);
+ }
++#ifdef AURORA_ENABLE_GX
++void aurora_set_gx_fifo_timing(bool enabled) { aurora::gx::fifo::set_timing(enabled); }
++void aurora_get_gx_fifo_stats(AuroraGxFifoStats* stats) { *stats = aurora::gx::fifo::stats(); }
++#endif
+ void aurora_shutdown() { aurora::shutdown(); }
+ const AuroraEvent* aurora_update() { return aurora::update(); }
+ bool aurora_begin_frame() { return aurora::begin_frame(); }
+diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
+index 5bf9460..d774dbe 100644
+--- a/lib/dolphin/gx/GXDispList.cpp
++++ b/lib/dolphin/gx/GXDispList.cpp
+@@ -59,7 +59,7 @@ void GXCallDisplayList(const void* data, u32 nbytes) {
+ 
+   // Write display list contents to the FIFO
+   aurora::gx::fifo::write_data(data, nbytes);
+-  aurora::gx::fifo::publish();
++  aurora::gx::fifo::finish_draw();
+ }
+ 
+ }
+diff --git a/lib/gfx/frame_packet.hpp b/lib/gfx/frame_packet.hpp
+index 564e2f0..08cb219 100644
+--- a/lib/gfx/frame_packet.hpp
++++ b/lib/gfx/frame_packet.hpp
+@@ -5,6 +5,7 @@
+ #include "tex_palette_conv.hpp"
+ #include "texture.hpp"
+ 
++#include <algorithm>
+ #include <array>
+ #include <cstddef>
+ #include <cstdint>
+@@ -150,7 +151,18 @@ inline RenderTargetLayout RenderPass::target_layout() const noexcept {
+         .height = colorAttachments[i].size.height,
+     };
+   }
++  // Asked for by every draw, while the attachments only change with the pass.
++  thread_local RenderTargetLayout last;
++  const auto sameAttachment = [](const auto& a, const auto& b) { return a.semantic == b.semantic && a.format == b.format; };
++  if (last.key != 0 && last.colorAttachmentCount == layout.colorAttachmentCount &&
++      last.depthStencilFormat == layout.depthStencilFormat && last.sampleCount == layout.sampleCount &&
++      std::equal(layout.colorAttachments.begin(), layout.colorAttachments.begin() + layout.colorAttachmentCount,
++                 last.colorAttachments.begin(), sameAttachment)) {
++    layout.key = last.key;
++    return layout;
++  }
+   finalize_render_target_layout(layout);
++  last = layout;
+   return layout;
+ }
+ 
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index 9c6ffa1..8e15ca9 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -16,6 +16,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdint>
++#include <cstring>
+ #include <span>
+ #include <vector>
+ 
+@@ -144,6 +145,37 @@ struct DrawCache {
+ };
+ DrawCache sDrawCache;
+ 
++// The pipelines of this frame's most recent configs. Models set all of their state again, so the
++// same few configs come back over and over, and finding a pipeline hashes the config (about a
++// kilobyte) twice and takes two locks.
++struct RecentPipeline {
++  uint64_t targetLayoutKey = 0;
++  PipelineConfig config{};
++  ShaderInfo shaderInfo{};
++  gfx::PipelineRef pipelineRef{};
++};
++constexpr uint32_t MaxRecentPipelines = 8;
++std::array<RecentPipeline, MaxRecentPipelines> sRecentPipelines;
++uint32_t sRecentPipelineCount = 0;
++uint32_t sNextRecentPipeline = 0;
++
++const RecentPipeline& find_recent_pipeline(const PipelineConfig& config, uint64_t targetLayoutKey) {
++  for (uint32_t i = 0; i < sRecentPipelineCount; ++i) {
++    const auto& entry = sRecentPipelines[i];
++    if (entry.targetLayoutKey == targetLayoutKey && std::memcmp(&entry.config, &config, sizeof(config)) == 0) {
++      return entry;
++    }
++  }
++  auto& entry = sRecentPipelines[sNextRecentPipeline];
++  sNextRecentPipeline = (sNextRecentPipeline + 1) % MaxRecentPipelines;
++  sRecentPipelineCount = std::min(sRecentPipelineCount + 1, MaxRecentPipelines);
++  entry.targetLayoutKey = targetLayoutKey;
++  entry.config = config;
++  entry.shaderInfo = build_shader_info(config.shaderConfig);
++  entry.pipelineRef = gfx::pipeline_ref(config);
++  return entry;
++}
++
+ FogRangeLutKey fog_range_lut_key() noexcept {
+   const auto& state = g_gxState.fog;
+   const f32 logicalWidth = std::max(g_gxState.logicalViewport.width, 1.f);
+@@ -405,8 +437,9 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Rang
+     const auto prevSampledTextures = cache.shaderInfo.sampledTextures;
+     const auto prevSampledIndTextures = cache.shaderInfo.sampledIndTextures;
+     populate_pipeline_config(cache.config, prim, fmt);
+-    cache.shaderInfo = build_shader_info(cache.config.shaderConfig);
+-    cache.pipelineRef = gfx::pipeline_ref(cache.config);
++    const auto& recent = find_recent_pipeline(cache.config, targetLayoutKey);
++    cache.shaderInfo = recent.shaderInfo;
++    cache.pipelineRef = recent.pipelineRef;
+     cache.targetLayoutKey = targetLayoutKey;
+     cache.fmt = fmt;
+     cache.lineMode = lineMode;
+@@ -768,6 +801,8 @@ void clear_draw_cache() noexcept {
+   sDrawCache.uniformRange = {};
+   sDrawCache.fogRange = {};
+   sDrawCache.hasFogRange = false;
++  sRecentPipelineCount = 0;
++  sNextRecentPipeline = 0;
+ }
+ 
+ } // namespace aurora::gx::fifo
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index bcaba60..806bae6 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <chrono>
+ #include <cstring>
+ #include <limits>
+ #include <mutex>
+@@ -24,8 +25,10 @@ uint32_t sDlWritePos = 0;
+ 
+ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+-constexpr auto kProcessingMode = ProcessingMode::Thread;
+-constexpr uint32_t kDrawBatchSize = 1;
++ProcessingMode sProcessingMode = ProcessingMode::Thread;
++// Draws handed to the worker at a time. Each draw takes the worker a few microseconds, less than
++// waking it does, so one at a time it would sleep and be woken for most of them.
++constexpr uint32_t kDrawBatchSize = 16;
+ 
+ bool sFrameActive = false;
+ uint32_t sPendingDraws = 0;
+@@ -33,10 +36,42 @@ std::atomic<uint64_t> sPublished{0};
+ std::atomic<uint64_t> sProcessed{0};
+ uint64_t sStreamBase = 0;
+ std::mutex sBufferMutex;
+-std::atomic<uint32_t> sWorkerWake{0};
++// The worker is, or is about to be, asleep until this is cleared.
++std::atomic<bool> sWorkerSleeping{false};
+ thread::Thread sWorkerThread;
+ std::atomic<DrawDoneCallback> sDrawDoneCallback{nullptr};
+ 
++std::atomic_bool sTiming{false};
++std::atomic<uint64_t> sStatPublishes{0};
++std::atomic<uint64_t> sStatBytes{0};
++std::atomic<uint64_t> sStatDrains{0};
++std::atomic<uint64_t> sStatDrainWaitNs{0};
++std::atomic<uint64_t> sStatProcessNs{0};
++
++// Adds the time from its construction to its destruction to a counter while timing is on.
++class ScopedTimer {
++public:
++  explicit ScopedTimer(std::atomic<uint64_t>& total) noexcept
++  : m_total(sTiming.load(std::memory_order_relaxed) ? &total : nullptr) {
++    if (m_total != nullptr) {
++      m_start = std::chrono::steady_clock::now();
++    }
++  }
++  ~ScopedTimer() {
++    if (m_total != nullptr) {
++      const auto elapsed = std::chrono::steady_clock::now() - m_start;
++      m_total->fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()),
++                         std::memory_order_relaxed);
++    }
++  }
++  ScopedTimer(const ScopedTimer&) = delete;
++  ScopedTimer& operator=(const ScopedTimer&) = delete;
++
++private:
++  std::atomic<uint64_t>* m_total;
++  std::chrono::steady_clock::time_point m_start;
++};
++
+ void dispatch_draw_done() noexcept {
+   if (const auto callback = sDrawDoneCallback.load(std::memory_order_acquire); callback != nullptr) {
+     callback();
+@@ -44,12 +79,18 @@ void dispatch_draw_done() noexcept {
+ }
+ 
+ void wake_worker() noexcept {
+-  sWorkerWake.fetch_add(1, std::memory_order_release);
+-  sWorkerWake.notify_all();
++  // Pairs with worker_main: it announces its sleep and then looks for work, while a publisher makes
++  // the work visible and then looks for a sleeper. Sequential consistency means one sees the other.
++  if (sWorkerSleeping.load(std::memory_order_seq_cst)) {
++    sWorkerSleeping.store(false, std::memory_order_seq_cst);
++    sWorkerSleeping.notify_one();
++  }
+ }
+ 
+ void process_to(uint64_t target, std::memory_order order) noexcept {
++  const ScopedTimer timer{sStatProcessNs};
+   uint64_t processed = sProcessed.load(std::memory_order_relaxed);
++  sStatBytes.fetch_add(target - processed, std::memory_order_relaxed);
+   while (processed < target) {
+     ProcessResult result{};
+     {
+@@ -74,25 +115,33 @@ void process_to(uint64_t target, std::memory_order order) noexcept {
+ }
+ 
+ void worker_main(std::stop_token token) noexcept {
+-  std::stop_callback wakeOnStop{token, wake_worker};
++  // Always clears the flag: the worker's exchange below then either sees the stop request or is undone.
++  std::stop_callback wakeOnStop{token, [] {
++                                  sWorkerSleeping.store(false, std::memory_order_seq_cst);
++                                  sWorkerSleeping.notify_one();
++                                }};
+   while (true) {
+-    const uint32_t event = sWorkerWake.load(std::memory_order_acquire);
+     const uint64_t processed = sProcessed.load(std::memory_order_relaxed);
+-    const uint64_t published = sPublished.load(std::memory_order_acquire);
+-    if (published != processed) {
+-      process_to(published, std::memory_order_release);
+-      continue;
++    uint64_t published = sPublished.load(std::memory_order_acquire);
++    if (published == processed) {
++      sWorkerSleeping.exchange(true, std::memory_order_seq_cst);
++      published = sPublished.load(std::memory_order_seq_cst);
++      if (published == processed) {
++        if (token.stop_requested()) {
++          break;
++        }
++        sWorkerSleeping.wait(true, std::memory_order_seq_cst);
++        continue;
++      }
++      sWorkerSleeping.store(false, std::memory_order_relaxed);
+     }
+-
+-    if (token.stop_requested()) {
+-      break;
+-    }
+-    sWorkerWake.wait(event, std::memory_order_acquire);
++    process_to(published, std::memory_order_release);
+   }
++  sWorkerSleeping.store(false, std::memory_order_relaxed);
+ }
+ 
+ void start_worker() {
+-  if (kProcessingMode != ProcessingMode::Thread || sWorkerThread.joinable()) {
++  if (sProcessingMode != ProcessingMode::Thread || sWorkerThread.joinable()) {
+     return;
+   }
+   sWorkerThread = thread::Thread{{
+@@ -111,10 +160,11 @@ void stop_worker() {
+ }
+ } // namespace
+ 
+-ProcessingMode processing_mode() noexcept { return kProcessingMode; }
++ProcessingMode processing_mode() noexcept { return sProcessingMode; }
+ 
+-void init() {
++void init(ProcessingMode mode) {
+   stop_worker();
++  sProcessingMode = mode;
+ 
+   constexpr uint32_t initialCapacity = 64 * 1024;
+   free(detail::sBufferData);
+@@ -132,7 +182,7 @@ void init() {
+   sStreamBase = 0;
+   sPublished.store(0, std::memory_order_relaxed);
+   sProcessed.store(0, std::memory_order_relaxed);
+-  sWorkerWake.store(0, std::memory_order_relaxed);
++  sWorkerSleeping.store(false, std::memory_order_relaxed);
+ 
+   start_worker();
+ }
+@@ -170,15 +220,16 @@ void write_data_grow(const void* data, uint32_t length) {
+ }
+ 
+ void publish() noexcept {
+-  if (!sFrameActive || kProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
++  if (!sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
+     return;
+   }
+ 
+   const uint64_t target = sStreamBase + detail::sBufferSize;
+   if (target > sPublished.load(std::memory_order_relaxed)) {
+     sPendingDraws = 0;
+-    sPublished.store(target, std::memory_order_release);
+-    if (kProcessingMode == ProcessingMode::Thread) {
++    sStatPublishes.fetch_add(1, std::memory_order_relaxed);
++    sPublished.store(target, std::memory_order_seq_cst);
++    if (sProcessingMode == ProcessingMode::Thread) {
+       wake_worker();
+     } else {
+       process_to(target, std::memory_order_relaxed);
+@@ -191,7 +242,7 @@ DrawDoneCallback set_draw_done_callback(DrawDoneCallback callback) noexcept {
+ }
+ 
+ void finish_draw() noexcept {
+-  if (!sFrameActive || kProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
++  if (!sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
+     return;
+   }
+   if (++sPendingDraws >= kDrawBatchSize) {
+@@ -237,16 +288,18 @@ void drain() {
+   }
+ 
+   ZoneScoped;
++  sStatDrains.fetch_add(1, std::memory_order_relaxed);
++  const ScopedTimer timer{sStatDrainWaitNs};
+   const uint64_t target = sStreamBase + detail::sBufferSize;
+ 
+-  switch (kProcessingMode) {
++  switch (sProcessingMode) {
+   case ProcessingMode::Drain:
+   case ProcessingMode::Inline:
+     sPublished.store(target, std::memory_order_relaxed);
+     process_to(target, std::memory_order_relaxed);
+     break;
+   case ProcessingMode::Thread: {
+-    sPublished.store(target, std::memory_order_release);
++    sPublished.store(target, std::memory_order_seq_cst);
+     wake_worker();
+ 
+     uint64_t processed = sProcessed.load(std::memory_order_acquire);
+@@ -268,6 +321,18 @@ void drain() {
+   sPendingDraws = 0;
+ }
+ 
++void set_timing(bool enabled) noexcept { sTiming.store(enabled, std::memory_order_relaxed); }
++
++AuroraGxFifoStats stats() noexcept {
++  return {
++      .publishes = sStatPublishes.load(std::memory_order_relaxed),
++      .bytes = sStatBytes.load(std::memory_order_relaxed),
++      .drains = sStatDrains.load(std::memory_order_relaxed),
++      .drainWaitNs = sStatDrainWaitNs.load(std::memory_order_relaxed),
++      .processNs = sStatProcessNs.load(std::memory_order_relaxed),
++  };
++}
++
+ const uint8_t* get_buffer_data() { return detail::sBufferData; }
+ uint32_t get_buffer_size() { return detail::sBufferSize; }
+ 
+diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
+index 0d6a5d8..d348a4d 100644
+--- a/lib/gx/fifo.hpp
++++ b/lib/gx/fifo.hpp
+@@ -26,7 +26,7 @@ enum class ProcessingMode : uint8_t {
+ };
+ ProcessingMode processing_mode() noexcept;
+ 
+-void init();
++void init(ProcessingMode mode = ProcessingMode::Thread);
+ void shutdown();
+ 
+ void begin_frame() noexcept;
+@@ -107,6 +107,10 @@ bool in_display_list();
+ // Ensure all buffered commands have been processed.
+ void drain();
+ 
++// Counters since start-up; the times are only measured while timing is enabled.
++void set_timing(bool enabled) noexcept;
++AuroraGxFifoStats stats() noexcept;
++
+ // Internal buffer inspection
+ const uint8_t* get_buffer_data();
+ uint32_t get_buffer_size();

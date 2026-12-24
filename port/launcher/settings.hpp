@@ -290,6 +290,7 @@ struct Settings {
         Var<bool> schedDebug;
         Var<bool> audioDebug;
         Var<bool> audioVoiceLog;
+        Var<bool> gxThread;                       // Adv: AuroraConfig.gxProcessingMode
         Var<bool> dumpTextures;                   // Adv: AuroraConfig.allowTextureDumps
         Var<std::string> audioDumpPath;           // not saved, no UI (MPPM_AUDIO_DUMP)
     } tools;

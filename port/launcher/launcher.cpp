@@ -175,6 +175,9 @@ void fill_aurora_config(AuroraConfig& config) {
     config.allowJoystickBackgroundEvents = s.input.backgroundInput.get();
     config.pauseOnFocusLost              = s.game.pauseInBackground.get() && !p2_net_active(); // plan 2.6: lock and code
     config.allowCpuAdapter               = s.video.allowCpuAdapter.get();
+    // The fallback processes every draw as it is submitted, so it reads game memory at the same
+    // moment as the game writes the command (also the reference for image comparisons).
+    config.gxProcessingMode              = s.tools.gxThread.get() ? GX_PROCESSING_THREAD : GX_PROCESSING_INLINE;
     config.allowTextureDumps             = s.tools.dumpTextures.get(); // texture_packs.hpp
     config.windowWidth                   = static_cast<uint32_t>(s.video.windowWidth.get());
     config.windowHeight                  = static_cast<uint32_t>(s.video.windowHeight.get());

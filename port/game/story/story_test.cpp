@@ -493,8 +493,11 @@ extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 		save.mIsInCave           = true;
 		save.mCourseIdx          = sTarget.course;
 		save.mCavePikis.clear();
+		// 99 by default (the field limit is 100); MPPM_STORY_PIKMIN takes more with cheat.pikminLimit
+		// raised (a load for performance runs).
 		const int caveColors[] = { Game::Blue, Game::Red, Game::Yellow };
-		for (int c : caveColors) save.mCavePikis.getCount(c, Game::Flower) = 33; // 99, the field limit is 100
+		const int perColor     = (int)(env_long("MPPM_STORY_PIKMIN", 99) / 3);
+		for (int c : caveColors) save.mCavePikis.getCount(c, Game::Flower) = perColor;
 
 		game->mCurrentCourseInfo = info;
 		game->mCurrentFloor      = 0;

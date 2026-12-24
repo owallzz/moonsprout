@@ -32,6 +32,8 @@
 #include "Game/CameraMgr.h"
 #include "Game/Navi.h"
 #include "Game/CPlate.h"
+#include "Game/gameStat.h"
+#include "Game/PikiMgr.h"
 #include "JSystem/JUtility/JUTGamePad.h"
 #include "p2_host.h"
 
@@ -231,8 +233,15 @@ extern "C" void p2_net_nonsim_end(void)
 	p2_net_nonsim_leave();
 }
 
+// The Pikmin alive on the field (MPPM_FRAME_PERF).
+extern "C" int p2_game_pikmin_alive(void)
+{
+	return Game::pikiMgr != nullptr ? (int)Game::GameStat::alivePikis : 0;
+}
+
 extern "C" void p2_net_sim_tick_begin(void* section)
 {
+	p2_host_perf_sim(1);
 	p2_net_perf_sim_begin();
 	(void)section;
 	apply_debug_event();

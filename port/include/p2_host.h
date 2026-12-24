@@ -51,6 +51,9 @@ extern "C" void p2_audio_set_effects(int enabled);              // audio.reverb:
 // port/sdk/os_thread.cpp (timer thread):
 extern "C" void p2_sched_set_debug(int debug);                  // tools.schedDebug
 
+// MPPM_FRAME_PERF (port/frame_perf.hpp): marks the begin (1) and end (0) of a tick's update.
+extern "C" void p2_host_perf_sim(int begin);
+
 // ---- Launcher <-> game: options owned by the launcher's config (SETTINGS.md 5.1) ----
 // Host side, port/launcher/game_options.cpp (package W10). Called from the game's own option
 // code once the sound system exists, and when its Options screen commits.

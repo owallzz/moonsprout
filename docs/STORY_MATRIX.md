@@ -30,6 +30,7 @@ In areas and caves, A is pressed every 90 reads so that message boxes do not hol
 |---|---|
 | `MPPM_STORY_TEST` | The target. Unset: the test is off and every hook does nothing. |
 | `MPPM_STORY_TICKS` | Pad reads to play on each area or floor (default 900, 30 s of game time). |
+| `MPPM_STORY_PIKMIN` | Pikmin in the squad on the `cave` targets (default 99; more than 100 needs the `cheat.pikminLimit` cvar). |
 | `MPPM_STORY_TIMEOUT` | The most pad reads to wait for an expected state (default 9000). |
 
 Output: `mppm: story: state <name>` on each state change, `floor N of M loaded`, `piklopedia entry
@@ -63,3 +64,17 @@ transition and ending loads and runs, not that a player can reach it: treasures,
 debt counter are not played for. The ending targets reach the credits and results without the real
 final collection. A full playthrough recording replayed through the determinism harness is the next
 step for that.
+
+## Frame times
+
+`MPPM_FRAME_PERF=<file.csv>` writes where each game tick's time went (the columns are described in
+`port/frame_perf.hpp`). `tools/pc/fifo_bench.py` runs `cave` targets with many Pikmin, alternating
+the variants (by default the threaded and the inline GX command processing, `MPPM_GX_THREAD`), and
+prints the medians with the lowest and highest round:
+
+```sh
+python3 tools/pc/fifo_bench.py --disc "<Pikmin 2 (USA).iso>" --rounds 6 --scenes cave:0:0 cave:1:0
+```
+
+The runs are headless: they draw every tick but present nothing. On a CPU with several L3 caches pin
+the runs to one of them with `--cpus` (Windows), or the numbers fall into two groups.

@@ -18,6 +18,7 @@
 #include <mppm/launcher.hpp>
 
 #include "frame_pacer.hpp"
+#include "frame_perf.hpp"
 #include "net/probe.h"
 #include "net/session/session.hpp"
 #include "p2_host.h"
@@ -48,6 +49,7 @@ extern "C" void p2_game_audio_hold_frame(); // port/game/ui_sound.cpp
 extern "C" long long p2_vi_retrace_time_ns(unsigned count); // port/sdk/os_thread.cpp
 // Smooth Motion, game side (port/game/present/Present.cpp), beside the p2_host.h contract.
 extern "C" void p2_game_present_enable(int on);
+extern "C" int p2_game_pikmin_alive(void); // port/game/net/tick.cpp
 
 static bool s_frameOpen = false;
 static SDL_Window* s_window = nullptr;
@@ -754,6 +756,21 @@ static void hold_at_tick()
 static bool s_skipNextPresent = false;
 extern "C" void p2_host_skip_next_present(void) { s_skipNextPresent = true; }
 
+// MPPM_FRAME_PERF: the time of BaseGameSection::doUpdate (port/game/net).
+extern "C" void p2_host_perf_sim(int begin)
+{
+	if (!mppm::frame_perf::on()) {
+		return;
+	}
+	const int64_t now = now_ns();
+	if (begin) {
+		mppm::frame_perf::s.simStart = now;
+	} else if (mppm::frame_perf::s.simStart != 0) {
+		mppm::frame_perf::s.simNs += now - mppm::frame_perf::s.simStart;
+		mppm::frame_perf::s.simStart = 0;
+	}
+}
+
 extern "C" void p2_host_present()
 {
 	if (s_skipNextPresent) {
@@ -788,6 +805,9 @@ extern "C" void p2_host_present()
 	const bool smoothReady = smoothOn && p2_game_present_ready() != 0;
 	const bool halfStep    = smoothReady && smooth_half_step(policy, s_tickTime);
 	s_halfSlotNs           = 0;
+	const bool perf        = mppm::frame_perf::on();
+	const int perfPikmin   = perf ? p2_game_pikmin_alive() : 0; // game state: read before blocking
+	const int64_t perfEnd  = perf ? now_ns() : 0;
 	// Other game threads may run while this thread waits on the GPU (port/sdk/os_thread.cpp).
 	p2_host_block_begin();
 	if (s_frameOpen) {
@@ -823,7 +843,14 @@ extern "C" void p2_host_present()
 			hold_at_tick();
 		}
 	}
+	const int64_t perfBegin = perf ? now_ns() : 0;
 	beginHostFrame();
+	if (perf) {
+		const int64_t done             = now_ns();
+		mppm::frame_perf::s.endNs   = perfBegin - perfEnd;
+		mppm::frame_perf::s.beginNs = done - perfBegin;
+		mppm::frame_perf::frame(done, armed, perfPikmin);
+	}
 	p2_wide_update(); // the content size is stable for the whole game frame from here
 	if (headless) {
 		if (!armed) {
