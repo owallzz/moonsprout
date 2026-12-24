@@ -27,6 +27,7 @@
 #include "Graphics.h"
 #include "Viewport.h"
 #include "Camera.h"
+#include "Sys/DrawBuffers.h"
 #include "Game/BaseGameSection.h"
 #include "Game/GameSystem.h"
 #include "Game/CameraMgr.h"
@@ -206,6 +207,22 @@ bool running_game_section(Section* armed)
 	return Game::gameSystem != nullptr && static_cast<Section*>(Game::gameSystem->mSection) == armed;
 }
 
+// The tick order can change between two passes: Smooth Motion (draw first) stops while a launcher
+// menu holds the game, or when it is switched off. The models the last draw-first update entered are
+// then still waiting to be drawn, and entering them a second time would link their packets into a
+// ring, which the draw follows until Aurora's vertex buffer is full and the game aborts. This pass's
+// update enters every model again, so drop them. With no change of order there is nothing to drop:
+// the draw empties the buffers (BaseGameSection::newdraw_draw3D_all).
+void drop_undrawn_models(Game::BaseGameSection* section)
+{
+	if (section->mOpaqueDrawBuffer != nullptr) {
+		section->mOpaqueDrawBuffer->frameInitAll();
+	}
+	if (section->mTransparentDrawBuffer != nullptr) {
+		section->mTransparentDrawBuffer->frameInitAll();
+	}
+}
+
 } // namespace
 
 static bool sInUpdateFirst = false; // inside the update that p2_net_pass_after_wait runs
@@ -254,6 +271,7 @@ extern "C" void p2_net_pass_after_wait(void)
 	if (!running_game_section(armed) || !p2_host_update_first()) {
 		return;
 	}
+	drop_undrawn_models(static_cast<Game::BaseGameSection*>(armed));
 	sInUpdateFirst = true;
 	sNestedSeen    = false;
 	armed->update();
