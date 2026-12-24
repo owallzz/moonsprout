@@ -223,11 +223,11 @@ void read_cli_args(Cli& c, int argc, char** argv, bool strict)
 		} else if (name == "mode") {
 			if (!(v = take())) continue;
 			const std::string m = v;
-			c.rules = m == "heave" || m == "heave2v2" ? kRulesHeave : kRulesStock;
-			if (m == "battle" || m == "heave") c.mode = Mode::Battle;
-			else if (m == "2v2" || m == "heave2v2") c.mode = Mode::Battle2v2;
+			c.rules = m == "heave" || m == "heave2v2" ? kRulesHeave : m == "bounty" || m == "bounty2v2" ? kRulesBounty : kRulesStock;
+			if (m == "battle" || m == "heave" || m == "bounty") c.mode = Mode::Battle;
+			else if (m == "2v2" || m == "heave2v2" || m == "bounty2v2") c.mode = Mode::Battle2v2;
 			else if (m == "challenge") c.mode = Mode::Challenge;
-			else bad("bad --mode '" + m + "' (battle, 2v2, heave, heave2v2 or challenge)");
+			else bad("bad --mode '" + m + "' (battle, 2v2, heave, heave2v2, bounty, bounty2v2 or challenge)");
 		} else if (name == "stage") {
 			if ((v = take()) && get_int(v, 0, 254, "--stage", x)) c.stage = x;
 		} else if (name == "handicap") {

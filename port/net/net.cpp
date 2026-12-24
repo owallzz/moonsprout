@@ -394,7 +394,8 @@ int parse_rules(const char* s, const char* what)
 	const std::string v = s;
 	if (v == "battle") return P2_VS_RULES_STOCK;
 	if (v == "heave") return P2_VS_RULES_HEAVE;
-	std::fprintf(stderr, "mppm: net: bad %s '%s' (battle or heave); exiting 2\n", what, s);
+	if (v == "bounty") return P2_VS_RULES_BOUNTY;
+	std::fprintf(stderr, "mppm: net: bad %s '%s' (battle, heave or bounty); exiting 2\n", what, s);
 	std::fflush(stderr);
 	std::exit(2);
 }
@@ -617,7 +618,7 @@ void load_replay(const std::string& path)
 		else fail_init("replay log has a bad header (version 4: captains byte not 2 or 4)", path);
 	}
 	if (version == kLogVersionV6) {
-		if (h[kRulesByte] == P2_VS_RULES_STOCK || h[kRulesByte] > P2_VS_RULES_HEAVE || h[26] != 1) fail_init("replay log has a bad header (version 6: match rules)", path);
+		if (h[kRulesByte] == P2_VS_RULES_STOCK || h[kRulesByte] > P2_VS_RULES_BOUNTY || h[26] != 1) fail_init("replay log has a bad header (version 6: match rules)", path);
 		s_replay.rules = h[kRulesByte];
 	}
 	if (version >= kLogVersionV5) {

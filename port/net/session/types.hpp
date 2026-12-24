@@ -46,12 +46,14 @@ inline const char* mode_name(Mode m)
 // What a Battle (1v1 or 2v2) is played for: the values of p2_net_vs_rules() (port/include/p2_net.h).
 constexpr uint8_t kRulesStock = 0;
 constexpr uint8_t kRulesHeave = 1; // one big marble in the middle, the heavier team pulls it home
-constexpr uint8_t kRulesMax   = kRulesHeave;
+constexpr uint8_t kRulesBounty = 2; // an enemy carried home attacks the other team
+constexpr uint8_t kRulesMax   = kRulesBounty;
 inline bool rules_ok(Mode m, uint8_t rules) { return rules <= kRulesMax && (rules == kRulesStock || m != Mode::Challenge); }
-// The --mode name of a match: "battle", "2v2", "challenge", "heave", "heave2v2".
+// The --mode name of a match: "battle", "2v2", "challenge", "heave", "heave2v2", "bounty", "bounty2v2".
 inline const char* match_name(Mode m, uint8_t rules)
 {
 	if (rules == kRulesHeave) return m == Mode::Battle2v2 ? "heave2v2" : "heave";
+	if (rules == kRulesBounty) return m == Mode::Battle2v2 ? "bounty2v2" : "bounty";
 	return mode_name(m);
 }
 

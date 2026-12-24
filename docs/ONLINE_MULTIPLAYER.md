@@ -592,6 +592,7 @@ It is not free:
   - spawn point from `getItemDropPosition` (`RandMapMgr.cpp:201`), leader from `calcVsScores` (`vsGameSection.cpp:1373`).
 - **Net notes:** the TekiMgr node index is the registration order, so every peer registers in the same order. Enemy targeting depends on the `getActiveNavi` audit, and enemy behaviour on observer LOD.
 - **Effort:** M for 2 teams. 4-team FFA is L.
+- **As built:** 1v1 and 2v2 are in the game, on every Battle map: [online/BOUNTY_SWAP.md](online/BOUNTY_SWAP.md). Sends are not tinted, and the 4-player free-for-all is not built.
 
 #### Daily Dig, with the Lifeline rule. F 6, fun 8 (Dig); F 6, fun 7 (Lifeline) (merges #21, #2, #1)
 

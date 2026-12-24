@@ -834,7 +834,7 @@ void OnlineWindow::take_handoff() {
         if (action == "host") {
             const int mode = j.value("mode", 0);
             mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
-            mHostConfig.rules = mHostConfig.mode != Mode::Challenge && j.value("rules", 0) == 1 ? online::Rules::Heave : online::Rules::Stock;
+            mHostConfig.rules = mHostConfig.mode == Mode::Challenge ? online::Rules::Stock : static_cast<online::Rules>(std::clamp(j.value("rules", 0), 0, 2));
             mHostConfig.stage = std::clamp(j.value("stage", 0), 0, online_ui::stage_count(mHostConfig.mode) - 1);
             if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
                 for (int team = 0; team < 2; ++team) {

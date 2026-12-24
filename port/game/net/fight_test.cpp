@@ -16,6 +16,10 @@
 // round. A round is <red>:<blue>, or <red>:<blue>+<red>:<blue> where the second part comes five seconds
 // later. The last one repeats.
 //
+// MPPM_BOUNTY_TEST=<team><team>... in a Bounty Swap match: every ten seconds the next team (R or B, r or b
+// for the biggest it can reach, - for nobody; the last one repeats) beats the wild enemies on its side, and its
+// Pikmin and captain are put at the first to carry it.
+//
 // tools/net/vs_match_test.py uses these. They change the match, so its checksums match no other run,
 // and online every player needs the same values.
 #include "Game/Entities/ItemOnyon.h"
@@ -24,6 +28,7 @@
 #include "Game/Navi.h"
 #include "Game/Piki.h"
 #include "Game/PikiMgr.h"
+#include "Game/EnemyBase.h"
 #include "Game/VsGame.h"
 #include "Game/VsGameSection.h"
 #include "Game/pelletMgr.h"
@@ -109,7 +114,8 @@ static void end_test_tick()
 }
 
 // Sends Pikmin that are not on the marble yet; those of a team are taken in list order.
-static void heave_send(Game::Pellet* marble, const int* wanted)
+// `away`: how far from it the Pikmin start; the captains a little further.
+static void heave_send(Game::Pellet* marble, const int* wanted, f32 away, const char* what)
 {
 	int sent[2] = { 0, 0 };
 	Iterator<Game::Piki> it(Game::pikiMgr);
@@ -125,8 +131,8 @@ static void heave_send(Game::Pellet* marble, const int* wanted)
 		// Each team in a half circle on the side of its own Onion.
 		const Vector3f home = Game::ItemOnyon::mgr->getOnyon(team == 0 ? ONYON_TYPE_RED : ONYON_TYPE_BLUE)->getPosition();
 		const f32 angle     = atan2f(home.x - pos.x, home.z - pos.z) + 0.15f * (f32)(sent[team] % 15 - 7);
-		pos.x += 100.0f * sinf(angle);
-		pos.z += 100.0f * cosf(angle);
+		pos.x += away * sinf(angle);
+		pos.z += away * cosf(angle);
 		pos.y = Game::mapMgr->getMinY(pos);
 		piki->setPosition(pos, false);
 		piki->mBrain->start(PikiAI::ACT_Transport, &arg);
@@ -134,16 +140,16 @@ static void heave_send(Game::Pellet* marble, const int* wanted)
 	}
 	for (int i = 0; i < p2_navi_count(); i++) { // the captains come along, to watch
 		Game::Navi* navi = Game::naviMgr->getAt(i);
-		if (navi == nullptr || !navi->isAlive()) continue;
+		if (navi == nullptr || !navi->isAlive() || wanted[p2_navi_team(i)] == 0) continue;
 		Vector3f pos        = marble->getPosition();
 		const Vector3f home = Game::ItemOnyon::mgr->getOnyon(p2_navi_team(i) == 0 ? ONYON_TYPE_RED : ONYON_TYPE_BLUE)->getPosition();
 		const f32 angle     = atan2f(home.x - pos.x, home.z - pos.z) + 0.3f * (f32)i;
-		pos.x += 160.0f * sinf(angle);
-		pos.z += 160.0f * cosf(angle);
+		pos.x += 1.6f * away * sinf(angle);
+		pos.z += 1.6f * away * cosf(angle);
 		pos.y = Game::mapMgr->getMinY(pos);
 		navi->setPosition(pos, false);
 	}
-	printf("mppm: heave test: sent %d red, %d blue\n", sent[0], sent[1]);
+	printf("mppm: %s test: sent %d red, %d blue\n", what, sent[0], sent[1]);
 	fflush(stdout);
 }
 
@@ -166,8 +172,8 @@ static void heave_test_tick()
 	sRoundTicks++;
 	int n[4]        = { 0, 0, 0, 0 };
 	const int parts = sscanf(sAt, "%d:%d+%d:%d", &n[0], &n[1], &n[2], &n[3]);
-	if (sRoundTicks == 60 && parts >= 2) heave_send(marble, n);
-	if (sRoundTicks == 210 && parts == 4) heave_send(marble, n + 2);
+	if (sRoundTicks == 60 && parts >= 2) heave_send(marble, n, 100.0f, "heave");
+	if (sRoundTicks == 210 && parts == 4) heave_send(marble, n + 2, 100.0f, "heave");
 	if (sRoundTicks % 150 == 0) {
 		P2HeaveHud hud;
 		if (p2_vs_heave_hud(&hud)) {
@@ -179,10 +185,57 @@ static void heave_test_tick()
 	}
 }
 
+static void bounty_test_tick()
+{
+	static const char* const sEnv = getenv("MPPM_BOUNTY_TEST");
+	static const char* sAt        = sEnv;
+	static int sMatchTicks        = 0;
+	static Game::EnemyBase* sBeaten = nullptr;
+	static int sTeam              = 0;
+	P2BountyHud hud;
+	if (sEnv == nullptr || sEnv[0] == 0 || !p2_vs_bounty()) return;
+	if (!p2_vs_bounty_hud(&hud)) {
+		sMatchTicks = 0;
+		sBeaten     = nullptr;
+		sAt         = sEnv;
+		return;
+	}
+	if (Game::gameSystem->paused()) return;
+	sMatchTicks++;
+	if (sMatchTicks % 300 == 30) { // the captain first: an enemy nobody is near sleeps through everything
+		sTeam   = *sAt == 'R' || *sAt == 'r' ? 0 : (*sAt == 'B' || *sAt == 'b' ? 1 : -1);
+		sBeaten = sTeam >= 0 ? p2_vs_bounty_wild(sTeam, *sAt >= 'a') : nullptr;
+		if (sAt[1] != 0) sAt++;
+		if (sBeaten != nullptr) {
+			Vector3f pos    = sBeaten->getPosition();
+			Game::Navi* navi = Game::naviMgr->getAt(sTeam);
+			pos.x += 25.0f;
+			pos.y = Game::mapMgr->getMinY(pos);
+			if (navi != nullptr && navi->isAlive()) navi->setPosition(pos, false);
+		}
+	}
+	if (sMatchTicks % 300 == 60 && sBeaten != nullptr) sBeaten->addDamage(sBeaten->mMaxHealth * 2.0f, 1.0f);
+	if (sMatchTicks % 300 > 61 && sMatchTicks % 300 < 70 && sTeam >= 0) { // the others there too: nobody steers the carriers
+		Game::EnemyBase* other = p2_vs_bounty_wild(sTeam, false);
+		if (other != nullptr) other->addDamage(other->mMaxHealth * 2.0f, 1.0f);
+	}
+	if (sBeaten != nullptr && sBeaten->mPellet != nullptr) {
+		const int wanted[2] = { sTeam == 0 ? 20 : 0, sTeam == 1 ? 20 : 0 };
+		heave_send(sBeaten->mPellet, wanted, 25.0f, "bounty"); // near: enemies also die beside walls
+		sBeaten = nullptr;
+	}
+	if (sMatchTicks % 150 == 0) {
+		printf("mppm: bounty test: t=%d pikmin=%d-%d attackers=%d-%d incoming=%d left=%d\n", sMatchTicks, hud.pikmin[0], hud.pikmin[1],
+		       hud.attackers[0], hud.attackers[1], hud.incoming, hud.seconds);
+		fflush(stdout);
+	}
+}
+
 void p2_net_fight_test_tick()
 {
 	end_test_tick();
 	heave_test_tick();
+	bounty_test_tick();
 	static const bool sOn = getenv("MPPM_VS_FIGHT_TEST") != nullptr;
 	if (!sOn || !p2_net_session_active() || Game::gameSystem == nullptr || !Game::gameSystem->isVersusMode() || Game::pikiMgr == nullptr
 	    || Game::naviMgr == nullptr || Game::mapMgr == nullptr) {

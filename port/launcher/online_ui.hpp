@@ -48,7 +48,7 @@ const char* link_glyph(mppm::online::Link link);
 std::string config_line(const mppm::online::Config& config);
 const char* mode_label(const mppm::online::Config& config);
 // The Mode row: a mode together with its rules, in the order the row steps through them.
-constexpr int kMatchTypes = 5;
+constexpr int kMatchTypes = 7;
 int match_type(const mppm::online::Config& config);
 void set_match_type(mppm::online::Config& config, int type);
 // One line on how a match of these rules is won, "" for the ones on the disc.

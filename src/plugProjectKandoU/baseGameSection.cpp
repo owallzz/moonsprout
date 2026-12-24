@@ -2294,7 +2294,7 @@ void BaseGameSection::setupFloatMemory()
 			sendMessage(mesg6);
 
 			GameMessageVsAddEnemy mesg7(EnemyTypeID::EnemyID_Tobi, 20);
-			sendMessage(mesg7);
+			sendMessage(mesg7); PC_ONLY(p2_vs_bounty_register();)
 		}
 
 		sys->heapStatusStart("CellMgr", nullptr);

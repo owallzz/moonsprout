@@ -31,6 +31,7 @@ const Rml::String kDocumentSource = R"RML(
             <heave-middle>
                 <heave-clock id="heave-clock" />
                 <heave-bar><heave-power id="heave-power-0" /><heave-track><heave-centre /><heave-marble id="heave-marble" /></heave-track><heave-power id="heave-power-1" /></heave-bar>
+                <heave-note id="heave-note" />
             </heave-middle>
             <heave-team class="blue"><heave-rounds id="heave-rounds-1" /><team-marker class="blue"><team-fill /></team-marker></heave-team>
         </heave-strip>
