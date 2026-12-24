@@ -267,7 +267,7 @@ void SingleGameSection::section_fadeout()
  */
 void SingleGameSection::flow_goto_title()
 {
-	mDoEnd = true;
+	PC_ONLY(if (p2_net_story_quit()) return;) mDoEnd = true;
 }
 
 /**

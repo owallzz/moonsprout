@@ -149,6 +149,29 @@ int p2_net_vs_title_select(int stock);
  * Game::VsGame::TitleState*. */
 int p2_net_vs_inject(void* section, void* titleState);
 
+/* ==== Online co-op story (docs/COOP_STORY.md) =================================================== */
+
+/* seam. 1 from START of a story session on (also after it has ended, until the game restarts). */
+int p2_net_story(void);
+int p2_net_waiting_for_start(void); /* an online command line whose lobby has not started the game yet */
+int p2_net_story_mount(void);    /* puts the host's save on the session's card: 0 = failed */
+void p2_net_story_written(void); /* a card command has run: the host's real save follows */
+void p2_net_story_end(void);     /* a command-line run leaves the session and ends */
+
+/* gameside: port/game/net/story_online.cpp. All are no-ops (try_lock: OSTryLockMutex) without a story session. */
+struct OSMutex;
+/* FileState::init: switches to the session's card and reads the options that belong to it. */
+void p2_net_story_card(void);
+/* FileState::exec, once its load is done: the start barrier. */
+void p2_net_story_begin(void);
+/* The memory card thread works at wall-clock speed. In a story session the main thread waits for it
+ * before it looks at the card, so every machine sees a command finish on the same tick. */
+int p2_net_card_try_lock(struct OSMutex* mutex);
+/* MemoryCardMgr::cardProc, after a command. */
+void p2_net_card_done(void);
+/* SingleGameSection::flow_goto_title: 1 = the session ends instead of going to the title. */
+int p2_net_story_quit(void);
+
 /* ==== M5.1b ==================================================================================== */
 
 /* ---- seam: port/net/net.cpp ------------------------------------------------------------------ */

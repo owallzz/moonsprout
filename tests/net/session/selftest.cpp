@@ -127,6 +127,24 @@ bool case_wire()
 		c.mods = "a@1";
 		CHECK(roundtrip(c, b, 0) && b.slotMember[3] == 6 && b.syncedJson == c.syncedJson && b.simK == 3.6f, "start");
 		keep(c);
+		c.mode = Mode::Story;
+		c.seats = 2;
+		c.slotMask = 3;
+		c.stage = 0;
+		c.slotMember[2] = c.slotMember[3] = 0;
+		c.saveBytes = 221248;
+		c.saveHash = 0xCAFEF00D;
+		CHECK(roundtrip(c, b, 0) && b.mode == Mode::Story && b.saveBytes == 221248 && b.saveHash == 0xCAFEF00D, "start story");
+		keep(c);
+		wire::SavePart sp{ 2500, 2000, std::vector<uint8_t>(500, 0x5A) }, spb;
+		CHECK(roundtrip(sp, spb) && spb.offset == 2000 && spb.data == sp.data, "save part");
+		keep(sp);
+		for (wire::SavePart bad : { wire::SavePart{ 2500, 2001, std::vector<uint8_t>(500, 1) }, wire::SavePart{ 10, 11, { 1 } },
+		                            wire::SavePart{ (uint32_t)kMaxSave + 1, 0, { 1 } }, wire::SavePart{ 10, 0, {} } }) {
+			std::vector<uint8_t> d;
+			wire::encode(d, 0x1234, bad);
+			CHECK(wire::decode(d.data(), d.size(), spb) != wire::Result::Ok, "a bad save part was taken (%u at %u)", bad.total, bad.offset);
+		}
 	}
 	{
 		wire::Release r{ 5000, 2, 123456789012345ull }, b;
@@ -551,6 +569,50 @@ bool case_barrier()
 	return ok;
 }
 
+// Co-op story: every endpoint has the host's save at START, and a player who leaves is without a pad from
+// the same tick on everywhere. A save that cannot be read starts nothing.
+bool case_story()
+{
+	bool ok = true;
+	netsim::Options o;
+	o.mode  = Mode::Story;
+	o.ticks = 3000;
+	for (int i = 0; i < 221248; ++i) o.save.push_back((uint8_t)(i * 7 + i / 256));
+	for (int i = 0; i < 3; ++i) {
+		netsim::PeerSpec s;
+		s.impair    = wan((uint32_t)i + 61, 20000);
+		s.loads[0]  = 200000000;
+		s.spectator = i == 2;
+		if (i == 1) s.leaveAt = 1500;
+		o.peers.push_back(s);
+	}
+	netsim::Result r = netsim::run(o);
+	if (g_verbose) print_peers(r);
+	CHECK(r.finished, "did not finish");
+	std::string why;
+	CHECK(same_streams(r, why, 1), "%s", why.c_str());
+	for (int i = 0; i < 3; ++i) {
+		const auto& p = r.peers[i];
+		CHECK(p.save == o.save, "peer %d has %zu bytes of the save, not the host's %zu", i, p.save.size(), o.save.size());
+		if (i == 1) continue;
+		auto off = p.maskOff.find(1);
+		auto it  = p.drops.find(1);
+		CHECK(off != p.maskOff.end() && it != p.drops.end() && off->second == it->second, "peer %d: seat 1 kept its pad", i);
+		CHECK(p.maskOff.count(0) == 0, "peer %d: seat 0 lost its pad", i);
+	}
+	o.save.clear();
+	o.ticks = 300;
+	o.peers.resize(2);
+	o.peers[1].leaveAt = 0;
+	r = netsim::run(o);
+	CHECK(r.finished && r.peers[1].save.empty(), "a story without a save did not start");
+	o.saveFails = true;
+	o.maxTimeNs = 20000000000LL;
+	r = netsim::run(o);
+	CHECK(!r.hostStarted, "the story started without its save");
+	return ok;
+}
+
 bool case_drop()
 {
 	bool ok = true;
@@ -934,7 +996,7 @@ bool case_protocol()
 	h.add_member(2, "Old", false, 0xABC, 1 * s);
 	h.on_connected(10, 2, 1 * s);
 	wire::Hello m;
-	CHECK(m.proto == 2, "this build speaks protocol %d (want 2)", m.proto);
+	CHECK(m.proto == 4, "this build speaks protocol %d (want 4)", m.proto);
 	m.proto  = 1;
 	m.member = 2;
 	m.secret = 0xABC;
@@ -1455,6 +1517,7 @@ int main(int argc, char** argv)
 		{ "protocol", case_protocol },
 		{ "barrier", case_barrier },
 		{ "drop", case_drop },
+		{ "story", case_story },
 		{ "desync", case_desync },
 		{ "spectator", case_spectator },
 		{ "delaychange", case_delaychange },

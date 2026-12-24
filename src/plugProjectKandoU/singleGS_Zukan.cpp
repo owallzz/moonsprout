@@ -538,7 +538,7 @@ void ZukanState::init(SingleGameSection* game, StateArg* arg)
 	mCurrentPelletIndex = -1;
 	mCurrentPellet      = nullptr;
 	gameSystem->mMode   = GSM_PIKLOPEDIA;
-	sys->dvdLoadUseCallBack(&mDvdThread, mDelegateLoadMain);
+	PC_SWITCH(, sys->dvdLoadUseCallBack(&mDvdThread, mDelegateLoadMain);) // PC: last, as an online session loads inside this call
 	Screen::gGame2DMgr->setGamePad(mController);
 	Arg* zarg = static_cast<Arg*>(arg);
 	if (zarg->mStartMode != 0) {
@@ -548,7 +548,7 @@ void ZukanState::init(SingleGameSection* game, StateArg* arg)
 	}
 	mMapIndex       = zarg->mCourseIndex;
 	generalEnemyMgr = nullptr;
-	gameSystem->mTimeMgr->resetFlag(1);
+	gameSystem->mTimeMgr->resetFlag(1); PC_ONLY(sys->dvdLoadUseCallBack(&mDvdThread, mDelegateLoadMain);)
 }
 
 static const char* const modeNames[9]

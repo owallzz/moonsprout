@@ -51,6 +51,9 @@ constexpr const char* kBullet       = "\xE2\x80\xA2";
 constexpr const char* kDot          = "\xC2\xB7";
 
 constexpr const char* kCodeHint = "A code has 8 letters and numbers, like ABCD-EFGH.";
+constexpr const char* kStoryNote =
+    "Two players share one story: player 1 is Olimar and picks the save, player 2 is Louie. It plays on the "
+    "host's save file, and only the host's save changes.";
 constexpr const char* kNoServer = "No lobby server is set. Choose one in Settings \xE2\x80\xBA Online.";
 
 OnlineWindow* sOpen = nullptr;
@@ -670,7 +673,7 @@ void OnlineWindow::build_host_form(Pane& pane) {
     add_form_header(pane, "Host a game", "Pick the match. The others join with the code you get.");
     auto& mode = pane.add_child<Stepper>(Stepper::Props{
         .key = "Mode",
-        .values = {0, 1, 2},
+        .values = {0, 1, 2, 3},
         .format = [](int v) { return std::string(online_ui::mode_label(static_cast<Mode>(v))); },
         .getValue = [this] { return static_cast<int>(mHostConfig.mode); },
         .setValue =
@@ -683,14 +686,18 @@ void OnlineWindow::build_host_form(Pane& pane) {
             },
     });
     remember("mode", mode);
-    auto& stage = pane.add_child<Stepper>(Stepper::Props{
-        .key = mHostConfig.mode == Mode::Challenge ? "Course" : "Stage",
-        .values = range(0, online_ui::stage_count(mHostConfig.mode) - 1),
-        .format = [this](int v) { return online_ui::stage_label(mHostConfig.mode, v); },
-        .getValue = [this] { return mHostConfig.stage; },
-        .setValue = [this](int v) { mHostConfig.stage = v; },
-    });
-    remember("stage", stage);
+    if (mHostConfig.mode == Mode::Story) {
+        pane.add_rml(note_rml(kGlyphInfo, "info", kStoryNote))->SetClass("online-notes", true);
+    } else {
+        auto& stage = pane.add_child<Stepper>(Stepper::Props{
+            .key = mHostConfig.mode == Mode::Challenge ? "Course" : "Stage",
+            .values = range(0, online_ui::stage_count(mHostConfig.mode) - 1),
+            .format = [this](int v) { return online_ui::stage_label(mHostConfig.mode, v); },
+            .getValue = [this] { return mHostConfig.stage; },
+            .setValue = [this](int v) { mHostConfig.stage = v; },
+        });
+        remember("stage", stage);
+    }
     if (mHostConfig.mode == Mode::Battle) {
         pane.add_section("Handicaps");
         for (int team = 0; team < 2; ++team) {
@@ -826,7 +833,7 @@ void OnlineWindow::take_handoff() {
         action = j.value("action", std::string{});
         if (action == "host") {
             const int mode = j.value("mode", 0);
-            mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 2));
+            mHostConfig.mode = static_cast<Mode>(std::clamp(mode, 0, 3));
             mHostConfig.stage = std::clamp(j.value("stage", 0), 0, online_ui::stage_count(mHostConfig.mode) - 1);
             if (const auto h = j.find("handicap"); h != j.end() && h->is_array() && h->size() == 2) {
                 for (int team = 0; team < 2; ++team) {
@@ -947,7 +954,7 @@ void OnlineWindow::build_room_right(Pane& pane) {
     if (host) {
         auto& mode = pane.add_child<Stepper>(Stepper::Props{
             .key = "Mode",
-            .values = {0, 1, 2},
+            .values = {0, 1, 2, 3},
             .format = [](int v) { return std::string(online_ui::mode_label(static_cast<Mode>(v))); },
             .getValue = [this] { return static_cast<int>(mSnap.config.mode); },
             .setValue =
@@ -963,20 +970,24 @@ void OnlineWindow::build_room_right(Pane& pane) {
             .isDisabled = [this] { return mSnap.phase != Phase::Lobby; },
         });
         remember("r-mode", mode);
-        auto& stage = pane.add_child<Stepper>(Stepper::Props{
-            .key = mSnap.config.mode == Mode::Challenge ? "Course" : "Stage",
-            .values = range(0, online_ui::stage_count(mSnap.config.mode) - 1),
-            .format = [this](int v) { return online_ui::stage_label(mSnap.config.mode, v); },
-            .getValue = [this] { return mSnap.config.stage; },
-            .setValue =
-                [this](int v) {
-                    online::Config c = mSnap.config;
-                    c.stage = v;
-                    online::set_config(c);
-                },
-            .isDisabled = [this] { return mSnap.phase != Phase::Lobby; },
-        });
-        remember("r-stage", stage);
+        if (mSnap.config.mode == Mode::Story) {
+            pane.add_rml(note_rml(kGlyphInfo, "info", kStoryNote))->SetClass("online-notes", true);
+        } else {
+            auto& stage = pane.add_child<Stepper>(Stepper::Props{
+                .key = mSnap.config.mode == Mode::Challenge ? "Course" : "Stage",
+                .values = range(0, online_ui::stage_count(mSnap.config.mode) - 1),
+                .format = [this](int v) { return online_ui::stage_label(mSnap.config.mode, v); },
+                .getValue = [this] { return mSnap.config.stage; },
+                .setValue =
+                    [this](int v) {
+                        online::Config c = mSnap.config;
+                        c.stage = v;
+                        online::set_config(c);
+                    },
+                .isDisabled = [this] { return mSnap.phase != Phase::Lobby; },
+            });
+            remember("r-stage", stage);
+        }
         if (mSnap.config.mode == Mode::Battle) {
             for (int team = 0; team < 2; ++team) {
                 auto& h = pane.add_child<Stepper>(Stepper::Props{
@@ -1008,8 +1019,12 @@ void OnlineWindow::build_room_right(Pane& pane) {
             row.root()->SetClass("info-row", true);
         };
         info("Mode", [this] { return std::string(online_ui::mode_label(mSnap.config.mode)); });
-        info(mSnap.config.mode == Mode::Challenge ? "Course" : "Stage",
-             [this] { return online_ui::stage_label(mSnap.config.mode, mSnap.config.stage); });
+        if (mSnap.config.mode == Mode::Story) {
+            pane.add_rml(note_rml(kGlyphInfo, "info", kStoryNote))->SetClass("online-notes", true);
+        } else {
+            info(mSnap.config.mode == Mode::Challenge ? "Course" : "Stage",
+                 [this] { return online_ui::stage_label(mSnap.config.mode, mSnap.config.stage); });
+        }
         if (mSnap.config.mode == Mode::Battle) {
             info("Handicaps", [this] {
                 return fmt::format("Red {} {} Blue {}", online_ui::handicap_label(mSnap.config.handicap[0]), kDot,

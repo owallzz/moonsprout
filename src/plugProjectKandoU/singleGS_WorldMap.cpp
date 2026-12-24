@@ -58,7 +58,7 @@ void SelectState::init(SingleGameSection*, StateArg*)
  */
 void SelectState::initNext(SingleGameSection* section)
 {
-	sys->setFrameRate(1);
+	sys->setFrameRate(PC_SWITCH(p2_net_story() ? 2 : 1, 1)); // an online session has one tick rate
 	mState = SELECTSTATE_Load;
 
 	mParentHeap = JKRHeap::sCurrentHeap;

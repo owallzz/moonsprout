@@ -310,7 +310,7 @@ Result decode(const uint8_t* p, size_t n, Lobby& m)
 		if (mm.slot != kNoSlot && mm.slot >= kMaxSeats) over = true;
 		if (m.members.size() < (size_t)kMaxMembers) m.members.push_back(std::move(mm));
 	}
-	const bool bad = over || m.mode > 2 || (m.seats != 2 && m.seats != 4) || m.phase > 1 || m.handicap[0] > 10 || m.handicap[1] > 10;
+	const bool bad = over || m.mode > kLastMode || (m.seats != 2 && m.seats != 4) || m.phase > 1 || m.handicap[0] > 10 || m.handicap[1] > 10;
 	return finish(r, bad);
 }
 
@@ -356,6 +356,8 @@ void encode(std::vector<uint8_t>& out, uint32_t tag, const SessionConfig& m)
 	w.bytes(m.build, 32);
 	w.bytes(m.content, 32);
 	w.str16(m.mods, kMaxMods);
+	w.u32(m.saveBytes);
+	w.u32(m.saveHash);
 }
 Result decode(const uint8_t* p, size_t n, SessionConfig& m)
 {
@@ -382,7 +384,9 @@ Result decode(const uint8_t* p, size_t n, SessionConfig& m)
 	r.bytes(m.build, 32);
 	r.bytes(m.content, 32);
 	m.mods = r.str16(kMaxMods, over);
-	const bool bad = over || mode > 2 || (m.seats != 2 && m.seats != 4) || m.seats != mode_seats(m.mode) ||
+	m.saveBytes = r.u32();
+	m.saveHash  = r.u32();
+	const bool bad = over || mode > kLastMode || m.saveBytes > kMaxSave || (m.mode != Mode::Story && m.saveBytes != 0) || (m.seats != 2 && m.seats != 4) || m.seats != mode_seats(m.mode) ||
 	                 (m.slotMask & ~((1u << m.seats) - 1)) != 0 || m.tickOrder > 1 || !(m.simK >= 1.0f && m.simK <= 3.6f) ||
 	                 m.cksInterval == 0 || m.maxDelay < 1 || m.maxDelay > kMaxDelay || m.handicap[0] > 10 || m.handicap[1] > 10 ||
 	                 m.sessionTag == 0;
@@ -485,6 +489,28 @@ Result decode(const uint8_t* p, size_t n, End& m)
 }
 
 // ---- BYE ----
+void encode(std::vector<uint8_t>& out, uint32_t tag, const SavePart& m)
+{
+	put_header(out, SAVE, tag);
+	W w{ out };
+	w.u32(m.total);
+	w.u32(m.offset);
+	w.u16((uint16_t)m.data.size());
+	w.bytes(m.data.data(), m.data.size());
+}
+Result decode(const uint8_t* p, size_t n, SavePart& m)
+{
+	R r{ p, n };
+	if (Result res = begin(r, SAVE); res != Result::Ok) return res;
+	m.total          = r.u32();
+	m.offset         = r.u32();
+	const size_t len = r.u16();
+	m.data.assign(len <= kSavePart ? len : 0, 0);
+	if (!m.data.empty()) r.bytes(m.data.data(), m.data.size());
+	const bool bad = len == 0 || len > kSavePart || m.total > kMaxSave || m.offset > m.total || len > m.total - m.offset;
+	return finish(r, bad);
+}
+
 void encode(std::vector<uint8_t>& out, uint32_t tag, const Bye& m)
 {
 	put_header(out, BYE, tag);
@@ -649,6 +675,7 @@ Result decode_any(const uint8_t* p, size_t n)
 	case CKSLINE: { CksLine m; return decode(p, n, m); }
 	case END: { End m; return decode(p, n, m); }
 	case BYE: { Bye m; return decode(p, n, m); }
+	case SAVE: { SavePart m; return decode(p, n, m); }
 	case CHUNK: return (n >= kHeader + 2 && n <= kHeader + 2 + kChunkBytes && p[kHeader + 1] >= 2 && p[kHeader + 1] <= kMaxChunks &&
 	                    p[kHeader] < p[kHeader + 1]) ? Result::Ok : Result::Malformed;
 	case INPUT: { InputPkt m; return decode(p, n, m); }

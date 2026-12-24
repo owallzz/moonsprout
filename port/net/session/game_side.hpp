@@ -75,6 +75,7 @@ public:
 	bool waiting(uint32_t& tick, int64_t& sinceNs, bool& loading) const;
 	// Dropped seats (from DROP): seat -> effective tick.
 	const std::map<int, uint32_t>& drops() const { return m_drops; }
+	uint8_t config_mask() const { return m_link.config.slotMask; } // the seats of the session's start
 
 private:
 	void push(const G2N& g);
@@ -83,7 +84,7 @@ private:
 	bool m_started = false;
 	bool m_ended   = false;
 	struct B {
-		uint8_t mask;
+		uint8_t mask, gone;
 		Input seat[kMaxSeats];
 	};
 	std::unordered_map<uint32_t, B> m_bundles;
@@ -101,6 +102,7 @@ private:
 	int64_t m_waitSince = 0;
 	bool m_waitLoading = false;
 	std::map<int, uint32_t> m_drops;
+	uint8_t m_gone = 0; // seats dropped by the tick take() is at
 	std::vector<G2N> m_backlog; // G2N messages the full ring did not take
 	uint32_t m_preTick = 0;
 	int64_t m_preNs    = 0;

@@ -15,6 +15,7 @@
 
 #include <aurora/card.h>
 #include <p2_net.h>
+#include <p2_online.hpp>
 #include <aurora/lib/window.hpp>
 #include <borealis/file_select.hpp>
 #include <borealis/io.hpp>
@@ -34,6 +35,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -1102,4 +1104,107 @@ bool saves_restart_pending() {
     return sRestartPending;
 }
 
+// ---- Online co-op story (p2_online.hpp, docs/COOP_STORY.md) ----
+
+namespace {
+
+constexpr const char* kStorySaveName = "Pikmin2_SaveData"; // the game's own file name
+
+std::mutex sStoryMutex;
+std::optional<Storage> sStoryReal; // host: where its own save lives, taken before the switch
+fs::path sStoryCard;               // this session's card
+Bytes sStoryLast;                  // host: what its own save holds
+bool sStoryBackedUp = false;
+
+std::optional<Bytes> find_story_save(const Storage& storage, Status& status) {
+    const auto list = list_saves(storage);
+    status = list.status;
+    for (const auto& file : list.files) {
+        if (file.fileName == kStorySaveName) {
+            auto bytes = read_save(storage, file);
+            if (!bytes) {
+                status = fail("Your save file couldn't be read.");
+            }
+            return bytes;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+bool story_save_read(Bytes& gci, std::string& err) {
+    Status status;
+    auto bytes = find_story_save(active_storage(), status);
+    if (!status) {
+        err = status.message;
+        return false;
+    }
+    gci = bytes ? std::move(*bytes) : Bytes{};
+    return true;
+}
+
+bool story_card_mount(std::span<const uint8_t> gci, bool host) {
+    const std::lock_guard lock(sStoryMutex);
+    if (host) {
+        sStoryReal = active_storage();
+        sStoryLast.assign(gci.begin(), gci.end());
+    }
+    sStoryCard = data_dir() / "net" / "story-card";
+    std::error_code ec;
+    fs::remove_all(sStoryCard, ec); // the copy of an earlier session
+    fs::create_directories(sStoryCard, ec);
+    if (ec) {
+        return false;
+    }
+    if (!gci.empty()) {
+        const auto file = parse_gci(gci);
+        if (!file || !file->ours() || file->fileName != kStorySaveName) {
+            return false; // sent by another player: nothing but a Pikmin 2 save goes on the card
+        }
+        if (!write_file(sStoryCard / file->gci_name(), gci)) {
+            return false;
+        }
+    }
+    const std::string path = borealis::io::fs_path_to_string(sStoryCard);
+    return aurora_card_mount_folder(0, path.c_str(), kGame, kMaker);
+}
+
+void story_card_written() {
+    const std::lock_guard lock(sStoryMutex);
+    if (!sStoryReal) {
+        return;
+    }
+    Status status;
+    const auto bytes = find_story_save({AURORA_CARD_GCI_DIRECTORY, sStoryCard, true}, status);
+    if (!bytes || *bytes == sStoryLast) {
+        return;
+    }
+    if (!sStoryBackedUp) {
+        status = create_backup(*sStoryReal, true, "Before an online co-op story");
+        if (!status) {
+            std::fprintf(stderr, "mppm: net: story save not copied, the backup failed: %s\n", status.message.c_str());
+            return;
+        }
+        sStoryBackedUp = true;
+    }
+    status = install_gci(*sStoryReal, *bytes);
+    if (!status) {
+        std::fprintf(stderr, "mppm: net: story save not copied: %s\n", status.message.c_str());
+        return; // tried again after the next command
+    }
+    sStoryLast = *bytes;
+    std::fprintf(stderr, "mppm: net: story saved to %s\n", borealis::io::fs_path_to_string(sStoryReal->path).c_str());
+}
+
 } // namespace mppm::ui
+
+bool p2_launcher_coop_save_read(std::vector<uint8_t>& gci, std::string& err) {
+    return mppm::ui::story_save_read(gci, err);
+}
+
+extern "C" int p2_launcher_coop_card_mount(const uint8_t* gci, size_t size, int host) {
+    return mppm::ui::story_card_mount({gci, size}, host != 0) ? 1 : 0;
+}
+
+extern "C" void p2_launcher_coop_card_written(void) { mppm::ui::story_card_written(); }

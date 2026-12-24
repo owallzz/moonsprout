@@ -40,6 +40,7 @@ void GameSide::poll()
 		case N2G::Bundle: {
 			B b;
 			b.mask = m.mask;
+			b.gone = m.gone;
 			std::memcpy(b.seat, m.seat, sizeof(b.seat));
 			m_bundles[m.tick] = b;
 			break;
@@ -106,7 +107,10 @@ bool GameSide::take(uint32_t tick, Input out[kMaxSeats], uint8_t& mask)
 {
 	auto it = m_bundles.find(tick);
 	if (it == m_bundles.end()) return false;
+	m_gone |= it->second.gone;
 	mask = it->second.mask;
+	// A battle needs its captain to stay; the story goes back to one player when the pad is gone.
+	if (m_link.config.mode == Mode::Story) mask &= (uint8_t)~m_gone;
 	std::memcpy(out, it->second.seat, sizeof(Input) * kMaxSeats);
 	m_bundles.erase(it);
 	if (tick % 256 == 0) {

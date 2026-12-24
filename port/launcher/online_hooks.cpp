@@ -153,6 +153,8 @@ const char* mode_label(online::Mode mode) {
         return "Battle 2 vs 2";
     case online::Mode::Challenge:
         return "Challenge";
+    case online::Mode::Story:
+        return "Co-op story";
     }
     return "Battle";
 }
@@ -162,6 +164,9 @@ void refresh_arenas() {
 }
 
 int stage_count(online::Mode mode) {
+    if (mode == online::Mode::Story) {
+        return 1; // the host picks a save in the game
+    }
     return mode == online::Mode::Challenge ? 30 : kDiscStages + static_cast<int>(arenas().size());
 }
 
@@ -177,6 +182,9 @@ std::string handicap_label(int value) {
 }
 
 std::string config_line(const online::Config& config) {
+    if (config.mode == online::Mode::Story) {
+        return mode_label(config.mode);
+    }
     return fmt::format("{} {} {}", mode_label(config.mode), kDot, stage_label(config.mode, config.stage));
 }
 

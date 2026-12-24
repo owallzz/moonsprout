@@ -427,7 +427,7 @@ void Obj::changePelletColor()
 				}
 
 				if (nextColor == colorCap) {
-					nextColor = PELCOLOR_RED;
+					nextColor = PELCOLOR_RED; PC_ONLY(break;) // PC: with no Pikmin met yet this went on forever
 				}
 			}
 

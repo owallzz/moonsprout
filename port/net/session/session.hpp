@@ -29,6 +29,8 @@ bool started();                  // START applied on the game thread
 bool in_session();               // started and p2_net_session_begin ran
 const SessionConfig& config();
 int local_seat();                // -1 spectator (or no session)
+bool is_host();                  // this machine hosts the started session (its save advances in story mode)
+std::vector<uint8_t> take_save();// Mode::Story: the host's save file from START, once
 std::string code();              // "ABCD-EFGH", "local" for the test bots
 bool ready(uint32_t tick);       // GameSide::ready
 bool over(uint32_t tick);        // the session cannot deliver `tick` any more

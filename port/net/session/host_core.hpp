@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -40,6 +41,9 @@ struct HostParams {
 	uint8_t tickOrder    = 1;
 	float simK           = 3.6f;
 	int initialDelay     = 0;      // 0 = from the measured paths (2 when unknown)
+	// Mode::Story: reads the host's save file when the game starts (empty = there is none). False and a
+	// sentence for the host when it cannot be read; the game does not start then.
+	std::function<bool(std::vector<uint8_t>& gci, std::string& err)> loadSave;
 };
 
 class HostCore {

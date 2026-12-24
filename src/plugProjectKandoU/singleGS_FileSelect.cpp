@@ -43,7 +43,7 @@ void FileState::init(SingleGameSection* section, StateArg* arg)
 	section->mWipeInFader->start(1.0f);
 	section->refreshHIO();
 	Screen::gGame2DMgr->mScreenMgr->reset();
-	sys->setFrameRate(1);
+	sys->setFrameRate(PC_SWITCH(p2_net_story() ? 2 : 1, 1)); PC_ONLY(p2_net_story_card();) // an online session has one tick rate
 	playData->mDeadNaviID.typeView = 0;
 }
 
@@ -84,7 +84,7 @@ void FileState::exec(SingleGameSection* game)
 		mFSMgr->start();
 		mIsNotInitialized = false;
 
-	} else if (mMainHeap) { PC_ONLY(if (p2_story_file_inject(game, this)) { return; })
+	} else if (mMainHeap) { PC_ONLY(p2_net_story_begin(); if (p2_story_file_inject(game, this)) { return; })
 #if defined(VERSION_JP)
 		if (gGameConfig.mParms.mE3version.mData) {
 			playData->reset();
@@ -135,6 +135,16 @@ void FileState::startGame(SingleGameSection* game)
 
 	switch (saveFlag) {
 	case STORYSAVE_NewFile: {
+#if TARGET_PC
+		if (p2_net_story()) { // the opening video plays at each machine's own speed: go where MovieState goes after it
+			game->mDisplayWiper = game->mWipeInFader;
+			game->mWipeInFader->start(4.0f);
+			game->mCurrentCourseInfo = stageList->getCourseInfo(0);
+			LoadArg arg(MapEnter_NewGame, false, true, false);
+			transit(game, SGS_Load, &arg);
+			break;
+		}
+#endif
 		MovieArg arg(THPPlayer::OPENING_GameStart);
 		transit(game, SGS_Movie, &arg);
 		break;

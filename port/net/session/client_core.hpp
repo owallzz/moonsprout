@@ -92,6 +92,7 @@ private:
 	bool m_hostGone   = false;
 	bool m_spectator  = false;
 	SessionConfig m_cfg;
+	std::vector<uint8_t> m_save; // Mode::Story: the host's save so far
 	wire::Lobby m_lobby;
 	int m_seat        = -1;
 	int64_t m_reqAt   = 0;

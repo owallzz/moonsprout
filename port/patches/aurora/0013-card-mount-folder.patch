@@ -1,0 +1,39 @@
+diff --git a/include/aurora/card.h b/include/aurora/card.h
+--- a/include/aurora/card.h
++++ b/include/aurora/card.h
+@@ -37,6 +37,9 @@
+ /** Closes and reopens a mounted channel so external filesystem changes are discovered. */
+ bool aurora_card_remount(s32 channel);
+ 
++/** After CARDInit: puts another card in `channel`, a GCI folder at exactly `path` (UTF-8), created when missing. */
++bool aurora_card_mount_folder(s32 channel, const char* path, const char* game, const char* maker);
++
+ /** Calls visit for each filename matching game and maker. Returns false if the image cannot be read. */
+ bool aurora_card_raw_list(const char* imagePath, const char* game, const char* maker,
+                           void (*visit)(const char* fileName, void* userData), void* userData);
+diff --git a/lib/dolphin/card.cpp b/lib/dolphin/card.cpp
+--- a/lib/dolphin/card.cpp
++++ b/lib/dolphin/card.cpp
+@@ -128,6 +128,22 @@
+     return false;
+   }
+   CardChannels[channel]->close();
++  return CardChannels[channel]->open(cardPaths[channel]);
++}
++
++bool aurora_card_mount_folder(const s32 channel, const char* path, const char* game, const char* maker) {
++  if (!Initialized || channel < 0 || channel >= static_cast<s32>(CardChannels.size()) || path == nullptr) {
++    return false;
++  }
++  if (CardChannels[channel] != nullptr) {
++    CardChannels[channel]->close();
++  }
++  SelectedFileType = CARD_GCIFOLDER;
++  cardPaths[channel] = aurora::io::fs_path_from_string(path);
++  CardChannels[channel] = std::make_unique<aurora::card::CardGciFolder>();
++  CardChannels[channel]->InitCard(game, maker);
++  std::error_code ec;
++  std::filesystem::create_directories(cardPaths[channel], ec);
+   return CardChannels[channel]->open(cardPaths[channel]);
+ }
+ 

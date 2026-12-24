@@ -117,8 +117,9 @@ Every datagram starts with an 8-byte header: `u8 0xB5`, `u8 version 1`, `u8 type
 `u32 sessionTag` (0 before START; a datagram with another session's tag is dropped silently).
 Little-endian; ENet carries the length; u32 microsecond fields wrap (differences are `int32`).
 
-The session protocol (`wire::kProto`, in HELLO) is **2**. Protocol 1 had 8-byte inputs, without pointer
-aim. The host refuses another protocol with REJECT reason 1 ("This game uses another version of the
+The session protocol (`wire::kProto`, in HELLO) is **4**. Protocol 1 had 8-byte inputs, without pointer
+aim; 3 is the rules byte of the battle rule sets; 4 added co-op story (mode 3), SAVE and the save's size and
+hash in START. The host refuses another protocol with REJECT reason 1 ("This game uses another version of the
 online protocol."); the header version stays 1 so that both sides can still read HELLO and REJECT.
 
 An **input** is 10 bytes: `u16 buttons`, `s8 stickX, stickY, substickX, substickY`, `u8 triggerL,
@@ -135,7 +136,7 @@ Control channel (reliable, ordered):
 | 3 | REJECT | host -> client | `u8 reason` (1 protocol, 2 auth, 3 full, 4 banned, 5 started), `u16 len` + text (<= 200) |
 | 4 | LOBBY | host -> all | `u32 generation`, `u8 phase`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 handicap[2]`, `u8 count`, per member `u32 id`, `u8 slot` (255 none), `u8 flags` (ready, spectator, contentOk, host, connected), `u16 pingMs`, `u8 delay`, `u8 link`, `u8 len` + name (as in HELLO), `u8 len` + note (<= 120 bytes) |
 | 5 | REQ | client -> host | `u8 what` (1 seat, 2 ready, 3 leave), `i8 value` |
-| 6 | START | host -> all | SessionConfig: `u32 sessionTag`, `u32 seed`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 slotMask`, `u32 slotMember[4]`, `u8 handicap[2]`, `u8 tickOrder`, `f32 simK`, `u16 cksInterval`, `u8 maxDelay`, `u32 syncedHash`, `u16 len` + Synced JSON (<= 2048), `u8 build[32]`, `u8 content[32]`, `u16 len` + mods |
+| 6 | START | host -> all | SessionConfig: `u32 sessionTag`, `u32 seed`, `u8 mode`, `u8 stage`, `u8 seats`, `u8 slotMask`, `u32 slotMember[4]`, `u8 handicap[2]`, `u8 tickOrder`, `f32 simK`, `u16 cksInterval`, `u8 maxDelay`, `u32 syncedHash`, `u16 len` + Synced JSON (<= 2048), `u8 build[32]`, `u8 content[32]`, `u16 len` + mods, `u32 saveBytes`, `u32 saveHash` (FNV-1a; both 0 except in co-op story) |
 | 7 | RELEASE | host -> all | `u32 barrierTick`, `u16 count`, `u64 releaseHostNs` |
 | 8 | DROP | host -> all | `u8 slot`, `u32 effectiveTick`, `u8 reason` (1 left, 2 timeout, 3 kicked, 4 by host) |
 | 9 | DESYNC | host -> all | `u32 tick`, `u8 slot` (255 spectator), `u32 hostTotal`, `u32 peerTotal` |
@@ -143,6 +144,7 @@ Control channel (reliable, ordered):
 | 11 | END | host -> all | `u8 reason` (end reason), `u16 len` + text |
 | 12 | BYE | any | `u8 reason` (1 left, 2 done, 3 error, 4 desync) |
 | 13 | CHUNK | any | `u8 index`, `u8 count` (2..16), up to 1000 bytes: a control message above 1100 bytes in parts (the transport caps a datagram at 1200 bytes; START with a long Synced or mod list and a full LOBBY can be longer). The receiving endpoint reassembles it before the core sees it. |
+| 14 | SAVE | host -> all | `u32 total` (<= 512 KB), `u32 offset`, `u16 len`, 1..1000 bytes: the host's save file, in order, right before START of a co-op story. A client whose bytes do not match START's size and hash ends the session. |
 
 Input channel (unreliable, unsequenced, flushed at once; the newest packet goes again 16.7 ms later,
 and one goes at least every 33 ms):
@@ -308,7 +310,8 @@ A client with no connection after 15 s ends ("Couldn't connect to the host.", ex
   barrier): E = max(highest contiguous tag of the seat, newest complete bundle) + 1; bundles from E on
   carry neutral input for the seat; DROP to all and a drop notice event in bundle E;
   `mppm: net: drop slot=<s> tick=<E> reason=left|timeout|kicked|host`. The dropped machine, if it
-  still runs, ends (exit 8).
+  still runs, ends (exit 8). In co-op story the seat also leaves the input mask from E on, so its pad reads
+  as unplugged and the game goes back to one player ([COOP_STORY.md](../COOP_STORY.md)).
 - **Stuck games** (fix round 2). The net thread keeps sending keepalive INPUTs (count 0) while its game
   thread hangs, sits on the crash screen or never reaches the inject, so packets prove nothing; the host
   judges progress (`HostCore::check_stuck`, every pass): mid-match, a seat whose input the host's own

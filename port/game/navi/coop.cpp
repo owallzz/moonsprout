@@ -59,7 +59,7 @@ void update_active()
 	} else if (sPadGone < kPadGoneTicks) {
 		sPadGone++;
 	}
-	sActive = gP2Config.coopStory != 0 && sPadGone < kPadGoneTicks;
+	sActive = (gP2Config.coopStory != 0 || p2_net_story()) && sPadGone < kPadGoneTicks;
 }
 
 bool playing(Game::SingleGameSection* section)

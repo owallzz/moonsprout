@@ -34,7 +34,7 @@ uint32_t sMatchIndex = 0;
 
 // A direct boot is wanted: a VS stage or a Challenge course (harness flag, replay header or START).
 // Story smoke test (port/game/story): MPPM_STORY_TEST leaves the title for Story the same way.
-bool boot_wanted() { return p2_net_vs_stage() >= 0 || p2_net_ch_stage() >= 0 || p2_story_active(); }
+bool boot_wanted() { return p2_net_vs_stage() >= 0 || p2_net_ch_stage() >= 0 || p2_net_story() || (p2_story_active() && !p2_net_waiting_for_start()); }
 
 bool title_exit_due()
 {
