@@ -38,7 +38,7 @@ echo
 if [ -f "$dist/Moonsprout-$version-android-arm64.apk" ]; then
     echo "### Android (arm64, Android 10 or newer, Vulkan 1.1)"
     link "APK" "Moonsprout-$version-android-arm64.apk"
-    echo "Touch controls for gameplay are not in yet: play with a controller."
+    echo "Play with a controller or the on-screen touch controls."
     echo
 fi
 if [[ "$tag" == *-* ]]; then
