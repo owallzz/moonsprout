@@ -24,6 +24,18 @@
 // by <name>: captain health X -> Y`). For checking mods that change enemies, such as Hard Mode. Use at
 // least 200 MPPM_STORY_TICKS with it: leaving the last floor sooner after the hit stops the game.
 //
+// MPPM_STORY_COOP=1 connects player 2 (turn game.coopStory on as well) and checks co-op story: the
+// screen has to split on every area and floor, and player 2's stick has to move Louie and not Olimar.
+// MPPM_STORY_COOP=<reads> also disconnects player 2 that many reads into each area or floor and
+// checks that the screen goes back to one player. Lines start with `mppm: story: coop`.
+// With area:C:enter each captain gets ten Pikmin and both walk in through the entrance's own menu,
+// opened by player 2. MPPM_STORY_COOP_DO=<what>, with area:C, does one thing once player 2 has moved:
+//   pause    player 2 opens the pause menu with START and closes it again
+//   down0    Olimar is knocked out: player 2 keeps Louie on the whole screen (down1: the reverse)
+//   onion    player 2 puts Pikmin from Louie's squad into an Onion through its menu
+//   sunset   the day ends, through to the results screen
+// MPPM_STORY_DAY1=1, with area:0, starts a new story on its first day instead of the development save.
+//
 // The run ends with one line, `mppm: story: RESULT <target> PASS|FAIL <detail>`, and exit code 0
 // (PASS) or 10 (FAIL: the expected state never came, or the game left it early). A crash ends the
 // run as any other crash does (abort, or exit 5 under --headless-ticks). Each state change is
@@ -40,6 +52,12 @@
 #include "Iterator.h"
 #include "Game/Piki.h"
 #include "Game/EnemyBase.h"
+#include "Game/Interaction.h"
+#include "Game/Entities/ItemOnyon.h"
+#include "Game/NaviState.h"
+#include "Game/PikiState.h"
+#include "Game/GameStat.h"
+#include "PikiAI.h"
 #include "Game/EnemyFunc.h"
 #include "Game/generalEnemyMgr.h"
 #include "Game/Navi.h"
@@ -94,6 +112,9 @@ bool sEnteredCave  = false; // area:C:enter reached the cave
 int sLastZukanId   = -1;
 int sZukanSeen     = 0;
 int sLastEnding    = -1;
+
+int sCoopEntering = 0;  // Pikmin in both squads when the menu opened
+long sCoopArrived = -1; // the read both captains were put at the cave entrance
 
 const char* state_name(int id)
 {
@@ -265,36 +286,215 @@ void log_enemies()
 	fflush(stdout);
 }
 
-// ---- per-target drivers, once per pad read -------------------------------------------------------
+// MPPM_STORY_COOP: see the top of the file. Runs before the target's driver.
+bool sCoopSplit = false; // the split came up on this area or floor
+bool sCoopMoved = false; // player 2's stick moved Louie
+bool sCoopLeft  = false; // the split went away after player 2 left
 
-void drive_area(Game::SingleGameSection* game, int state, PADStatus* st)
+long coop_reads()
 {
-	if (state == Game::SingleGame::SGS_DayEnd || state == Game::SingleGame::SGS_MainResult) {
-		finish(false, "the day ended early (state %s)", state_name(state));
-	}
-	if (!sEnteredCave && state == Game::SingleGame::SGS_Game) {
-		if (sWaitFor != nullptr && strcmp(sWaitFor, "the area") == 0) sWaitFor = nullptr;
-		if (sInState % 90 == 30) press(st, PAD_BUTTON_A); // through any message box
-		if (sInState < sTicks || movie_busy() || sActionTaken) return;
-		if (!sTarget.enter) finish(true, "played %ld reads in course %d", sTicks, sTarget.course);
-		Game::ItemCave::Item* cave = first_item<Game::ItemCave::Item>(Game::ItemCave::mgr);
-		if (cave == nullptr) finish(false, "no cave entrance in course %d", sTarget.course);
-		printf("mppm: story: entering cave %s from course %d\n", cave->mCaveID.getStr(), sTarget.course);
-		fflush(stdout);
-		sActionTaken       = true;
-		game->mCurrentCave = cave; // what openCaveInMenu sets; the cave-in movie starts from it
-		game->goCave(cave);
-		wait_for("the cave");
-		return;
-	}
-	if (state == Game::SingleGame::SGS_Cave) {
-		if (!sEnteredCave) {
-			sEnteredCave = true;
-			sWaitFor     = nullptr;
-		}
-		if (sInState >= sTicks / 2) finish(true, "played course %d and entered cave %s", sTarget.course, game->mCaveID.getStr());
-	}
+	static const long reads = env_long("MPPM_STORY_COOP", 0);
+	return reads;
 }
+
+void drive_coop(int state, PADStatus* st)
+{
+	const long reads = coop_reads();
+	if (reads <= 0) return;
+	const bool playing = state == Game::SingleGame::SGS_Game || state == Game::SingleGame::SGS_Cave;
+	const bool leaves  = reads > 1 && playing && sInState >= reads;
+	if (!leaves) {
+		st[1].err = PAD_ERR_NONE;
+	} else {
+		memset(&st[1], 0, sizeof(st[1]));
+		st[1].err = PAD_ERR_NO_CONTROLLER;
+	}
+	if (!playing || Game::naviMgr == nullptr) return;
+	Game::Navi* olimar = Game::naviMgr->getAt(0);
+	Game::Navi* louie  = Game::naviMgr->getAt(1);
+	if (olimar == nullptr || louie == nullptr) return;
+
+	static Vector3f sFrom[2];
+	static long sStart = -1; // sInState when the stick was first pushed
+	if (sInState <= 1) {
+		sCoopSplit = sCoopMoved = sCoopLeft = false;
+		sStart = -1;
+	}
+	if (gP2CoopSplit && !sCoopSplit) {
+		sCoopSplit = true;
+		printf("mppm: story: coop split at read %ld, controllers %d %d\n", sInState, olimar->mController1 != nullptr,
+		       louie->mController1 != nullptr);
+	}
+	if (gP2CoopSplit && !leaves && !movie_busy() && !sCoopMoved) {
+		if (sStart < 0) {
+			sStart   = sInState;
+			sFrom[0] = olimar->getPosition();
+			sFrom[1] = louie->getPosition();
+		}
+		const long t  = sInState - sStart;
+		st[1].stickY  = (t / 40) % 2 ? -90 : 90; // there and back, so a wall behind them does not matter
+		Vector3f now0 = olimar->getPosition();
+		Vector3f now1 = louie->getPosition();
+		const f32 d0  = sFrom[0].distance(now0);
+		const f32 d1  = sFrom[1].distance(now1);
+		if (d1 > 30.0f) {
+			sCoopMoved = true;
+			printf("mppm: story: coop player 2 moved Louie %.1f (Olimar %.1f)\n", d1, d0);
+			if (d0 > 15.0f) finish(false, "player 2's stick moved Olimar %.1f", d0);
+		}
+	}
+	if (leaves && sCoopSplit && !sCoopLeft && !gP2CoopSplit && !movie_busy()) {
+		sCoopLeft = true;
+		printf("mppm: story: coop back to one player at read %ld, controllers %d %d\n", sInState, olimar->mController1 != nullptr,
+		       louie->mController1 != nullptr);
+	}
+	fflush(stdout);
+}
+
+// MPPM_STORY_COOP_DO: true while it is busy (the area must not end yet).
+bool drive_coop_action(Game::SingleGameSection* game, PADStatus* st)
+{
+	static const char* const what = getenv("MPPM_STORY_COOP_DO");
+	static long step              = 0; // reads since it began
+	static bool done              = false;
+	if (coop_reads() <= 0 || what == nullptr || done) return false;
+	if (step == 0 && (!sCoopMoved || movie_busy() || !gP2CoopSplit)) return true;
+	step++;
+	if (step > sTimeout) finish(false, "co-op action %s never finished", what);
+	Game::Navi* olimar = Game::naviMgr->getAt(0);
+	Game::Navi* louie  = Game::naviMgr->getAt(1);
+	if (strcmp(what, "pause") == 0) {
+		if (step == 30) st[1].button |= PAD_BUTTON_START;
+		// The menu loads in real time, so closing it is tried until it has opened far enough.
+		if (step >= 200 && step % 40 == 0 && Game::gameSystem->paused()) st[1].button |= PAD_BUTTON_START;
+		if (step == 150 && !Game::gameSystem->paused()) finish(false, "player 2's START did not pause");
+		if (step > 200 && step % 40 == 39 && !Game::gameSystem->paused()) {
+			if (!gP2CoopSplit) finish(false, "the split did not survive the pause menu");
+			done = true;
+		}
+	} else if (strncmp(what, "down", 4) == 0) {
+		const int down = what[4] == '1' ? 1 : 0;
+		if (step == 1) Game::naviMgr->getAt(down)->addDamage(1.0e6f, true);
+		if (step > 60 && !movie_busy() && !gP2CoopSplit) {
+			Game::Navi* up    = down ? olimar : louie;
+			Controller* owner = down ? game->mControllerP1 : game->mControllerP2;
+			if (up->mController1 != owner) return true; // the camera is still moving over
+			if (Game::naviMgr->getAt(down)->mController1 != nullptr) finish(false, "the captain who is down has a controller");
+			done = true;
+		}
+	} else if (strcmp(what, "onion") == 0) {
+		static int stored = 0;
+		if (step == 1) {
+			Iterator<Game::Piki> it(Game::pikiMgr);
+			CI_LOOP(it)
+			{
+				Game::InteractFue call(louie, false, true);
+				if ((*it)->isAlive() && (*it)->getKind() == Game::Red) (*it)->stimulate(call);
+			}
+		}
+		if (step == 90) {
+			stored = Game::playData->mPikiContainer.getColorSum(Game::Red);
+			Game::NaviContainerArg arg(Game::ItemOnyon::mgr->getOnyon(ONYON_TYPE_RED));
+			louie->mFsm->transit(louie, Game::NSID_Container, &arg);
+			if (!Game::gameSystem->mIsFrozen) finish(false, "the Onion menu did not open");
+		}
+		// Hold the stick up (into the Onion), then confirm; the menu loads in real time, so go round again.
+		if (step > 90 && Game::gameSystem->mIsFrozen) {
+			if (step % 200 < 150) st[1].stickY = 100;
+			if (step % 200 == 180) st[1].button |= PAD_BUTTON_A;
+		}
+		if (step > 200 && !Game::gameSystem->mIsFrozen && Game::playData->mPikiContainer.getColorSum(Game::Red) > stored) done = true;
+	} else if (strcmp(what, "sunset") == 0) {
+		if (step == 1) Game::gameSystem->mTimeMgr->setEndTime();
+		if (step == 2) Game::gameSystem->mTimeMgr->mCurrentTimeOfDay += 0.01f;
+	} else {
+		finish(false, "bad MPPM_STORY_COOP_DO '%s'", what);
+	}
+	if (done) {
+		printf("mppm: story: coop action %s done after %ld reads\n", what, step);
+		fflush(stdout);
+	}
+	return !done;
+}
+
+// area:C:enter in co-op: ten Pikmin for each captain, both at the entrance, and the entrance's menu.
+// Returns true once the menu is open: called Pikmin take a moment to join.
+bool coop_enter_cave(Game::SingleGameSection* game, Game::ItemCave::Item* cave)
+{
+	static int given[2] = { 0, 0 };
+	static long called  = -1;
+	if (called < 0) {
+		called = sInState;
+		Iterator<Game::Piki> it(Game::pikiMgr);
+		CI_LOOP(it)
+		{
+			Game::Piki* piki = *it;
+			const int to     = given[0] < 10 ? 0 : 1;
+			if (!piki->isAlive() || given[to] >= 10) continue;
+			Game::InteractFue call(Game::naviMgr->getAt(to), false, true);
+			piki->stimulate(call);
+			if (piki->mNavi == Game::naviMgr->getAt(to)) given[to]++;
+		}
+	}
+	if (sInState - called < 70) return false; // clear of player 1's A press in drive_area
+	if (sCoopArrived >= 0) {
+		// Seeing a cave for the first time plays a scene; the squads have to come through it.
+		if (movie_busy() || !gP2CoopSplit) sCoopArrived = sInState;
+		if (sInState - sCoopArrived < 60) return false;
+	} else {
+		sCoopArrived = sInState;
+		Vector3f pos = cave->getPosition();
+		pos.x += 60.0f;
+		Game::naviMgr->getAt(0)->setPosition(pos, false);
+		pos.x += 30.0f;
+		Game::naviMgr->getAt(1)->setPosition(pos, false);
+		// Their squads with them: Pikmin left far behind drop out.
+		Iterator<Game::Piki> squad(Game::pikiMgr);
+		CI_LOOP(squad)
+		{
+			Game::Piki* piki = *squad;
+			if (!piki->isAlive() || piki->getCurrActionID() != PikiAI::ACT_Formation || piki->mNavi == nullptr) continue;
+			Vector3f by = piki->mNavi->getPosition();
+			by.x += 20.0f;
+			piki->setPosition(by, false);
+		}
+		return false;
+	}
+	p2_coop_menu_from(NAVIID_Louie);
+	game->openCaveInMenu(cave, NAVIID_Louie);
+	int entering  = 0;
+	int squads[2] = { 0, 0 }; // now: a few may have dropped out on the way
+	Iterator<Game::Piki> it2(Game::pikiMgr);
+	CI_LOOP(it2)
+	{
+		Game::Piki* piki = *it2;
+		if (!piki->isAlive()) continue;
+		if (piki->isFPFlag(Game::FPFLAGS_PikiEnteringCave)) entering++;
+		const int id = piki->getStateID();
+		if (piki->getCurrActionID() == PikiAI::ACT_Formation && piki->mNavi != nullptr && id != Game::PIKISTATE_Flying
+		    && id != Game::PIKISTATE_HipDrop) {
+			squads[piki->mNavi->mNaviIndex]++;
+		}
+	}
+	printf("mppm: story: coop squads %d and %d, %d Pikmin enter the cave\n", squads[0], squads[1], entering);
+	fflush(stdout);
+	if (squads[0] == 0 || squads[1] == 0) finish(false, "a captain lost their squad on the way (%d, %d)", squads[0], squads[1]);
+	if (entering != squads[0] + squads[1]) finish(false, "the partner's squad was left behind");
+	sCoopEntering = entering;
+	return true;
+}
+
+// Called when an area or floor has been played for its ticks.
+void check_coop()
+{
+	const long reads = coop_reads();
+	if (reads <= 0) return;
+	if (!sCoopSplit) finish(false, "co-op never split the screen");
+	if (!sCoopMoved) finish(false, "player 2's stick never moved Louie");
+	if (reads > 1 && !sCoopLeft) finish(false, "still split after player 2 left");
+}
+
+// ---- per-target drivers, once per pad read -------------------------------------------------------
 
 // The demo (movie) last seen playing, so that an early exit says why (s05_pikminzero extinction,
 // s03_orimadown captain down, s0B_cv_escape escape, ...).
@@ -309,6 +509,68 @@ void note_movie()
 	snprintf(sLastMovie, sizeof(sLastMovie), "%s", name);
 	printf("mppm: story: movie %s\n", sLastMovie);
 	fflush(stdout);
+}
+
+void drive_area(Game::SingleGameSection* game, int state, PADStatus* st)
+{
+	const char* action = getenv("MPPM_STORY_COOP_DO");
+	if (action != nullptr && strcmp(action, "sunset") == 0 && coop_reads() > 0
+	    && (state == Game::SingleGame::SGS_DayEnd || state == Game::SingleGame::SGS_MainResult)) {
+		note_movie();
+		if (state == Game::SingleGame::SGS_MainResult && sInState >= 60) {
+			if (gP2CoopSplit) finish(false, "still split on the results screen");
+			finish(true, "the day ended in co-op");
+		}
+		return;
+	}
+	if (state == Game::SingleGame::SGS_DayEnd || state == Game::SingleGame::SGS_MainResult) {
+		finish(false, "the day ended early (state %s)", state_name(state));
+	}
+	note_movie();
+	if (!sEnteredCave && state == Game::SingleGame::SGS_Game) {
+		if (sWaitFor != nullptr && strcmp(sWaitFor, "the area") == 0) sWaitFor = nullptr;
+		if (coop_reads() > 0 && sActionTaken) {
+			// The entrance's menu belongs to player 2, who opened it.
+			if (sInState % 60 == 30) st[1].button |= PAD_BUTTON_A;
+			return;
+		}
+		if (drive_coop_action(game, st)) return;
+		if (sInState % 90 == 30 && (sCoopArrived < 0 || movie_busy())) press(st, PAD_BUTTON_A); // through any message box
+		if (sInState < sTicks || movie_busy() || sActionTaken) return;
+		// The scenes of a first day can outlast the ticks; player 2 still gets time to move.
+		if (coop_reads() > 0 && !sCoopMoved && sInState < sTimeout) return;
+		check_coop();
+		if (!sTarget.enter) finish(true, "played %ld reads in course %d", sTicks, sTarget.course);
+		Game::ItemCave::Item* cave = first_item<Game::ItemCave::Item>(Game::ItemCave::mgr);
+		if (cave == nullptr) finish(false, "no cave entrance in course %d", sTarget.course);
+		if (coop_reads() > 0 && !coop_enter_cave(game, cave)) return;
+		printf("mppm: story: entering cave %s from course %d\n", cave->mCaveID.getStr(), sTarget.course);
+		fflush(stdout);
+		sActionTaken       = true;
+		if (coop_reads() > 0) {
+			wait_for("the cave");
+			return;
+		}
+		game->mCurrentCave = cave; // what openCaveInMenu sets; the cave-in movie starts from it
+		game->goCave(cave);
+		wait_for("the cave");
+		return;
+	}
+	if (state == Game::SingleGame::SGS_Cave) {
+		if (!sEnteredCave) {
+			sEnteredCave = true;
+			sWaitFor     = nullptr;
+			const int inside = Game::GameStat::getMapPikmins(Game::AllPikminCalcs);
+			printf("mppm: story: %d Pikmin in the cave, captains' health %.0f %.0f\n", inside, Game::naviMgr->getAt(0)->mHealth,
+			       Game::naviMgr->getAt(1)->mHealth);
+			fflush(stdout);
+			if (coop_reads() > 0 && inside != sCoopEntering) finish(false, "%d Pikmin came into the cave, not %d", inside, sCoopEntering);
+		}
+		if (sInState % 90 == 30) press(st, PAD_BUTTON_A);
+		// Co-op: the floor's opening scene plays full screen first.
+		if (coop_reads() > 0 && sInState < sTicks * 3 && (movie_busy() || !sCoopMoved || (coop_reads() > 1 && !sCoopLeft))) return;
+		if (sInState >= sTicks / 2) check_coop(), finish(true, "played course %d and entered cave %s", sTarget.course, game->mCaveID.getStr());
+	}
 }
 
 void drive_cave(Game::SingleGameSection* game, int state, PADStatus* st)
@@ -337,6 +599,7 @@ void drive_cave(Game::SingleGameSection* game, int state, PADStatus* st)
 	}
 	if (sInState % 90 == 30) press(st, PAD_BUTTON_A);
 	if (sInState < sTicks || sActionTaken || movie_busy()) return;
+	check_coop();
 
 	sFloorsDone = floor + 1;
 	if (floor < sFloorMax - 1) {
@@ -464,10 +727,11 @@ extern "C" int p2_story_file_inject(void* sectionPtr, void* statePtr)
 	// A development save: every course open, every cutscene seen, every Pikmin type known, 40 of each
 	// (flowered) in the Onions so that a day never starts in extinction.
 	Game::playData->reset();
-	Game::playData->setDevelopSetting(true, true);
+	const bool dayOne = getenv("MPPM_STORY_DAY1") != nullptr;
+	if (!dayOne) Game::playData->setDevelopSetting(true, true);
 	const int colors[] = { Game::Blue, Game::Red, Game::Yellow, Game::Purple, Game::White };
-	for (int c : colors) Game::playData->mPikiContainer.getCount(c, Game::Flower) = 40;
-	Game::gameSystem->mTimeMgr->mDayCount = 10;
+	if (!dayOne) for (int c : colors) Game::playData->mPikiContainer.getCount(c, Game::Flower) = 40;
+	Game::gameSystem->mTimeMgr->mDayCount = dayOne ? 0 : 10;
 
 	switch (sTarget.kind) {
 	case K_Area: {
@@ -551,6 +815,7 @@ extern "C" void p2_story_pad(PADStatus* st)
 		sInState   = 0;
 	}
 	if (state == Game::SingleGame::SGS_Game || state == Game::SingleGame::SGS_Cave) log_enemies();
+	drive_coop(state, st);
 	switch (sTarget.kind) {
 	case K_Area: drive_area(game, state, st); break;
 	case K_Cave: drive_cave(game, state, st); break;

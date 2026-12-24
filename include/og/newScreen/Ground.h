@@ -87,6 +87,9 @@ struct ObjGround : public ::Screen::ObjBase {
 	u8 mIsTotalPokoActive;                   // _64, unused for ground
 	u32 mPokos;                              // _68
 	f32 mTotalPokoTimer;                     // _6C, unused for ground
+#if TARGET_PC
+	og::Screen::PikminCounter* mCoopCounter; // player 1's squad while co-op story splits the screen
+#endif
 
 	static struct StaticValues {
 		inline StaticValues()

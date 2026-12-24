@@ -57,7 +57,7 @@ void FarmMgr::doAnimation()
 			FOREACH_NODE(Obstacle, farmNode->mObstacleRootNode.mChild, obstacleNode)
 			{
 				PSM::CreatureObj* soundObj = static_cast<PSM::CreatureObj*>(obstacleNode->mCreature->getJAIObject());
-				Navi* navi                 = naviMgr->getActiveNavi();
+				Navi* navi                 = PC_SWITCH(p2_navi_sim_target(obstacleNode->mCreature), naviMgr->getActiveNavi());
 				if (obstacleNode->mVtxColorControl->mPower <= 0.0f && navi && soundObj->isNear(navi, PSMGetNoukouDist())) {
 					if (mDirectorUpdator) {
 						mDirectorUpdator->directOn(count);

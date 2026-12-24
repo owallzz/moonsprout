@@ -216,7 +216,7 @@ void Item::initDependency()
  */
 bool Item::sound_culling()
 {
-	Navi* navi = naviMgr->getActiveNavi();
+	Navi* navi = PC_SWITCH(p2_navi_sim_target(this), naviMgr->getActiveNavi());
 	if (navi) {
 		Vector3f pos = navi->getPosition();
 		if (pos.sqrDistance2D(mPosition) >= SQUARE(700.0f)) {
@@ -295,7 +295,7 @@ void Item::doAI()
 	}
 
 	if (!complete()) {
-		Navi* navi = naviMgr->getActiveNavi();
+		Navi* navi = PC_SWITCH(p2_navi_sim_target(this), naviMgr->getActiveNavi());
 		if (navi) {
 			PSPlayCaveHoleSound(mSoundObj);
 			Vector3f sep = navi->getPosition();

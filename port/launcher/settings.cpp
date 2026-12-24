@@ -216,6 +216,7 @@ std::vector<Meta> build_meta() {
         // Both change when the simulation moves on (a skipped cutscene, a save screen left out).
         meta(s.game.cutsceneSkip, {.net = S}),
         meta(s.game.caveSaves, {.net = S}),
+        meta(s.game.coopStory, {.net = S}),
         meta(s.game.fastForward, {.net = X, .netValue = "false"}),
         // CHEATS: all part of the simulation.
         meta(s.cheat.unlockChallenge, {.net = S, .env = "MPPM_UNLOCK_CHALLENGE"}),
@@ -378,6 +379,7 @@ Settings::Settings()
           .titleSeason{"game.titleSeason", TitleSeason::Original},
           .cutsceneSkip{"game.cutsceneSkip", CutsceneSkip::Original},
           .caveSaves{"game.caveSaves", CaveSaves::EveryFloor},
+          .coopStory{"game.coopStory", false},
           .fastForward{"game.fastForward", false},
       }
     , cheat{
@@ -794,6 +796,7 @@ void bind_game_config() {
     });
     mirror(s.game.cutsceneSkip, [](CutsceneSkip v) { gP2Config.cutsceneSkip = static_cast<int>(v); });
     mirror(s.game.caveSaves, [](CaveSaves v) { gP2Config.caveSaves = static_cast<int>(v); });
+    mirror(s.game.coopStory, [](bool v) { gP2Config.coopStory = v; });
     mirror(s.interface.hideHud, [](bool v) { gP2Config.hideHud = v; });
     mirror(s.backend.cardFileType, [](CardFileType v) {
         gP2Config.cardFileType = v == CardFileType::CardImage ? CARD_RAWIMAGE : CARD_GCIFOLDER;

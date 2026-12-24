@@ -360,7 +360,7 @@ bool BaseGameSection::doUpdate()
 	sys->mTimers->_stop("particle");
 	onUpdate();
 	if (moviePlayer && !gameSystem->mIsMoviePause) {
-		if (gameSystem->isMultiplayerMode()) {
+		if (gameSystem->isMultiplayerMode() PC_ONLY(|| p2_coop_active())) {
 			moviePlayer->update(mControllerP1, mControllerP2);
 		} else {
 			moviePlayer->update(mControllerP1, nullptr);
@@ -1108,7 +1108,7 @@ void BaseGameSection::setPlayerMode(int mode)
 		break;
 	}
 	}
-	mPrevNaviIdx = mode;
+	mPrevNaviIdx = mode; PC_ONLY(p2_coop_on_player_mode(mode);)
 }
 
 /**
@@ -1215,7 +1215,7 @@ void BaseGameSection::setCamController()
 		break;
 	}
 	}
-	PC_ONLY(p2_nplayer_bind(this, mPrevNaviIdx);) on_setCamController(mPrevNaviIdx);
+	PC_ONLY(p2_nplayer_bind(this, mPrevNaviIdx); p2_coop_bind(this, mPrevNaviIdx);) on_setCamController(mPrevNaviIdx);
 }
 
 /**

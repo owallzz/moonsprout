@@ -309,7 +309,7 @@ void SingleGameSection::onInit()
 bool SingleGameSection::doUpdate()
 {
 	if (!mDoEnd) {
-		mFsm->exec(this);
+		PC_ONLY(p2_coop_tick(this);) mFsm->exec(this);
 
 		if (!gameSystem->mIsFrozen && !gameSystem->paused()) {
 			if (mTimerEnabled && moviePlayer->mDemoState == DEMOSTATE_Inactive && gameSystem->isFlag(GAMESYS_IsGameWorldActive)) {
@@ -504,6 +504,7 @@ void SingleGameSection::disableTimer(u32 id)
 	}
 
 	// Cutscene Timer Storage crash my beloved
+	PC_ONLY(if (p2_coop_active() && mTimerType != 0 && id != mTimerType) { return; }) // host: two captains reach the scenes in any order
 	JUT_ASSERTLINE(1361, (mTimerType == 0 || id == mTimerType), "CurrTimer (%d) : disableTimer(%d)\n", mTimerType, id);
 	mTimerEnabled = false;
 	mTimerType    = 0;
@@ -725,7 +726,7 @@ void SingleGameSection::openCaveInMenu(ItemCave::Item* cave, int naviID)
 			piki->resetFPFlag(FPFLAGS_PikiEnteringCave);
 			if (piki->isAlive() && piki->getCurrActionID() == PikiAI::ACT_Formation) {
 				int state = piki->getStateID();
-				if (state != PIKISTATE_Flying && state != PIKISTATE_HipDrop && piki->mNavi && naviID == piki->mNavi->mNaviIndex
+				if (state != PIKISTATE_Flying && state != PIKISTATE_HipDrop && piki->mNavi && (naviID == piki->mNavi->mNaviIndex PC_ONLY(|| p2_coop_enters_cave(piki, cave)))
 				    && (!isSC || piki->getKind() == Blue)) {
 					enteringPikiCount++;
 					piki->setFPFlag(FPFLAGS_PikiEnteringCave);
@@ -1131,6 +1132,19 @@ Radar::Mgr::RadarSearchResult SingleGameSection::calcOtakaraLevel(f32& treasureD
 		Vector3f playerPosition = navi->getPosition();
 		Vector3f treasurePosition;
 		treasureSearchResult = Radar::mgr->calcNearestTreasure(playerPosition, 900.0f, treasurePosition, treasureDistance);
+#if TARGET_PC
+		// Co-op: the sensor shows the treasure closest to either captain.
+		if (Navi* partner = p2_coop_partner(navi->mNaviIndex)) {
+			Vector3f partnerPosition = partner->getPosition();
+			f32 partnerDistance      = 900.0f;
+			if (Radar::mgr->calcNearestTreasure(partnerPosition, 900.0f, treasurePosition, partnerDistance)
+			        == Radar::Mgr::CLOSEST_TREASURE_FOUND
+			    && (treasureSearchResult != Radar::Mgr::CLOSEST_TREASURE_FOUND || partnerDistance < treasureDistance)) {
+				treasureSearchResult = Radar::Mgr::CLOSEST_TREASURE_FOUND;
+				treasureDistance     = partnerDistance;
+			}
+		}
+#endif
 
 		if (treasureSearchResult == Radar::Mgr::CLOSEST_TREASURE_FOUND) {
 			// If the distance is within the range (0 - 900.0f)
@@ -1242,6 +1256,7 @@ void SingleGameSection::updateMainMapScreen()
 		disp.mOlimarData.mActiveNaviID = TRUE;
 		disp.mLouieData.mActiveNaviID  = FALSE;
 	}
+	PC_ONLY(if (gP2CoopSplit) { disp.mOlimarData.mActiveNaviID = disp.mLouieData.mActiveNaviID = TRUE; }) // host: both play
 
 	setDispMemberNavi(disp.mLouieData, NAVIID_Louie);
 
@@ -1336,6 +1351,7 @@ void SingleGameSection::updateCaveScreen()
 		disp.mOlimarData.mActiveNaviID = TRUE;
 		disp.mLouieData.mActiveNaviID  = FALSE;
 	}
+	PC_ONLY(if (gP2CoopSplit) { disp.mOlimarData.mActiveNaviID = disp.mLouieData.mActiveNaviID = TRUE; }) // host: both play
 
 	setDispMemberNavi(disp.mLouieData, NAVIID_Louie);
 

@@ -66,7 +66,7 @@ int p2_cam_id(int idx);
 void p2_navi_on_birth(Game::Navi* navi);   // NaviMgr::birth: mP2Player = index, mP2Team = p2_navi_team(index)
 void p2_navi_rappa_fix(Game::Navi* navi);  // after PSM::Navi::init(kind): index >= 2 hands sRappa[kind] back to captain kind
 Game::Navi* p2_navi_alive_orima(int type); // NaviMgr::getAliveOrima for N > 2
-Game::Navi* p2_navi_sim_target(Game::Creature* from); // N <= 2: naviMgr->getActiveNavi(); N > 2: nearest alive navi
+Game::Navi* p2_navi_sim_target(Game::Creature* from); // N <= 2: naviMgr->getActiveNavi(); N > 2 or co-op story: nearest alive navi
 // ---- [P1] section roster: port/game/navi/navi_section.cpp --------------------------------------------
 void p2_nplayer_setup(Game::BaseGameSection* section);   // setupFloatMemory: controllers + cameras of navis 2..N-1
 void p2_cam_attach(Game::BaseGameSection* section);      // initViewports: simulation viewports, CameraMgr lists

@@ -897,19 +897,19 @@ void Navi::update()
 
 	ItemHole::Item* hole = checkHole();
 	if (hole && mController1 && mController1->getButtonDown() & Controller::PRESS_A) {
-		gameSystem->mSection->openCaveMoreMenu(hole, mController1);
+		PC_ONLY(p2_coop_menu_from(mNaviIndex);) gameSystem->mSection->openCaveMoreMenu(hole, mController1);
 		return;
 	}
 
 	ItemCave::Item* cave = checkCave();
 	if (cave && mController1 && mController1->getButtonDown() & Controller::PRESS_A) {
-		gameSystem->mSection->openCaveInMenu(cave, mNaviIndex);
+		PC_ONLY(p2_coop_menu_from(mNaviIndex);) gameSystem->mSection->openCaveInMenu(cave, mNaviIndex);
 		return;
 	}
 
 	ItemBigFountain::Item* geyser = checkBigFountain();
 	if (geyser && mController1 && mController1->getButtonDown() & Controller::PRESS_A && !geyser->isAlive()) {
-		gameSystem->mSection->openKanketuMenu(geyser, mController1);
+		PC_ONLY(p2_coop_menu_from(mNaviIndex);) gameSystem->mSection->openKanketuMenu(geyser, mController1);
 		return;
 	}
 
@@ -1459,7 +1459,7 @@ void Navi::control()
 
 	if (gameSystem->isStoryMode()) {
 		Navi* active = naviMgr->getActiveNavi();
-		if (active != this) {
+		if (active != this PC_ONLY(&& !gP2CoopSplit)) {
 			return;
 		}
 		f32 z = mCStickPosition.z;

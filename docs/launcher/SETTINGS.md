@@ -767,6 +767,7 @@ by default, never part of a first-run preset (section 12), and Synced online (se
 |---|---|---|---|---|---|---|---|---|
 | General | Pause While Menu Is Open | `game.pauseInMenu` | bool | `true` | | RT | X (off) | v1.1 |
 | General | Pause in Background | `game.pauseInBackground` | bool | `false` | | RT | X (off) | v1 |
+| Story | Two-Player Story | `game.coopStory` | bool | `false` | | RT (splits once player 2 has a controller) | S | M6 |
 | Story | Skip Cutscenes | `game.cutsceneSkip` | enum | `original` | `original`, `any-button`, `auto` | RT | S | v1.1 |
 | Story | Save in Caves | `game.caveSaves` | enum | `every-floor` | `every-floor`, `entrance-only`, `off` | RT | S | v1.1 |
 | Startup | Skip Boot Logos | `game.skipBootLogos` | bool | `true` | | NL | L | v1.1 |
