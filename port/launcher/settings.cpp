@@ -20,6 +20,9 @@
 #ifndef MPPM_DEFAULT_SERVER_URL
 #define MPPM_DEFAULT_SERVER_URL ""
 #endif
+#ifndef MPPM_DEFAULT_MOD_INDEX_URL
+#define MPPM_DEFAULT_MOD_INDEX_URL ""
+#endif
 
 namespace mppm {
 namespace {
