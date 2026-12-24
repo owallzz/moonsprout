@@ -83,7 +83,7 @@ extern "C" int p2_net_vs_title_select(int stock)
 		return stock;
 	}
 	sTitleLeft = true;
-	if (p2_net_vs_stage() < 0 && p2_net_ch_stage() < 0) return kSelectStory;
+	if (p2_net_vs_stage() < 0 && p2_net_ch_stage() < 0) return p2_story_challenge() ? kSelectChallenge : kSelectStory;
 	return p2_net_ch_stage() >= 0 ? kSelectChallenge : kSelectVs;
 }
 
@@ -163,6 +163,7 @@ extern "C" int p2_net_vs_inject(void* sectionPtr, void* statePtr)
 extern "C" int p2_net_ch_inject(void* sectionPtr, void* statePtr)
 {
 	if (p2_net_ch_stage() < 0) {
+		p2_story_challenge_select(sectionPtr);
 		return 0;
 	}
 	if (select_between_matches()) {

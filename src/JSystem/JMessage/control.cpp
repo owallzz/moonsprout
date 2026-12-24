@@ -129,7 +129,7 @@ bool TControl::setMessageCode_inSequence_(TProcessor const* proc, u16 messageCod
 	mMessageCode   = messageCode;
 	mMessageIndex  = messageIndex;
 	mResourceCache = proc->getResourceCache();
-	mMessageBegin  = mResourceCache->getMessageText_messageEntry(mEntry);
+	mMessageBegin  = PC_SWITCH(p2_course_message_text(((u32)messageCode << 16) | messageIndex, mResourceCache->getMessageText_messageEntry(mEntry)), mResourceCache->getMessageText_messageEntry(mEntry)); // PC: the names of mods' courses (p2_course.h)
 	_20            = mMessageBegin;
 	mRenderStack.clear();
 	return true;

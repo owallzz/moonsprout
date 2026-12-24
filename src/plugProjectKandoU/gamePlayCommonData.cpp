@@ -268,7 +268,7 @@ bool PlayCommonData::challenge_is_virgin_check_only()
  */
 PlayChallengeGameData::CourseState* PlayCommonData::challenge_get_CourseState(int index)
 {
-	return mChallengeData.getState(index);
+	PC_ONLY(if (void* p2state = p2_course_state(index)) { return (PlayChallengeGameData::CourseState*)p2state; }) return mChallengeData.getState(index); // PC: a mod's course has a state of its own (p2_course.h)
 }
 
 /**
@@ -413,7 +413,7 @@ void PlayCommonData::challenge_setKunsho(int index)
 
 	// run through all courses and check if all are perfect
 	for (int idx = 0; idx < challenge_get_coursenum(); idx++) {
-		if (!challenge_get_CourseState(idx)->mFlags.isSet(PlayChallengeGameData::CourseState::CSF_IsKunsho)) {
+		if (!PC_SWITCH(mChallengeData.getState(idx), challenge_get_CourseState(idx))->mFlags.isSet(PlayChallengeGameData::CourseState::CSF_IsKunsho)) {
 			return;
 		}
 	}

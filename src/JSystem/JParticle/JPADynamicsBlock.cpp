@@ -44,7 +44,7 @@ void JPAVolumeCircle(JPAEmitterWorkData* workData)
 	f32 circleSizeInXZ;
 
 	if (workData->mEmitter->checkDynFlag(JPADYN_FixedInterval)) {
-		angleInFloat = (s16)((workData->mVolumeEmitIdx << 16) / workData->mCreateNumber);
+		angleInFloat = (s16)(PC_SWITCH(p2_div(workData->mVolumeEmitIdx << 16, workData->mCreateNumber), (workData->mVolumeEmitIdx << 16) / workData->mCreateNumber)); // PC: 0 when the emitter makes none itself
 		angleInShort = angleInFloat * workData->mVolumeSweep;
 		workData->mVolumeEmitIdx++;
 	} else {

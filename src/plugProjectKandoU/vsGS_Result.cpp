@@ -111,7 +111,7 @@ void ResultState::prepareMorimuraInfo(VsGameSection* section)
 
 	if (isNormalEnd()) {
 		if (!sys->getPlayCommonData()->challenge_checkClear(stageIndex)) {
-			int courseID = sys->getPlayCommonData()->challenge_openNewCourse();
+			int courseID = PC_ONLY(p2_course_replaced(stageIndex) ? -1 :) sys->getPlayCommonData()->challenge_openNewCourse(); // PC: a mod's course opens nothing in the save
 			OSReport("＠＠＠ Course %d Opened !!\n", courseID);
 			sys->getPlayCommonData()->challenge_setClear(stageIndex);
 		}

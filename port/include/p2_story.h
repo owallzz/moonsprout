@@ -16,6 +16,11 @@ struct PADStatus;
 
 /* 1 when MPPM_STORY_TEST names a valid target (read once). */
 int p2_story_active(void);
+/* 1 for a challenge:N target: the title leaves for Challenge Mode instead of Story. */
+int p2_story_challenge(void);
+/* TitleState::execChallenge (through p2_net_ch_inject), before the course select opens: puts the
+ * cursor on the target's course. `section` is a Game::VsGameSection*. */
+void p2_story_challenge_select(void* section);
 /* Game::SingleGame::FileState::exec once its menu resources have loaded. With a story target:
  * sets up the play data and moves to the target's state, returns 1. Otherwise returns 0.
  * `section` is a Game::SingleGameSection*, `fileState` a Game::SingleGame::FileState*. */
