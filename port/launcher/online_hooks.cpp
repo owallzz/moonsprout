@@ -155,6 +155,8 @@ constexpr MatchType kTypes[kMatchTypes] = {
     {online::Mode::Battle2v2, online::Rules::Stock},
     {online::Mode::Battle, online::Rules::Heave},
     {online::Mode::Battle2v2, online::Rules::Heave},
+    {online::Mode::Battle, online::Rules::Bounty},
+    {online::Mode::Battle2v2, online::Rules::Bounty},
     {online::Mode::Challenge, online::Rules::Stock},
 };
 } // namespace
@@ -175,15 +177,24 @@ void set_match_type(online::Config& config, int type) {
 }
 
 const char* rules_note(const online::Config& config) {
-    return config.rules == online::Rules::Heave
-               ? "One big marble, halfway between the Onions. The team with more Pikmin on it pulls it home. "
-                 "First to 2 rounds wins."
-               : "";
+    switch (config.rules) {
+    case online::Rules::Heave:
+        return "One big marble, halfway between the Onions. The team with more Pikmin on it pulls it home. "
+               "First to 2 rounds wins.";
+    case online::Rules::Bounty:
+        return "Carry a beaten enemy to your Onion, and a copy attacks at the other team's. After 6 minutes the "
+               "team with more Pikmin wins.";
+    default:
+        return "";
+    }
 }
 
 const char* mode_label(const online::Config& config) {
     if (config.rules == online::Rules::Heave) {
         return config.mode == online::Mode::Battle2v2 ? "Heave 2 vs 2" : "Heave";
+    }
+    if (config.rules == online::Rules::Bounty) {
+        return config.mode == online::Mode::Battle2v2 ? "Bounty Swap 2 vs 2" : "Bounty Swap";
     }
     switch (config.mode) {
     case online::Mode::Battle:

@@ -329,6 +329,7 @@ int p2_net_ch_stage(void);               /* 2P Challenge course of --ch-stage, a
 int p2_net_vs_handicap(int team);        /* VS handicap of the session or replay for team 0/1; 0 = stock */
 #define P2_VS_RULES_STOCK 0 /* marbles, as on the disc */
 #define P2_VS_RULES_HEAVE 1 /* tug of war over one big marble: port/game/vs_heave.cpp */
+#define P2_VS_RULES_BOUNTY 2 /* carried enemies attack the other team: port/game/vs_bounty.cpp */
 int p2_net_vs_rules(void);               /* P2_VS_RULES_* of the session, the replay or --vs-rules; the matches of a run all have
                                           * the same one. Game code asks p2_vs_heave(), which also checks the mode */
 int p2_net_select_between(void);         /* 1 in an online session or a replay of one: the players choose each match after the

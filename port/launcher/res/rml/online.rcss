@@ -610,6 +610,26 @@ heave-strip.waiting heave-marble {
     opacity: 0.35;
 }
 
+/* Bounty Swap: the big numbers are the Pikmin; a line about the sent enemies instead of the pull. */
+heave-note {
+    display: none;
+    width: 300dp;
+    text-align: center;
+    font-size: var(--font-size-base);
+}
+
+heave-strip.bounty heave-note {
+    display: block;
+}
+
+heave-strip.bounty heave-power {
+    display: none;
+}
+
+heave-strip.incoming heave-note {
+    color: var(--color-warning);
+}
+
 body.online-overlay.bar-open wait-row {
     top: 132dp; /* below the bar and its "The game is still running" tag */
 }

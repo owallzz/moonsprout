@@ -14,7 +14,7 @@
 namespace mppm::online {
 
 enum class Mode : uint8_t { Battle = 0, Battle2v2 = 1, Challenge = 2 }; // seats: 2, 4, 2
-enum class Rules : uint8_t { Stock = 0, Heave = 1 }; // of a Battle or Battle2v2: P2_VS_RULES_* of p2_net.h
+enum class Rules : uint8_t { Stock = 0, Heave = 1, Bounty = 2 }; // of a Battle or Battle2v2: P2_VS_RULES_* of p2_net.h
 enum class Phase : uint8_t {
     Idle,       // no lobby
     Connecting, // talking to the server or connecting to the host

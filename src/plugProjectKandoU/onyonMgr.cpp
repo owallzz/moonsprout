@@ -577,7 +577,7 @@ bool InteractSuckDone::actOnyon(Onyon* item)
 			} else if (pellet->getKind() == PelletType::Carcass) {
 				int min, max;
 				pellet->getPikiBirthCount(min, max);
-				item->mToBirth += max;
+				item->mToBirth += max; PC_ONLY(p2_vs_bounty_delivered(pellet, item);)
 			}
 		} else {
 			pellet->getKind();

@@ -89,7 +89,7 @@ void GameState::init(VsGameSection* section, StateArg* stateArg)
 void GameState::clearLoseCauses()
 {
 	mLoseCauses[0].clear();
-	mLoseCauses[1].clear(); PC_ONLY(p2_vs_match_reset(); p2_vs_heave_reset();)
+	mLoseCauses[1].clear(); PC_ONLY(p2_vs_match_reset(); p2_vs_heave_reset(); p2_vs_bounty_reset();)
 	mSubState = 0;
 }
 
@@ -196,7 +196,7 @@ void GameState::exec(VsGameSection* section)
 	checkPikminZero(section);
 
 	if (gameSystem->isVersusMode()) {
-		section->calcVsScores(); PC_ONLY(p2_vs_heave_tick(section, this);)
+		section->calcVsScores(); PC_ONLY(p2_vs_heave_tick(section, this); p2_vs_bounty_tick(section, this);)
 		if (!gameSystem->paused()) {
 			section->updateCardGeneration();
 			section->mCardMgr->update();

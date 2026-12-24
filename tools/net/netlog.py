@@ -77,7 +77,7 @@ PLAYER_COUNTS = (2, 4)
 HANDICAP_BYTES = (34, 35)
 HANDICAP_MAX = 10
 RULES_BYTE = 44         # version 6: the match rules, never 0 (P2_VS_RULES_* of port/include/p2_net.h)
-RULES = {"battle": 0, "heave": 1}
+RULES = {"battle": 0, "heave": 1, "bounty": 2}
 RULES_NAMES = {v: k for k, v in RULES.items()}
 CH_COURSES = 30         # --ch-stage 0..29
 # byte 11 of port 0's slot (version 2): test event of the tick (0 = none); code c needs c <= players

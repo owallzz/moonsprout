@@ -412,13 +412,13 @@ void VsGameSection::postSetupFloatMemory()
 		mMarbleRedBlue[1]      = nullptr;
 		mMarbleRedBlue[0]      = nullptr;
 		Vector3f position      = Vector3f(0.0f);
-		PC_ONLY(const bool heave = p2_net_vs_rules() == P2_VS_RULES_HEAVE; if (!heave)) createRedBlueBedamas(position);
+		PC_ONLY(const int rules = p2_net_vs_rules(); if (rules == P2_VS_RULES_STOCK)) createRedBlueBedamas(position);
 
 		for (int i = 0; i < VS_YELLOW_MARBLE_NUM; i++) {
 			mMarbleYellow[i] = nullptr;
 		}
 
-		PC_ONLY(if (heave) p2_vs_heave_setup(this); else) createYellowBedamas(VS_YELLOW_MARBLE_NUM);
+		PC_ONLY(if (rules != P2_VS_RULES_STOCK) { p2_vs_heave_setup(this); p2_vs_bounty_setup(); } else) createYellowBedamas(VS_YELLOW_MARBLE_NUM);
 		initCardPellets();
 	}
 

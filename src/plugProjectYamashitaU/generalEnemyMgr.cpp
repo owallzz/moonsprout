@@ -756,7 +756,7 @@ void GeneralEnemyMgr::allocateEnemys(u8 viewNum, int heapSize)
 			if (gameSystem->isChallengeMode()) {
 				mHeapSize = ENEMY_HEAP_SIZE_CM;
 			} else if (gameSystem->isVersusMode()) {
-				mHeapSize = ENEMY_HEAP_SIZE_VS;
+				mHeapSize = PC_SWITCH(p2_vs_bounty_heap(ENEMY_HEAP_SIZE_VS), ENEMY_HEAP_SIZE_VS);
 			}
 		}
 	} else {

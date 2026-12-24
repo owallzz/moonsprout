@@ -11,14 +11,13 @@
 #include "Game/Stickers.h"
 #include "Game/VsGame.h"
 #include "Game/VsGameSection.h"
-#include "Game/cellPyramid.h"
 #include "Game/pelletMgr.h"
 #include "Game/Cave/RandMapMgr.h"
-#include "Game/routeMgr.h"
 #include "VsOtakaraName.h"
 #include "CollInfo.h"
 #include "JSystem/J3D/J3DModel.h"
 #include "p2_host.h"
+#include "p2_vs_paths.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -35,8 +34,6 @@ const f32 kDrawScale       = 2.5f;
 const f32 kFullLead        = 25.0f; // a lead of this much carry power pulls at full speed
 const f32 kMiddle          = 0.1f;  // |tug| below this is "in the middle"
 const int kNarrowTicks     = 60 * 30; // sudden death: the middle shrinks to nothing, then it is a draw
-const int kMaxWaypoints    = 512;
-const f32 kFar             = 1.0e9f;
 
 struct Match {
 	int ticksLeft;
@@ -50,130 +47,12 @@ struct Match {
 };
 Match sMatch;
 
-// Path length from each team's Onion to every waypoint, for the arena in play.
-struct Paths {
-	int count;
-	f32 dist[2][kMaxWaypoints];
-	s16 next[kMaxWaypoints]; // the next waypoint towards the Red Onion
-	f32 total;               // Red Onion to Blue Onion
-};
-Paths sPaths;
-
 int match_ticks()
 {
 	// For tests: MPPM_HEAVE_TICKS=<ticks> shortens the clock. Online every player needs the same value.
 	static const char* const sEnv = getenv("MPPM_HEAVE_TICKS");
 	const int ticks               = sEnv != nullptr ? atoi(sEnv) : 0;
 	return ticks > 0 ? ticks : kMatchTicks;
-}
-
-Game::Onyon* team_onyon(int team) { return Game::ItemOnyon::mgr->getOnyon(team == 0 ? ONYON_TYPE_RED : ONYON_TYPE_BLUE); }
-
-f32 flat_distance(const Vector3f& a, const Vector3f& b)
-{
-	const f32 x = a.x - b.x;
-	const f32 z = a.z - b.z;
-	return sqrtf(x * x + z * z);
-}
-
-// Dijkstra over the arena's waypoints. A link counts both ways: the marble is pulled along it in both.
-void measure_from(int team, Game::RouteMgr* routes)
-{
-	static bool done[kMaxWaypoints];
-	f32* dist = sPaths.dist[team];
-	for (int i = 0; i < sPaths.count; i++) {
-		dist[i] = kFar;
-		done[i] = false;
-	}
-	Game::WayPoint* home = team_onyon(team)->mGoalWayPoint;
-	dist[home->mIndex]   = flat_distance(home->mPosition, team_onyon(team)->getPosition());
-	if (team == 0) sPaths.next[home->mIndex] = -1;
-	for (;;) {
-		int at = -1;
-		for (int i = 0; i < sPaths.count; i++) {
-			if (!done[i] && dist[i] < kFar && (at < 0 || dist[i] < dist[at])) at = i;
-		}
-		if (at < 0) return;
-		done[at]           = true;
-		Game::WayPoint* wp = routes->getWayPoint((s16)at);
-		for (int i = 0; i < 16; i++) {
-			const int to = i < 8 ? wp->mToLinks[i] : wp->mFromLinks[i - 8];
-			if (to < 0 || to >= sPaths.count || done[to]) continue;
-			const f32 d = dist[at] + flat_distance(wp->mPosition, routes->getWayPoint((s16)to)->mPosition);
-			if (d < dist[to]) {
-				dist[to] = d;
-				if (team == 0) sPaths.next[to] = (s16)at;
-			}
-		}
-	}
-}
-
-// Fills sPaths and returns the point halfway along the shortest way between the Onions.
-bool measure_arena(Vector3f& middle)
-{
-	sPaths.count            = 0;
-	Game::RouteMgr* routes  = Game::mapMgr != nullptr ? Game::mapMgr->mRouteMgr : nullptr;
-	Game::Onyon* onyons[2]  = { team_onyon(0), team_onyon(1) };
-	if (routes == nullptr || routes->mCount > kMaxWaypoints || onyons[0] == nullptr || onyons[1] == nullptr
-	    || onyons[0]->mGoalWayPoint == nullptr || onyons[1]->mGoalWayPoint == nullptr) {
-		return false;
-	}
-	sPaths.count = routes->mCount;
-	measure_from(0, routes);
-	measure_from(1, routes);
-	const f32* dist = sPaths.dist[0];
-	int at          = onyons[1]->mGoalWayPoint->mIndex;
-	if (dist[at] >= kFar) { // no way between the Onions
-		sPaths.count = 0;
-		return false;
-	}
-	const f32 lastLeg = flat_distance(onyons[1]->mGoalWayPoint->mPosition, onyons[1]->getPosition());
-	sPaths.total      = dist[at] + lastLeg;
-	const f32 half    = 0.5f * sPaths.total;
-	while (sPaths.next[at] >= 0 && dist[sPaths.next[at]] > half) {
-		at = sPaths.next[at];
-	}
-	const Vector3f a = routes->getWayPoint((s16)at)->mPosition;
-	middle           = a;
-	if (sPaths.next[at] >= 0 && dist[at] > half) {
-		const Vector3f b = routes->getWayPoint(sPaths.next[at])->mPosition;
-		const f32 leg    = dist[at] - dist[sPaths.next[at]];
-		const f32 part   = leg > 0.0f ? (dist[at] - half) / leg : 0.0f;
-		middle           = Vector3f(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part, a.z + (b.z - a.z) * part);
-	}
-	return true;
-}
-
-// Where the marble is between the Onions, along the paths Pikmin carry it.
-f32 measure_tug(Game::Pellet* marble)
-{
-	const Vector3f pos = marble->getPosition();
-	f32 way[2]         = { flat_distance(pos, team_onyon(0)->getPosition()), flat_distance(pos, team_onyon(1)->getPosition()) };
-	f32 total          = way[0] + way[1];
-	Vector3f from      = pos;
-	Game::WPEdgeSearchArg search(from);
-	Sys::Sphere sphere;
-	sphere.mPosition = pos;
-	sphere.mRadius   = 1.0f;
-	search.mRoomID   = static_cast<Game::RoomMapMgr*>(Game::mapMgr)->findRoomIndex(sphere);
-	if (sPaths.count > 0 && Game::mapMgr->mRouteMgr->getNearestEdge(search)) {
-		const Vector3f a = search.mWp1->mPosition;
-		const Vector3f b = search.mWp2->mPosition;
-		const f32 x      = b.x - a.x;
-		const f32 z      = b.z - a.z;
-		const f32 length = sqrtf(x * x + z * z);
-		f32 part         = length > 0.0f ? ((pos.x - a.x) * x + (pos.z - a.z) * z) / (length * length) : 0.0f;
-		part             = part < 0.0f ? 0.0f : (part > 1.0f ? 1.0f : part);
-		for (int team = 0; team < 2; team++) {
-			const f32 viaA = sPaths.dist[team][search.mWp1->mIndex] + part * length;
-			const f32 viaB = sPaths.dist[team][search.mWp2->mIndex] + (1.0f - part) * length;
-			way[team]      = viaA < viaB ? viaA : viaB;
-		}
-		total = sPaths.total;
-	}
-	if (total <= 0.0f) return 0.0f;
-	const f32 tug = (way[1] - way[0]) / total;
-	return tug > 1.0f ? 1.0f : (tug < -1.0f ? -1.0f : tug);
 }
 
 Game::Pellet* marble_of(Game::VsGameSection* section)
@@ -244,6 +123,8 @@ void p2_vs_no_marbles(short& itemCode)
 	if (Game::gameSystem != nullptr && Game::gameSystem->isVersusMode() && p2_net_vs_rules() != P2_VS_RULES_STOCK) itemCode = 0;
 }
 
+int p2_vs_cups(void) { return p2_vs_bounty() ? 0 : p2_vs_win_marbles(); }
+
 int p2_vs_win_marbles(void) { return p2_vs_heave() ? kWinRounds : VS_WIN_YELLOW_MARBLE_NUM; }
 
 void p2_vs_heave_reset(void)
@@ -263,7 +144,7 @@ int p2_vs_heave_setup(Game::VsGameSection* section)
 	if (!p2_vs_heave()) return 0;
 	p2_vs_heave_reset();
 	Vector3f middle(0.0f);
-	const bool measured = measure_arena(middle);
+	const bool measured = p2_vs_paths_measure() && p2_vs_paths_at(0.5f, middle);
 	if (!measured) Game::Cave::randMapMgr->getItemDropPosition(middle, 0.5f, 0.5f);
 	middle.y      = Game::mapMgr->getMinY(middle);
 	sMatch.start  = middle;
@@ -272,7 +153,7 @@ int p2_vs_heave_setup(Game::VsGameSection* section)
 		section->mRedBlueScore[i] = 0.0f;
 	}
 	place_marble(section, false);
-	printf("mppm: heave: marble at %.0f,%.0f,%.0f, onions %.0f apart (%s)\n", middle.x, middle.y, middle.z, measured ? sPaths.total : 0.0f,
+	printf("mppm: heave: marble at %.0f,%.0f,%.0f, onions %.0f apart (%s)\n", middle.x, middle.y, middle.z, measured ? p2_vs_paths_total() : 0.0f,
 	       measured ? "measured" : "no paths");
 	fflush(stdout);
 	return 1;
@@ -290,7 +171,7 @@ void p2_vs_heave_tick(Game::VsGameSection* section, Game::VsGame::GameState* sta
 	Game::Pellet* marble = marble_of(section);
 	if (marble != nullptr) {
 		weigh(marble);
-		sMatch.tug       = measure_tug(marble);
+		sMatch.tug       = p2_vs_paths_tug(marble->getPosition());
 		sMatch.nextRound = 0;
 	} else {
 		sMatch.power[0] = sMatch.power[1] = 0.0f;
@@ -343,12 +224,12 @@ Game::Onyon* p2_vs_heave_goal(Game::Pellet* pellet)
 {
 	int side = sMatch.side;
 	if (side < 0) side = pellet->getPikmins(Game::Blue) > pellet->getPikmins(Game::Red) ? 1 : 0;
-	return team_onyon(side);
+	return p2_vs_team_onyon(side);
 }
 
 int p2_vs_heave_turned(Game::Pellet* pellet, Game::Onyon* goal)
 {
-	return p2_vs_heave_marble(pellet) && goal != nullptr && sMatch.side >= 0 && team_onyon(sMatch.side) != goal;
+	return p2_vs_heave_marble(pellet) && goal != nullptr && sMatch.side >= 0 && p2_vs_team_onyon(sMatch.side) != goal;
 }
 
 float p2_vs_heave_speed(float slowest, float fastest)

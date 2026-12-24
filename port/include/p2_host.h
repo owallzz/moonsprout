@@ -33,6 +33,7 @@ inline auto p2_mod(A a, B b) -> decltype(a % b)
 #include "p2_vs_arenas.h"
 // Battle rules: Heave.
 #include "p2_vs_heave.h"
+#include "p2_vs_bounty.h"
 
 // Whether the JAudio system runs (port/audio). Latches gP2Config.audioEnabled (audio.enabled,
 // MPPM_AUDIO=0) on first use, which is why that setting needs a restart.

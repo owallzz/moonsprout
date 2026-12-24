@@ -16,6 +16,9 @@ Checks:
             when the other team gets more, and the time limit ends a match;
   heave-online  (needs --server) an online Heave match that Blue wins by two rounds. Both games stay
              the same, and the recording plays back with the same checksums;
+  bounty    a Bounty Swap match for 4 captains: an enemy carried home attacks the other team, and at the
+            time limit the team with more Pikmin wins;
+  bounty-online  (needs --server) the same between two games, which stay the same, and the recording;
   quit      (needs --server) player 1 quits on that screen instead, and both games leave.
 
 The parts run at the same time and take about two minutes.
@@ -169,6 +172,38 @@ def heave_online(test):
     return replay(test, "heave", extra)
 
 
+def bounty_result(text):
+    delivered = re.findall(r"mppm: bounty: (red|blue) delivered (\w+)", text)
+    hatched = re.findall(r"mppm: bounty: [\w -]+ at (red|blue)", text)
+    wins = re.findall(r"mppm: bounty: (\w+) wins, pikmin (\d+)-(\d+)", text)
+    print("      bounty: %s; hatched at %s; %s" % (", ".join(" ".join(d) for d in delivered), " ".join(hatched), wins))
+    if not delivered or not hatched:
+        return "nothing was sent"
+    if any(team == target for (team, _), target in zip(delivered, hatched)):
+        return "an enemy went to the team that sent it"
+    if not wins or (int(wins[0][1]) > int(wins[0][2])) != (wins[0][0] == "red"):
+        return "the time limit did not end the match for the team with more Pikmin"
+    return ""
+
+
+BOUNTY = {"MPPM_BOUNTY_TEST": "BB-", "MPPM_BOUNTY_TICKS": "1500"}
+
+
+def bounty(test):
+    text, code = test.game("bounty", "off", ["--vs-stage", "1", "--vs-rules", "bounty", "--vs-players", "4", "--seed", "5",
+                                             "--headless-ticks", "--exit-after-ticks", "2400"], extra=BOUNTY)
+    return bounty_result(text) if code == 0 else "exit %s" % code
+
+
+def bounty_online(test):
+    runs = pair(test, "bounty", "bounty", 1, ["dpup"], BOUNTY, 2400, None)
+    if any(code != 0 for _, code in runs):
+        return "exit %s" % [code for _, code in runs]
+    if test.samples("bounty-host") != test.samples("bounty-client"):
+        return "the two games differ"
+    return bounty_result(runs[0][0]) or replay(test, "bounty", BOUNTY)
+
+
 def four_players(test):
     """2 against 2, with the three other players simulated inside one game."""
     text, code = test.game("2v2", "off", ["--net-test-bots", "3", "--mode", "2v2", "--stage", "2", "--exit-after-ticks",
@@ -198,16 +233,18 @@ def main():
     ap.add_argument("--server")
     ap.add_argument("--port", type=int, default=47231, help="port of the lobby server")
     ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "mppm-vs-match-test"))
-    ap.add_argument("--only", choices=["fights", "repeat", "2v2", "battle", "challenge", "quit", "heave", "heave-online"], help="run one part")
+    ap.add_argument("--only", choices=["fights", "repeat", "2v2", "battle", "challenge", "quit", "heave", "heave-online", "bounty",
+                                       "bounty-online"], help="run one part")
     args = ap.parse_args()
     args.exe, args.out = os.path.abspath(args.exe), os.path.abspath(args.out)
     os.makedirs(args.out, exist_ok=True)
     test = arenas_test()(args)
     parts = {"fights": lambda: fights(test), "repeat": lambda: repeat(test), "2v2": lambda: four_players(test),
-             "heave": lambda: heave(test)}
+             "heave": lambda: heave(test), "bounty": lambda: bounty(test)}
     online = {"battle": lambda: select(test, "battle", 2, ["dpdown", "dpdown", "dpdown", "b"], 1800),
               "challenge": lambda: select(test, "challenge", 0, ["dpright", "dpright", "b", "b"], 2700),
               "heave-online": lambda: heave_online(test),
+              "bounty-online": lambda: bounty_online(test),
               "quit": lambda: leave(test)}
     server = None
     if args.server:

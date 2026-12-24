@@ -223,7 +223,7 @@ void hash_mode(P2NetChecksum& out)
 		h.i(Game::playData->mSprayCount[0]);
 		h.i(Game::playData->mSprayCount[1]);
 	}
-	out.mode = p2_vs_heave_hash(h.mHash);
+	out.mode = p2_vs_bounty_hash(p2_vs_heave_hash(h.mHash));
 }
 
 // M5.1b: both play cameras (they step in the tick now): view matrix and view angle. 0 when there
