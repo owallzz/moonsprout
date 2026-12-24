@@ -56,7 +56,7 @@
 #include "Game/Entities/ItemOnyon.h"
 #include "Game/NaviState.h"
 #include "Game/PikiState.h"
-#include "Game/GameStat.h"
+#include "Game/gameStat.h"
 #include "PikiAI.h"
 #include "Game/EnemyFunc.h"
 #include "Game/generalEnemyMgr.h"
