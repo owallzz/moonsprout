@@ -49,6 +49,10 @@ set(AURORA_ENABLE_RMLUI ON CACHE BOOL "" FORCE) # launcher / in-game menus (port
 set(BOREALIS_APP_SOURCE_DIR "${CMAKE_SOURCE_DIR}" CACHE PATH "Source directory of the application")
 include(${CMAKE_SOURCE_DIR}/extern/borealis/cmake/DetectVersion.cmake)
 borealis_detect_version(${CMAKE_SOURCE_DIR})
+# Borealis gives every release candidate of a version the same Android versionCode, and RecompLauncher
+# only offers an update whose code is higher (docs/ANDROID.md "Release builds").
+include(${CMAKE_SOURCE_DIR}/cmake/mppm_android_version_code.cmake)
+mppm_android_version_code("${BOREALIS_APP_DESCRIBE}" BOREALIS_APP_VERSION_CODE)
 # Local fixes to Aurora (port/patches/aurora/*.patch), applied to the submodule checkout once.
 find_package(Git QUIET)
 file(GLOB AURORA_PATCHES ${CMAKE_SOURCE_DIR}/port/patches/aurora/*.patch)
@@ -597,6 +601,12 @@ add_executable(ui_scale_test EXCLUDE_FROM_ALL tests/ui_scale_test.cpp)
 target_compile_features(ui_scale_test PRIVATE cxx_std_20)
 target_include_directories(ui_scale_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 
+# Memory card image folder self-test (port/launcher/card_image.hpp): `ninja -C build-pc card_image_test`.
+add_executable(card_image_test EXCLUDE_FROM_ALL tests/card_image_test.cpp port/launcher/card_image.cpp)
+target_compile_features(card_image_test PRIVATE cxx_std_20)
+target_include_directories(card_image_test PRIVATE ${CMAKE_SOURCE_DIR}/port ${CMAKE_SOURCE_DIR}/port/include)
+target_link_libraries(card_image_test PRIVATE borealis::io ${AURORA_SDL3_TARGET})
+
 # Material ID self-test (port/include/p2_material_id.h, and that the J3D model loader uses it):
 # `ninja -C build-pc material_id_test`, then run it from the repository's folder.
 add_executable(material_id_test EXCLUDE_FROM_ALL tests/material_id_test.cpp)
@@ -646,6 +656,10 @@ add_test(NAME touch_controls_test COMMAND touch_controls_test)
 set_tests_properties(touch_controls_test PROPERTIES LABELS unit)
 add_test(NAME ui_scale_test COMMAND ui_scale_test)
 set_tests_properties(ui_scale_test PROPERTIES LABELS unit)
+add_test(NAME card_image_test COMMAND card_image_test)
+set_tests_properties(card_image_test PROPERTIES LABELS unit)
+add_test(NAME android_version_code_test COMMAND ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/tests/android_version_code_test.cmake)
+set_tests_properties(android_version_code_test PROPERTIES LABELS unit)
 add_test(NAME material_id_test COMMAND material_id_test ${CMAKE_SOURCE_DIR}/src/JSystem/J3D/J3DModelLoader.cpp)
 set_tests_properties(material_id_test PROPERTIES LABELS unit)
 add_test(NAME frame_pacer_test COMMAND frame_pacer_test)

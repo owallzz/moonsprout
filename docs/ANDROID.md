@@ -37,6 +37,28 @@ start menu and settings run with a controller or by touch.
 - **Graphics.** Dawn over Vulkan. Dawn's prebuilt package is arm64 only, so the APK is
   `arm64-v8a` only. The manifest requires Vulkan 1.1.
 
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) installs the release APK on Android and backs up and
+syncs its saves. Android keeps the app's internal storage from every other app, so the APK carries
+the launcher's save door: `com/recomplauncher/savedoor/RecompSaveDoor.java`, copied unchanged from
+[its repository](https://github.com/elripalda/RecompLauncher/blob/main/docs/android/RecompSaveDoor.java)
+(guide: its docs/DEVELOPERS.md, "Save door"). It is a content provider that answers only
+RecompLauncher, checked by package name and signing certificate, and only for the folders the
+manifest names. Players set nothing up, and the saves stay where they always were.
+
+- **One save for phone and PC.** `android_saves_shared` in `recomplauncher.json` makes the phone use
+  the PC's cloud saves. The launcher matches save places by position, so the door's folders in
+  `AndroidManifest.xml` and `saves` in `recomplauncher.json` must stay the same list in the same
+  order: today only `USA`. A pattern or a single file in `saves` would break the match. Settings
+  and key bindings are left out: a PC's disc path and keys mean nothing on a phone.
+- **Card images.** The Memory Card Image save format keeps its `.raw` files in `USA` too
+  (`port/launcher/card_image.hpp`), so they are backed up with the rest.
+- **While the game is in the background.** The launcher can replace the save then.
+  `MoonsproutActivity` compares the save files when it comes back and starts the game again if they
+  changed, so the old save in memory is never written over the new one.
+- `recomplauncher.json` is read from the PC packages of a release; an APK has none.
+
 ## Building
 
 Tools (Windows paths as on the development PC; any OS works):
@@ -79,6 +101,10 @@ Without them the APK is unsigned and cannot be installed. The release workflow b
 `tools/release/build-android.sh release` from four repository secrets: `ANDROID_KEYSTORE_BASE64`
 (the keystore, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 Without `ANDROID_KEYSTORE_BASE64` a release is published without the APK, with a warning.
+
+`cmake/mppm_android_version_code.cmake` works out the `versionCode` from the tag. It rises with every
+release candidate and release: RecompLauncher offers an update only when the code is higher than
+the installed one.
 
 The key is the app's identity: every update must be signed with the same one, or Android refuses
 to install it over the old version. Keep the keystore and its passwords backed up outside the
