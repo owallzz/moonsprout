@@ -21,8 +21,9 @@ struct Entry {
     bool encrypted          = false;
 };
 
-// Reads the central directory. False with `error` set when the file is not a readable zip.
-bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::string& error);
+// Reads the central directory. False with `error` set when the file is not a readable zip, or when it
+// has more than `maxEntries` entries (0: any number), which is checked before memory is used for them.
+bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::string& error, uint64_t maxEntries = 0);
 
 // Called with the bytes of compressed data consumed so far; return false to stop (cancel).
 using Progress = std::function<bool(uint64_t compressedDone)>;

@@ -8,6 +8,7 @@
 #include "restart.hpp"
 #include "scene_bridge.hpp"
 #include "settings.hpp"
+#include "mod_browser.hpp"
 #include "update_check.hpp"
 
 #include <aurora/lib/window.hpp>
@@ -1044,6 +1045,7 @@ void Prelaunch::update() {
     // Consent first: nothing contacts GitHub before the first-run question is answered.
     if (settings().interface.presetChosen.get()) {
         launcher::update_check::begin();
+        launcher::mod_browser::begin_update_check();
     }
 
     std::optional<std::string> picked;

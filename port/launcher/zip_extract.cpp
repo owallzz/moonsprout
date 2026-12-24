@@ -56,7 +56,7 @@ std::filesystem::path safe_relative_path(const std::string& name) {
     return out;
 }
 
-bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::string& error) {
+bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::string& error, uint64_t maxEntries) {
     out.clear();
     std::ifstream f(archive, std::ios::binary);
     if (!f) {
@@ -107,8 +107,13 @@ bool list(const std::filesystem::path& archive, std::vector<Entry>& out, std::st
             cdOffset = rd64(z + 48);
         }
     }
-    if (cdOffset + cdSize > fileSize || cdSize > (uint64_t{1} << 31)) {
+    if (cdOffset > fileSize || cdSize > fileSize - cdOffset || cdSize > (uint64_t{1} << 31)) {
         error = "the zip directory is damaged";
+        return false;
+    }
+
+    if (maxEntries != 0 && (count > maxEntries || cdSize > maxEntries * 1024)) {
+        error = "it has too many files";
         return false;
     }
 
@@ -213,6 +218,14 @@ bool extract(const std::filesystem::path& archive, const Entry& entry, const std
     uLong crc          = crc32(0, nullptr, 0);
     uint64_t remaining = entry.compressedSize;
     uint64_t written   = 0;
+    // The directory's size was checked against the limits: never write more than it promised.
+    const auto too_long = [&](size_t next) {
+        if (next <= entry.size - written) {
+            return false;
+        }
+        error = "the archive is damaged (" + entry.name + " is longer than it says)";
+        return true;
+    };
     f.clear();
     f.seekg(static_cast<std::streamoff>(pos));
     bool streamEnd = false;
@@ -225,6 +238,9 @@ bool extract(const std::filesystem::path& archive, const Entry& entry, const std
         }
         remaining -= want;
         if (entry.method == 0) {
+            if (too_long(want)) {
+                return false;
+            }
             crc = crc32(crc, in.data(), static_cast<uInt>(want));
             o.write(reinterpret_cast<const char*>(in.data()), static_cast<std::streamsize>(want));
             written += want;
@@ -240,6 +256,9 @@ bool extract(const std::filesystem::path& archive, const Entry& entry, const std
                     return false;
                 }
                 const size_t got = outBuf.size() - zs.avail_out;
+                if (too_long(got)) {
+                    return false;
+                }
                 crc              = crc32(crc, outBuf.data(), static_cast<uInt>(got));
                 o.write(reinterpret_cast<const char*>(outBuf.data()), static_cast<std::streamsize>(got));
                 written += got;

@@ -6,6 +6,7 @@
 
 #include "controller_config.hpp"
 #include "menu_bar.hpp"
+#include "mod_browser.hpp"
 #include "mods_window.hpp"
 #include "online_status_window.hpp"
 #include "online_ui.hpp"
@@ -295,6 +296,7 @@ void update() {
     apply_player_leds(false);
     touch::update();
     ui::online_ui::update();
+    mod_browser::frame();
 }
 
 void handle_event(const SDL_Event& event) {

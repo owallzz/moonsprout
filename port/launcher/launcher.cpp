@@ -8,6 +8,7 @@
 #include "menu_bar.hpp"
 #include "click_throw_host.hpp"
 #include "menu_mouse_host.hpp"
+#include "mod_browser.hpp"
 #include "touch_controls.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
@@ -339,6 +340,7 @@ void preinit(AuroraConfig& config, int argc, char** argv) {
 }
 
 bool init(const AuroraInfo& info) {
+    mod_browser::recover(); // before the game or the Mods window reads the folder
     // Video state applies even without the UI (it is the only owner of the Aurora video calls).
     // The window is for the display's refresh rate (frame_policy).
     video::init(info.window);
@@ -366,6 +368,7 @@ bool init(const AuroraInfo& info) {
 void before_events() {
     if (sInitialized) {
         menu_mouse::before_events();
+        mod_browser::watch_download();
         touch::before_events();
     }
 }

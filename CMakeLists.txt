@@ -541,6 +541,15 @@ target_compile_features(zip_extract_test PRIVATE cxx_std_20)
 target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
 
+# Mod browser self-test (docs/mods/INDEX.md): the list, versions, and installing made-up mod zips into a
+# temporary folder. `ninja -C build-pc mod_browser_test`, then run it. No network.
+file(GLOB MOD_BROWSER_TEST_PURE CONFIGURE_DEPENDS port/mods/pure/*.cpp)
+add_executable(mod_browser_test EXCLUDE_FROM_ALL tests/mod_browser_test.cpp port/launcher/mod_package.cpp
+        port/launcher/zip_extract.cpp ${MOD_BROWSER_TEST_PURE})
+target_compile_features(mod_browser_test PRIVATE cxx_std_20)
+target_include_directories(mod_browser_test PRIVATE ${CMAKE_SOURCE_DIR}/port ${CMAKE_SOURCE_DIR}/port/include)
+target_link_libraries(mod_browser_test PRIVATE nlohmann_json::nlohmann_json borealis::io ZLIB::ZLIB)
+
 # Speedrun timer rules self-test (docs/launcher/SPEEDRUN.md): `ninja -C build-pc speedrun_test`.
 add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp
         port/launcher/seed.cpp port/launcher/livesplit_core.cpp)
@@ -626,6 +635,10 @@ include(cmake/mppm_net_transport.cmake OPTIONAL) # transport package: ENet, libj
 include(cmake/mppm_net_lobby.cmake OPTIONAL)     # server package: borealis::ws for the lobby client, its test
 include(cmake/mppm_net_session.cmake OPTIONAL)   # lockstep package: session self-test, build-flags header
 target_compile_definitions(mppm_launcher PRIVATE "MPPM_DEFAULT_SERVER_URL=\"${MPPM_DEFAULT_SERVER_URL}\"")
+# The mod browser's list (mods.indexUrl, docs/mods/INDEX.md).
+set(MPPM_DEFAULT_MOD_INDEX_URL "https://raw.githubusercontent.com/owallzz/moonsprout-mods/main/index.json"
+    CACHE STRING "Default address of the mod browser's list (empty = none)")
+target_compile_definitions(mppm_launcher PRIVATE "MPPM_DEFAULT_MOD_INDEX_URL=\"${MPPM_DEFAULT_MOD_INDEX_URL}\"")
 
 # ---- CTest: the disc-free self-tests. None of them is in the default build: build the ones you
 # run first, e.g. `cmake --build build-pc --target p2libm_selftest p2mods_selftest p2net_selftest controller_layout_test`,
@@ -655,6 +668,8 @@ add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
 set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
+add_test(NAME mod_browser_test COMMAND mod_browser_test)
+set_tests_properties(mod_browser_test PROPERTIES LABELS unit)
 add_test(NAME click_throw_test COMMAND click_throw_test)
 set_tests_properties(click_throw_test PROPERTIES LABELS unit)
 add_test(NAME menu_mouse_test COMMAND menu_mouse_test)

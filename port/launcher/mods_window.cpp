@@ -1,12 +1,14 @@
 #include "mods_window.hpp"
-#include "mppm/controller_layout.hpp"
+
+#include "mod_browser.hpp"
+#include "mod_browser_window.hpp"
+#include "mods_ui.hpp"
 
 #include "branding.hpp"
 #include "prelaunch.hpp"
 #include "restart.hpp"
 
 #include "ui/button.hpp"
-#include "ui/clamped_text.hpp"
 #include "ui/format.hpp"
 #include "ui/icon_button.hpp"
 #include "ui/input.hpp"
@@ -49,20 +51,12 @@ struct ModsScanResult {
 namespace {
 
 namespace fs = std::filesystem;
+using namespace mods_ui;
 using mods::Hash;
 using mods::ModInfo;
 using mods::Scan;
 using mods::Severity;
 
-// Material Symbols glyphs, as in the settings window's help notes (settings_window.cpp).
-constexpr const char* kGlyphLock    = "\xEE\xA2\x97"; // lock
-constexpr const char* kGlyphRestart = "\xEF\x81\x93"; // restart_alt
-constexpr const char* kGlyphInfo    = "\xEE\xA2\x8E"; // info
-constexpr const char* kGlyphWarning = "\xEE\x80\x82"; // warning
-constexpr const char* kGlyphError   = "\xEE\x80\x80"; // error
-
-constexpr const char* kDot = "\xC2\xB7";      // middle dot
-constexpr const char* kEllipsis = "\xE2\x80\xA6";
 constexpr size_t kListNameChars = 34;          // list labels: longer names end in an ellipsis
 constexpr size_t kMaxConflictLines = 20;
 
@@ -236,24 +230,6 @@ size_t present_neighbour(const Scan& scan, size_t index, bool up) {
 
 // ---- Text ----
 
-// At most `maxChars` code points, ending in an ellipsis when cut (never inside a UTF-8 sequence).
-std::string clip(const std::string& text, size_t maxChars) {
-    size_t chars = 0;
-    for (size_t i = 0; i < text.size(); ++i) {
-        if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
-            if (chars == maxChars) {
-                std::string out = text.substr(0, i);
-                while (!out.empty() && out.back() == ' ') {
-                    out.pop_back();
-                }
-                return out + kEllipsis;
-            }
-            ++chars;
-        }
-    }
-    return text;
-}
-
 const char* state_word(const ModInfo& mod) {
     if (!mod.present) {
         return "Missing";
@@ -265,6 +241,26 @@ const char* state_word(const ModInfo& mod) {
         return mod.bundled ? "Off" : "New";
     }
     return mod.enabled ? "On" : "Off";
+}
+
+// The version the mod list offers for an installed mod, or "".
+std::string update_for(const ModInfo& mod) {
+    for (const auto& update : launcher::mod_browser::updates()) {
+        // The list may still describe the version that was here before the last install.
+        if (update.id == mod.id && update.from == mod.version) {
+            return update.to;
+        }
+    }
+    return {};
+}
+
+// Which updates the window shows, to notice a change.
+std::string updates_key() {
+    std::string key;
+    for (const auto& update : launcher::mod_browser::updates()) {
+        key += update.id + ' ' + update.from + ' ' + update.to + '\n';
+    }
+    return key;
 }
 
 const char* state_line(const ModInfo& mod) {
@@ -284,21 +280,6 @@ std::string display_name(const ModInfo& mod) {
     return mod.name.empty() ? mod.id : mod.name;
 }
 
-// Code points in the longest run without a space (a heading in the big font wraps inside a word
-// longer than about 14, leaving a letter or two alone on the next line).
-size_t longest_word(const std::string& text) {
-    size_t best = 0;
-    size_t run = 0;
-    for (unsigned char c : text) {
-        if (c == ' ') {
-            run = 0;
-        } else if ((c & 0xC0) != 0x80) {
-            best = std::max(best, ++run);
-        }
-    }
-    return best;
-}
-
 std::string name_of(const Scan& scan, const std::string& id) {
     for (const auto& mod : scan.mods) {
         if (mod.id == id) {
@@ -308,11 +289,6 @@ std::string name_of(const Scan& scan, const std::string& id) {
     return id;
 }
 
-Rml::String note_rml(const char* glyph, const char* cls, const Rml::String& text) {
-    return fmt::format("<help-note class=\"{}\"><note-icon>{}</note-icon><note-text>{}</note-text></help-note>", cls,
-                       glyph, text);
-}
-
 Rml::String issue_rml(const mods::Issue& issue) {
     const bool error = issue.severity == Severity::Error;
     Rml::String text = escape(issue.message);
@@ -320,25 +296,6 @@ Rml::String issue_rml(const mods::Issue& issue) {
         text += fmt::format("<issue-path>{}</issue-path>", escape(issue.path));
     }
     return note_rml(error ? kGlyphError : kGlyphWarning, error ? "error" : "warning", text);
-}
-
-void show_message(Rml::String title, Rml::String body) {
-    const auto dismiss = [](Modal& modal) {
-        play_sound(kSoundWindowClose);
-        modal.pop();
-    };
-    auto modal = std::make_unique<Modal>(Modal::Props{
-        .title     = std::move(title),
-        .bodyText  = std::move(body),
-        .actions   = {{.label = "OK", .onPressed = dismiss}},
-        .onDismiss = dismiss,
-        .icon      = "warning",
-    });
-    if (auto* host = top_document()) {
-        host->push(std::move(modal));
-    } else {
-        push_document(std::move(modal));
-    }
 }
 
 void open_in_file_manager(const fs::path& folder) {
@@ -360,61 +317,6 @@ void open_mods_folder() {
 }
 
 // ---- Components ----
-
-// Text whose content changes while it is on screen (the content hash, once the worker is done).
-// Never a focus target.
-class LiveText final : public Component {
-public:
-    LiveText(Rml::Element* parent, const Rml::String& tag, std::function<std::string()> text)
-        : Component(append(parent, tag)), mText(std::move(text)) {
-        update();
-    }
-    void update() override {
-        std::string text = mText();
-        if (text != mCurrent) {
-            set_text_content(mRoot, text);
-            mCurrent = std::move(text);
-        }
-        Component::update();
-    }
-    bool focus() override { return false; }
-
-private:
-    std::function<std::string()> mText;
-    std::string mCurrent = "\x01";
-};
-
-// Like LiveText, as RML (help notes); hidden while empty.
-class LiveRml final : public Component {
-public:
-    LiveRml(Rml::Element* parent, const Rml::String& tag, std::function<Rml::String()> rml)
-        : Component(append(parent, tag)), mRml(std::move(rml)) {
-        update();
-    }
-    void update() override {
-        Rml::String rml = mRml();
-        if (rml != mCurrent) {
-            mRoot->SetInnerRML(rml);
-            set_display(mRoot, rml.empty() ? Rml::Style::Display::None : Rml::Style::Display::Block);
-            mCurrent = std::move(rml);
-        }
-        Component::update();
-    }
-    bool focus() override { return false; }
-
-private:
-    std::function<Rml::String()> mRml;
-    Rml::String mCurrent = "\x01";
-};
-
-// A heading clipped to a number of lines (a mod's name can be up to 64 characters).
-class ClampedHeading final : public Component {
-public:
-    ClampedHeading(Rml::Element* parent, const Rml::String& text, int lines) : Component(append(parent, "heading")) {
-        add_child<ClampedText>(text, lines);
-    }
-    bool focus() override { return false; }
-};
 
 // Section header of the list with the Open Mods Folder button beside it (the Save Manager's
 // ListHeader with its Import button).
@@ -455,57 +357,6 @@ ControlledButton& add_order_button(Pane& pane, Rml::String text, bool disabled, 
     return button;
 }
 
-bool is_focused(const Component* component) {
-    if (component == nullptr) {
-        return false;
-    }
-    auto* context = component->root()->GetContext();
-    return context != nullptr && context->GetFocusElement() == component->root();
-}
-
-// Button prompts at the bottom of the window (DESIGN 5.17), in the shared <button-prompts> markup
-// (global.rcss): the face button of the last used pad, else the key; hidden after a mouse click.
-class Prompts final : public Component {
-public:
-    explicit Prompts(Rml::Element* parent) : Component(append(parent, "button-prompts")) {
-        mRoot->SetClass("mods-prompts", true);
-        mSelect = add("Enter", "Select");
-        mBack   = add("Esc", "Back");
-        update();
-    }
-    void update() override {
-        const bool hidden = input::last_input_pointer();
-        if (hidden != mRoot->IsClassSet("hidden")) {
-            mRoot->SetClass("hidden", hidden);
-        }
-        // The pad's printed names for its confirm and back buttons (controller_layout.hpp).
-        const bool pad = input::last_input_gamepad();
-        const Rml::String select = pad ? controls::prompt_label_or(controls::PromptAction::Confirm, "A") : "Enter";
-        const Rml::String back = pad ? controls::prompt_label_or(controls::PromptAction::Back, "B") : "Esc";
-        if (select != mSelectText || back != mBackText) {
-            mSelectText = select;
-            mBackText = back;
-            for (auto [glyph, text] : {std::pair{mSelect, &select}, std::pair{mBack, &back}}) {
-                glyph->SetClass("key", !pad);
-                set_text_content(glyph, *text);
-            }
-        }
-    }
-    bool focus() override { return false; }
-
-private:
-    Rml::Element* add(const char* key, const char* label) {
-        auto* prompt = append(mRoot, "prompt");
-        auto* glyph = append_text_element(prompt, "glyph", key);
-        append_text_element(prompt, "label", label);
-        return glyph;
-    }
-    Rml::Element* mSelect = nullptr;
-    Rml::Element* mBack = nullptr;
-    Rml::String mSelectText;
-    Rml::String mBackText;
-};
-
 } // namespace
 
 // ---------------------------------------------------------------------------------------------
@@ -515,6 +366,8 @@ private:
 ModsWindow::ModsWindow(bool inGame)
     : Window(Props{.tabBar = false, .styleSheets = {"res/rml/mods.rcss"}}), mInGame(inGame), mSelected("overview") {
     mRoot->SetClass("mods", true);
+    mSeenInstalls = launcher::mod_browser::installs();
+    mSeenUpdates  = updates_key();
     start_scan(false);
     mResult = sLatest; // the last scan (null the first time), shown until the new one arrives
     set_content([this](Rml::Element* content) { build_content(content); });
@@ -604,7 +457,9 @@ void ModsWindow::build_content(Rml::Element* content) {
     }
     for (size_t i = 0; i < scan.mods.size(); ++i) {
         const ModInfo& mod = scan.mods[i];
-        add_entry("mod:" + mod.id, clip(display_name(mod), kListNameChars), state_word(mod),
+        const std::string state =
+            update_for(mod).empty() ? std::string(state_word(mod)) : fmt::format("{} {} Update available", state_word(mod), kDot);
+        add_entry("mod:" + mod.id, clip(display_name(mod), kListNameChars), state.c_str(),
                   [this, i](Pane& pane) { build_mod(pane, i); });
     }
 
@@ -691,6 +546,14 @@ void ModsWindow::build_overview(Pane& pane) {
     }
 
     append_text_element(pane.root(), "p", kBody)->SetClass("mods-body", true);
+    if (!mInGame && !scan.off) {
+        if (const size_t count = launcher::mod_browser::updates().size(); count > 0) {
+            pane.add_rml(note_rml(kGlyphInfo, "info", count == 1 ? Rml::String("One of your mods has a new version.")
+                                                                : fmt::format("{} of your mods have a new version.", count)))
+                ->SetClass("mods-notes", true);
+        }
+        pane.add_button("Browse Mods").on_pressed([] { open_mod_browser_window(); });
+    }
 
     pane.add_section("Content hash");
     pane.add_child<LiveText>("file-path", [this] { return hash_text(64); }).root()->SetClass("mods-hash", true);
@@ -753,6 +616,10 @@ void ModsWindow::build_mod(Pane& pane, size_t index) {
     }
     if (!mod.description.empty()) {
         append_text_element(overview, "p", mod.description);
+    }
+
+    if (const std::string to = update_for(mod); !mInGame && !to.empty()) {
+        pane.add_button(fmt::format("Update to v{}", to)).on_pressed([id = mod.id] { open_mod_browser_window(id); });
     }
 
     // Load order.
@@ -922,6 +789,14 @@ void ModsWindow::apply(size_t index, Action action) {
 }
 
 void ModsWindow::update() {
+    if (launcher::mod_browser::installs() != mSeenInstalls) {
+        mSeenInstalls = launcher::mod_browser::installs();
+        start_scan(true);
+    }
+    if (std::string key = updates_key(); key != mSeenUpdates) {
+        mSeenUpdates = std::move(key);
+        mRebuild     = true;
+    }
     collect(false);
     if (sLatest && sLatest != mResult && !scanning()) {
         // A new scan: rebuild unless it shows the same (reopening an unchanged folder), and always

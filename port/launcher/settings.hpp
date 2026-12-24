@@ -301,6 +301,12 @@ struct Settings {
         Var<std::string> playerName;              // shown to the other players; "" = "Player"
     } online;
 
+    // MODS: the mod browser (docs/mods/INDEX.md, SETTINGS 17).
+    struct Mods {
+        Var<std::string> indexUrl;                // the list's address; default MPPM_DEFAULT_MOD_INDEX_URL (CMake)
+        Var<bool> checkForUpdates;                // look for new versions of installed mods at the start menu
+    } mods;
+
     // GAMEPLAY > Randomizer (docs/RANDOMIZER.md). Read once at startup (port/rando/rando.cpp).
     struct Rando {
         Var<bool> enabled;                        // off by default
@@ -480,6 +486,8 @@ std::string sanitize_player_name(std::string value);
 std::string sanitize_server_url(std::string value);
 // The build's default lobby server (the CMake cache string MPPM_DEFAULT_SERVER_URL; empty = none).
 const char* default_server_url();
+// The build's default mod list (the CMake cache string MPPM_DEFAULT_MOD_INDEX_URL; empty = none).
+const char* default_mod_index_url();
 
 // The take-off actually used for the next launch: Off or Full. Reduce Motion does not change it
 // (the scene keeps its cameras still instead). Never returns Auto or Short.

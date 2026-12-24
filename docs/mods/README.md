@@ -325,7 +325,12 @@ select and plays them in the game, alone and online. The log names the map of ev
 (`mppm: battle map: …`), and its pieces too with `MPPM_BATTLE_MAP_LOG=1`. On the original stages, the
 right stick held left as the match starts makes a random map; an added arena keeps its layout.
 
-## 11. Example
+## 11. Sharing a mod
+
+Zip the mod folder, host the zip yourself, and add it to the list that **Browse Mods** shows. See
+[INDEX.md](INDEX.md).
+
+## 12. Example
 
 A mod that changes the time limit of the first 2P Battle stage.
 
@@ -370,7 +375,7 @@ short-battles
 To share the mod, share the `short-battles` folder. Tell players to put it in their mods folder
 and turn it on in the Mods window.
 
-## 12. Adding a mod to Moonsprout itself
+## 13. Adding a mod to Moonsprout itself
 
 For contributors. A bundled mod is an ordinary mod folder in the repository:
 

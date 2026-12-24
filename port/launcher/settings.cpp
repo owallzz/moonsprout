@@ -20,6 +20,9 @@
 #ifndef MPPM_DEFAULT_SERVER_URL
 #define MPPM_DEFAULT_SERVER_URL ""
 #endif
+#ifndef MPPM_DEFAULT_MOD_INDEX_URL
+#define MPPM_DEFAULT_MOD_INDEX_URL ""
+#endif
 
 namespace mppm {
 namespace {
@@ -269,6 +272,9 @@ std::vector<Meta> build_meta() {
         // ONLINE: local to each player (the host's Synced values travel in the session, not these).
         meta(s.online.serverUrl, {.env = "MPPM_SERVER_URL"}),
         meta(s.online.playerName),
+        // MODS: the browser's own settings, not the mod set.
+        meta(s.mods.indexUrl, {.env = "MPPM_MOD_INDEX_URL"}),
+        meta(s.mods.checkForUpdates),
         // RANDOMIZER: read once at startup. Local: the permalink is part of the content hash
         // (p2_mods_content_hash), so peers with other seeds do not match.
         meta(s.rando.enabled, {.apply = RS}),
@@ -444,6 +450,10 @@ Settings::Settings()
           .serverUrl{"online.serverUrl", MPPM_DEFAULT_SERVER_URL,
               {.sanitize = sanitize_server_url, .aliases = {"online.server_url"}}},
           .playerName{"online.playerName", "", {.sanitize = sanitize_player_name}},
+      }
+    , mods{
+          .indexUrl{"mods.indexUrl", MPPM_DEFAULT_MOD_INDEX_URL, {.sanitize = sanitize_server_url}},
+          .checkForUpdates{"mods.checkForUpdates", true},
       }
     , rando{
           .enabled{"rando.enabled", false},
@@ -928,6 +938,10 @@ std::string sanitize_server_url(std::string value) {
         return {};
     }
     return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+const char* default_mod_index_url() {
+    return MPPM_DEFAULT_MOD_INDEX_URL;
 }
 
 const char* default_server_url() {

@@ -16,6 +16,9 @@
 // take a while for large mods): the window shows the last result it has, says "Reading the mods
 // folder" and keeps the load-order buttons disabled until the new one arrives.
 //
+// The start menu's window also opens the mod browser (mod_browser_window.hpp) and marks mods whose new
+// version is in the mod list.
+//
 // Every string from a mod (name, author, description, ids, issue text) is untrusted: it goes into
 // text nodes, or through ui::escape when it is part of RML.
 
@@ -59,6 +62,9 @@ private:
     Action mFocusAction = Action::None; // put the focus back on this button after the rebuild
     bool mRebuild = false;              // rebuild in update(), never inside a button's own event
     Component* mFocusTarget = nullptr;  // set while building, valid until the next rebuild
+
+    unsigned mSeenInstalls = 0;         // mod_browser::installs(): read the folder again after one
+    std::string mSeenUpdates;           // which mods have a new version in the list
 
     std::unique_ptr<Component> mPrompts; // button prompts under the content (DESIGN 5.17)
 };

@@ -2388,6 +2388,14 @@ void SettingsWindow::build_interface(Rml::Element* content) {
                                     "GitHub and sends no personal information.",
                     product()),
             });
+        rows.toggle(s.mods.checkForUpdates,
+            {
+                .label = "Check for Mod Updates",
+                .help = "When mods are installed, look for new versions in the mod list when the start menu "
+                        "opens. It only tells you: you choose what to install. It follows Check for Updates.",
+                .isDisabled = [] { return !settings().interface.checkForUpdates.get(); },
+                .disabledNote = "Turn on Check for Updates first.",
+            });
         // The row shows a result only once it was pressed: a quiet startup check that failed is not
         // the user's question.
         static bool sCheckNowPressed = false;
@@ -2406,6 +2414,12 @@ void SettingsWindow::build_interface(Rml::Element* content) {
             },
             [] { return sCheckNowPressed ? action_status(SettingsAction::CheckForUpdates) : Rml::String{}; });
     }
+    rows.text(s.mods.indexUrl, "None", 2048, default_mod_index_url(),
+        {
+            .label = "Mod List",
+            .help = "Where Browse Mods gets its list: an https address, or a list file on this computer. Only use a "
+                    "list from someone you trust.",
+        });
 
     rows.section("Notifications");
     rows.toggle(s.interface.controllerToasts,
