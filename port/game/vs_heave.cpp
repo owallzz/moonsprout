@@ -239,6 +239,11 @@ int p2_vs_heave(void)
 	return Game::gameSystem != nullptr && Game::gameSystem->isVersusMode() && p2_net_vs_rules() == P2_VS_RULES_HEAVE;
 }
 
+void p2_vs_no_marbles(short& itemCode)
+{
+	if (Game::gameSystem != nullptr && Game::gameSystem->isVersusMode() && p2_net_vs_rules() != P2_VS_RULES_STOCK) itemCode = 0;
+}
+
 int p2_vs_win_marbles(void) { return p2_vs_heave() ? kWinRounds : VS_WIN_YELLOW_MARBLE_NUM; }
 
 void p2_vs_heave_reset(void)

@@ -39,6 +39,8 @@ struct GameState;
 struct Vec;
 
 int p2_vs_heave(void);       /* 1 while a Battle with these rules runs */
+/* Some arenas give an enemy a yellow marble to drop. Only Battle is played for those: empties the code. */
+void p2_vs_no_marbles(short& itemCode);
 int p2_vs_win_marbles(void); /* yellow marbles that win a match: 4, in Heave 2 */
 void p2_vs_heave_reset(void);                       /* GameState::clearLoseCauses: a new match */
 int p2_vs_heave_setup(Game::VsGameSection* section); /* postSetupFloatMemory: 1 = placed the big marble, no others */
