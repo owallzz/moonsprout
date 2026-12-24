@@ -199,6 +199,7 @@ struct Settings {
         Var<bool> playerLed;
         Var<bool> backgroundInput;
         Var<bool> pointerAim; // Mouse: the throw cursor follows the mouse (port/include/p2_pointer_aim.h)
+        Var<bool> clickThrow; // Mouse: left click is another A button in play (port/include/p2_click_throw.h)
         Var<bool> menuPointer; // Mouse: hover, click and scroll in the game's own menus (port/include/p2_menu_mouse.h)
         Var<bool> touchControls; // Touch: the on-screen pad (touch_controls.hpp)
         Var<int> touchSize;      // percent

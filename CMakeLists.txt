@@ -586,6 +586,11 @@ add_executable(menu_mouse_test EXCLUDE_FROM_ALL tests/menu_mouse_test.cpp)
 target_compile_features(menu_mouse_test PRIVATE cxx_std_20)
 target_include_directories(menu_mouse_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
 
+# Left click throws self-test (port/include/p2_click_throw.h): `ninja -C build-pc click_throw_test`.
+add_executable(click_throw_test EXCLUDE_FROM_ALL tests/click_throw_test.cpp)
+target_compile_features(click_throw_test PRIVATE cxx_std_20)
+target_include_directories(click_throw_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+
 # Touch controls self-test (port/launcher/touch_layout.hpp: layout, hit test, fingers to pad state):
 # `ninja -C build-pc touch_controls_test`, then run it.
 add_executable(touch_controls_test EXCLUDE_FROM_ALL tests/touch_controls_test.cpp)
@@ -640,6 +645,8 @@ add_test(NAME audio_dsp_test COMMAND audio_dsp_test)
 set_tests_properties(audio_dsp_test PROPERTIES LABELS unit)
 add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
 set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
+add_test(NAME click_throw_test COMMAND click_throw_test)
+set_tests_properties(click_throw_test PROPERTIES LABELS unit)
 add_test(NAME menu_mouse_test COMMAND menu_mouse_test)
 set_tests_properties(menu_mouse_test PROPERTIES LABELS unit)
 add_test(NAME touch_controls_test COMMAND touch_controls_test)
