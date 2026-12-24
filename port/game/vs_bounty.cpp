@@ -14,6 +14,7 @@
 #include "Game/generalEnemyMgr.h"
 #include "Game/pelletMgr.h"
 #include "Dolphin/rand.h"
+#include "extras.h"
 #include "p2_host.h"
 #include "p2_vs_paths.h"
 
