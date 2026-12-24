@@ -320,12 +320,17 @@ void p2_net_perf_sim_end(void);
  * Online flags (port/net/session/session.cpp, docs/online/M5_3B_LOCKSTEP.md "Flags"): --server,
  * --host, --join CODE, --spectate, --name, --password, --mode, --stage, --handicap, --slot, --ready,
  * --expect, --code-file, --net-input, --net-impair, --net-mode, --net-bind, --net-allow-plaintext,
- * --net-test-bots N; harness: --ch-stage N (MPPM_CH_STAGE). */
+ * --net-test-bots N; harness: --ch-stage N (MPPM_CH_STAGE),
+ * --vs-rules battle|heave (MPPM_VS_RULES) with --vs-stage. */
 /* ---- seam: port/net/net.cpp ---- */
 int p2_net_online(void);                 /* 1 from START applied until the session ends (p2_net_active() is 1 too) */
 int p2_net_local_slot(void);             /* this machine's seat 0..3 in an online session; -1 offline or spectator */
 int p2_net_ch_stage(void);               /* 2P Challenge course of --ch-stage, a version 5 replay or the session; -1 none */
 int p2_net_vs_handicap(int team);        /* VS handicap of the session or replay for team 0/1; 0 = stock */
+#define P2_VS_RULES_STOCK 0 /* marbles, as on the disc */
+#define P2_VS_RULES_HEAVE 1 /* tug of war over one big marble: port/game/vs_heave.cpp */
+int p2_net_vs_rules(void);               /* P2_VS_RULES_* of the session, the replay or --vs-rules; the matches of a run all have
+                                          * the same one. Game code asks p2_vs_heave(), which also checks the mode */
 int p2_net_select_between(void);         /* 1 in an online session or a replay of one: the players choose each match after the
                                           * first, and nothing asks each machine's memory card */
 void p2_net_select_opened(void);         /* the select screen between matches comes up: tells the players who chooses */
@@ -355,7 +360,8 @@ long long p2_vi_retrace_time_ns(unsigned count);  /* (fps_design 5.4) steady ns 
  * p2_net_sim_k() (the SessionConfig values), p2_net_checksum_due() (every 30 ticks online even without
  * a log), p2_net_should_exit()/p2_net_exit_code() (0 done, 2 flags, 7 desync, 8 session ended, 9
  * lobby failure). Version 5 .mpnl logs (start mode 2 = Challenge, handicaps at bytes 34/35, flags bit
- * 1 = online) are written only for Challenge or non-stock handicaps. */
+ * 1 = online) are written only for Challenge or non-stock handicaps; version 6 (match rules at byte 44)
+ * only for rules other than stock. */
 
 #ifdef __cplusplus
 }

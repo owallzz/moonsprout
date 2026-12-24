@@ -95,6 +95,7 @@ bool case_wire()
 		l.stage = 4;
 		l.seats = 4;
 		l.handicap[0] = 0;
+		l.rules = kRulesHeave;
 		for (int i = 0; i < 5; ++i) {
 			wire::LobbyMember m;
 			m.id = (uint32_t)i;
@@ -105,7 +106,7 @@ bool case_wire()
 			m.note = i == 2 ? "Name2 has different mods: x 1 (host 2)." : "";
 			l.members.push_back(m);
 		}
-		CHECK(roundtrip(l, b) && b.members.size() == 5 && b.members[2].note == l.members[2].note, "lobby");
+		CHECK(roundtrip(l, b) && b.members.size() == 5 && b.rules == kRulesHeave && b.members[2].note == l.members[2].note, "lobby");
 		keep(l);
 	}
 	{
@@ -121,12 +122,21 @@ bool case_wire()
 		c.seats = 4;
 		c.slotMask = 0xF;
 		c.stage = 3;
+		c.rules = kRulesHeave;
 		for (int i = 0; i < 4; ++i) c.slotMember[i] = (uint32_t)(i * 2);
 		c.simK = 3.6f;
 		c.syncedJson = "{\"game.x\":1}";
 		c.mods = "a@1";
-		CHECK(roundtrip(c, b, 0) && b.slotMember[3] == 6 && b.syncedJson == c.syncedJson && b.simK == 3.6f, "start");
+		CHECK(roundtrip(c, b, 0) && b.slotMember[3] == 6 && b.syncedJson == c.syncedJson && b.simK == 3.6f && b.rules == kRulesHeave, "start");
 		keep(c);
+		SessionConfig bad = c;
+		bad.rules = kRulesMax + 1;
+		CHECK(!roundtrip(bad, b, 0), "start: unknown rules");
+		bad.rules = kRulesHeave;
+		bad.mode  = Mode::Challenge;
+		bad.seats = 2;
+		bad.slotMask = 0x3;
+		CHECK(!roundtrip(bad, b, 0), "start: Challenge with rules");
 	}
 	{
 		wire::Release r{ 5000, 2, 123456789012345ull }, b;
@@ -934,7 +944,7 @@ bool case_protocol()
 	h.add_member(2, "Old", false, 0xABC, 1 * s);
 	h.on_connected(10, 2, 1 * s);
 	wire::Hello m;
-	CHECK(m.proto == 2, "this build speaks protocol %d (want 2)", m.proto);
+	CHECK(m.proto == 3, "this build speaks protocol %d (want 3)", m.proto);
 	m.proto  = 1;
 	m.member = 2;
 	m.secret = 0xABC;

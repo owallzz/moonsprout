@@ -24,6 +24,7 @@ struct HostParams {
 	Mode mode            = Mode::Battle;
 	int stage            = 0;
 	uint8_t handicap[2]  = { 0, 0 };
+	uint8_t rules        = kRulesStock;
 	int hostSlot         = 0;      // the host's seat; -1 = the lowest free one
 	bool hostReady       = false;  // --ready: the host is ready ...
 	bool autoStart       = false;  // ... and starts as soon as it can
@@ -59,7 +60,7 @@ public:
 	// The host's own game thread.
 	void on_game(const G2N& m, int64_t now);
 	// Launcher and command line.
-	void set_config(Mode mode, int stage, int h0, int h1);
+	void set_config(Mode mode, int stage, int h0, int h1, uint8_t rules = kRulesStock);
 	void set_ready(bool ready);
 	void take_slot(int slot);
 	bool start(int64_t now);

@@ -512,6 +512,7 @@ wire::Lobby HostCore::lobby_view() const
 	l.seats       = (uint8_t)m_seats;
 	l.handicap[0] = m_p.handicap[0];
 	l.handicap[1] = m_p.handicap[1];
+	l.rules       = m_p.rules;
 	for (const Member& m : m_members) {
 		if (!m.connected && !m.self) continue;
 		if (m.gone) continue;
@@ -568,7 +569,7 @@ std::string HostCore::status_line() const
 	return "Everyone is ready.";
 }
 
-void HostCore::set_config(Mode mode, int stage, int h0, int h1)
+void HostCore::set_config(Mode mode, int stage, int h0, int h1, uint8_t rules)
 {
 	if (m_started) return;
 	const int maxStage = mode == Mode::Challenge ? 29 : 254;
@@ -576,6 +577,7 @@ void HostCore::set_config(Mode mode, int stage, int h0, int h1)
 	m_p.stage       = std::clamp(stage, 0, maxStage);
 	m_p.handicap[0] = (uint8_t)(mode == Mode::Battle ? std::clamp(h0, 0, 10) : 0);
 	m_p.handicap[1] = (uint8_t)(mode == Mode::Battle ? std::clamp(h1, 0, 10) : 0);
+	m_p.rules       = rules_ok(mode, rules) ? rules : kRulesStock;
 	const int seats = mode_seats(mode);
 	if (seats != m_seats) {
 		m_seats = seats;
@@ -704,6 +706,7 @@ bool HostCore::start(int64_t now)
 	for (int s = 0; s < kMaxSeats; ++s) m_cfg.slotMember[s] = s < m_seats ? seat_member(s) : 0xFFFFFFFFu;
 	m_cfg.handicap[0] = m_p.handicap[0];
 	m_cfg.handicap[1] = m_p.handicap[1];
+	m_cfg.rules       = m_p.rules;
 	m_cfg.tickOrder   = m_p.tickOrder;
 	m_cfg.simK        = m_p.simK;
 	m_cfg.cksInterval = kCksInterval;
@@ -755,7 +758,7 @@ bool HostCore::start(int64_t now)
 	m_env.note(n);
 	std::string seats;
 	for (int s = 0; s < m_seats; ++s) seats += fmt("%s%d:%u", s ? "," : "", s, m_cfg.slotMember[s]);
-	m_env.log(fmt("start mode=%s stage=%u seats=%s seed=%u tag=%08x", mode_name(m_cfg.mode), (unsigned)m_cfg.stage, seats.c_str(), m_cfg.seed,
+	m_env.log(fmt("start mode=%s stage=%u seats=%s seed=%u tag=%08x", match_name(m_cfg.mode, m_cfg.rules), (unsigned)m_cfg.stage, seats.c_str(), m_cfg.seed,
 	              m_cfg.sessionTag));
 	changed();
 	return true;

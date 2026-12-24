@@ -56,6 +56,7 @@ Each flag can also be set with an environment variable. Usage: `build-pc/mppm DI
 | `--mods-dir DIR` | `MPPM_MODS_DIR` | Use DIR as the mods folder for this run instead of `<userdir>/mods` (M5.2). Mods change what a replay does: a version 3 log records the mods hash and is refused (exit 2) against other mods. See [M5_2_MODS.md](M5_2_MODS.md) section 2. |
 | `--no-mods` | `MPPM_NO_MODS=1` | Mount no mod for this run (stock content). |
 | `--vs-players N` | `MPPM_VS_PLAYERS` | M5.3a: captains of a `--vs-stage` session, 2 (default) or 4 (teams `i & 1`: 0 and 2 Red, 1 and 3 Blue). Any other value prints a message and exits 2 (3 teams are part 2). A replay takes the count from its header (version 4: byte 33; older: 2); a flag that differs prints one warning and the header wins. Without a VS stage the count is 2. With 4 captains the recording is version 4, and the checksum log and the start lines say `players=4`. |
+| `--vs-rules battle\|heave` | `MPPM_VS_RULES` | What a `--vs-stage` match is played for: Battle (default) or Heave ([HEAVE.md](HEAVE.md)). Any other value exits 2. With Heave the recording is version 6. A replay takes the rules from its header; a flag that differs prints one warning and the header wins. |
 | `--view-captain K` | `MPPM_VIEW_CAPTAIN` | M5.3a: show captain K (0 to 3) full screen instead of the stock split of captains 0 and 1. Presentation only: never recorded, the checksums do not change. Used only with more than 2 captains. A bad value is ignored with a message. |
 | `--ch-stage N` | `MPPM_CH_STAGE` | M5.3b: go straight to 2P Challenge course N (0 to 29) with no menus, as `--vs-stage` does for Battle (the session and tick 0 start at the Challenge start barrier). The recording is version 5 with start mode 2 and course N. A replay takes the course from a version 5 header; a flag that differs prints one warning and the header wins. Not together with `--vs-stage`. |
 | `--server`, `--host`, `--join`, `--spectate`, `--net-input`, `--net-impair`, `--net-mode`, ... | `MPPM_SERVER_URL`, `MPPM_NET_*` | M5.3b online sessions; see [M5_3B_NETCODE.md](M5_3B_NETCODE.md#command-line-and-environment). An online run is a harness run (its ticks, checksum log and recording are the ones of this page) in real time: `--replay` and `--headless-ticks` cannot be combined with `--host` or `--join`. Online exit codes: 7 desync, 8 session ended, 9 lobby failure. |
@@ -270,15 +271,15 @@ still plays for Red), then captain 0 (Red is out).
 ## Input log (`.mpnl`, binary, little-endian)
 
 The engine writes version 3 (M5.2), version 4 (M5.3a) when the session has more than 2 captains, or
-version 5 (M5.3b) for a 2P Challenge session or non-stock VS handicaps, and reads versions 2 to 5. A
-version 3, 4 or 5 header is 128 fixed bytes followed by the mod list area; version 2's header is the
+version 5 (M5.3b) for a 2P Challenge session or non-stock VS handicaps, or version 6 for
+a match that is not played by the Battle rules, and reads versions 2 to 6. A version 3 to 6 header is 128 fixed bytes followed by the mod list area; version 2's header is the
 first 64 bytes alone:
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 4 | `MPNL` |
-| 4 | 2 | version = 3 (M5.2), 4 (M5.3a, more than 2 captains), 5 (M5.3b, Challenge or handicaps); 2 is still read, 1 is refused |
-| 6 | 2 | header size: versions 3 to 5 = 128 + the list area (144 to 1152); version 2 = 64 |
+| 4 | 2 | version = 3 (M5.2), 4 (M5.3a, more than 2 captains), 5 (M5.3b, Challenge or handicaps), 6 (match rules); 2 is still read, 1 is refused |
+| 6 | 2 | header size: versions 3 to 6 = 128 + the list area (144 to 1152); version 2 = 64 |
 | 8 | 4 | seed |
 | 12 | 4 | tick count. `0xFFFFFFFF` means a recording that was not closed; the count is then `(file size - header size) / 48`. |
 | 16 | 8 | build id (0 = any build) |
@@ -293,7 +294,8 @@ first 64 bytes alone:
 | 35 | 1 | version 5: VS handicap of team 1 (Blue), 1 to 10, 0 = stock; older versions: zero |
 | 36 | 4 | sim k as IEEE-754 float bits; 0 = the default 3.6, otherwise 1.0 to 3.6 |
 | 40 | 4 | hash of the Synced settings (FNV-1a 32 of the locked values); 0 = not recorded |
-| 44 | 20 | zero |
+| 44 | 1 | version 6: the match rules, 1 = Heave (never 0); older versions: zero |
+| 45 | 19 | zero |
 | 64 | 32 | version 3: mods hash (SHA-256 of the mounted mod set, [M5_2_MODS.md](M5_2_MODS.md)); 32 zero bytes = stock content |
 | 96 | 32 | version 3: content hash (`p2_mods_content_hash`: the build id and the mod set; informational, M5.3b's handshake compares it) |
 | 128 | 16..1024 | version 3: the mod list `id@version,id@version` in load order, NUL-terminated, zero-padded to a multiple of 16 (stock: 16 zero bytes) |
@@ -309,6 +311,8 @@ session or when a handicap is not stock, so every other recording stays version 
 and an older engine refuses a Challenge log instead of playing it as Battle. `netlog.py` refuses a
 start mode 2 below version 5, a course above 29, a Challenge log with 4 captains and a handicap above
 10.
+
+Version 6 is version 5 with the match rules at byte 44, written only when they are not Battle.
 
 A version 2 log (M5.1b) is read as stock content: mods hash zero, empty list. Version 1 (M5.1a) had
 zeros at 32 to 63; its records include loading passes, so it cannot line up with version 2 ticks.
@@ -409,7 +413,8 @@ logs stay as they were), and `--format-version 1` the M5.1a layout for tests aga
 `synth --ch-stage C` (M5.3b) writes version 5 with start mode 2 and course C (0 to 29), 2 players;
 it is refused together with `--vs-stage`, `--players 4`, `--handicap` or a `--format-version` below
 5. `synth --handicap R,B` writes version 5 with the VS handicaps of Red and Blue (each 0 = stock or 1
-to 10; `0,0` stays version 3). `--online` sets flags bit 1 as an online recording would. The defaults
+to 10; `0,0` stays version 3). `--vs-rules heave` writes
+version 6. `--online` sets flags bit 1 as an online recording would. The defaults
 are unchanged (version 3, and `desync_ci.sh` keeps `--format-version 2`).
 
 `synth --players 4` (M5.3a) writes version 4 (byte 33 = 4) and fills all four ports; 3 is refused
