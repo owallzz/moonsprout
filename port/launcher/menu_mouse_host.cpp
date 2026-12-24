@@ -172,7 +172,7 @@ void handle_event(const SDL_Event& event) {
     }
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (sBatchUi || !game_has_mouse() || !sBatchFocused) {
+        if (!click_is_for_game()) {
             return; // the launcher's, or a click that only focuses the window
         }
         sEngaged = true; // a click counts as pointing, moved or not
@@ -197,6 +197,12 @@ void handle_event(const SDL_Event& event) {
         break;
     }
 }
+
+bool click_is_for_game() { return !sBatchUi && game_has_mouse() && sBatchFocused; }
+
+bool game_has_focus() { return game_has_mouse() && window_focused(); }
+
+bool key_bound(int port, int key) { return bound(port, key); }
 
 } // namespace mppm::menu_mouse
 

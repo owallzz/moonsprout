@@ -566,6 +566,7 @@ Not offered: Deflicker (`M:src/sysGCU/commonSaveData.cpp:175`, no visible effect
 | General | Menu Button | (info row) | | F1 / Back / R+Start | | | v1 |
 | (controller window) | Menu Buttons, per player | `input.p1MenuButtons` .. `input.p4MenuButtons` | enum `match` / `bottom-confirm` / `right-confirm` | `match` | RT | L | v1 |
 | Mouse | Pointer Aim | `input.pointerAim` | bool | `false` | RT | L | v1.1 |
+| Mouse | Left Click Throws | `input.clickThrow` | bool | `true` | RT | L | v1.1 |
 | Mouse | Mouse in Game Menus | `input.menuPointer` | bool | `true` | RT | L | v1.1 |
 | Touch | Touch Controls | `input.touchControls` | bool | `true` | RT | L | v1.1 |
 | Touch | Touch Control Size | `input.touchSize` | int 70-140 (%) | `100` | RT | L | v1.1 |
@@ -1065,7 +1066,8 @@ Escape or a click stops the guide and keeps what was set.
 - Bindings per port: `PADGetKeyButtonBindings` / `PADGetKeyAxisBindings`; defaults from
   `launcher::apply_default_keyboard(port, force)` (`M:port/launcher/input_defaults.cpp`).
 - Defaults: WASD stick, IJKL C-stick, Space A, Left Shift B, E X, Q Y, Enter Start, Tab Z, F L,
-  R R, arrows D-pad, 1/2 analog L/R.
+  R R, arrows D-pad, 1/2 analog L/R. In play, left click is A too (`input.clickThrow`, not a binding, so
+  it also works with a saved layout).
 - Reserved keys that can never be bound: F1, F11, Escape, Delete, Backspace.
 
 **Storage:** Aurora's own files in the data folder (`*.controller`, `keyboard_bindings.dat`,

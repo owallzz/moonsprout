@@ -63,6 +63,8 @@ bool sEngaged = false;
 
 } // namespace
 
+extern "C" int p2_host_mouse_port(void) { return mouse_port(); }
+
 extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
     if (!mppm::settings().input.pointerAim.get()) {
         sEngaged = false;

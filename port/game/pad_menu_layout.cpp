@@ -20,8 +20,10 @@
 #include "Controller.h"
 
 #include "p2_camera_look.h"
+#include "p2_click_throw.h"
 #include "p2_host.h"
 #include "p2_menu_mouse.h"
+#include "p2_pointer_aim.h"
 #include "p2_vtable.h"
 
 P2_VTABLE(_ZTVN4Game17SingleGameSectionE, "??_7SingleGameSection@Game@@6B@")
@@ -130,6 +132,11 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		menuPort       = port >= 0 && port < PAD_MAX_CONTROLLERS ? port : 0;
 	}
 	p2_game_menu_mouse(status, menu ? 1 : 0, menuPort);
+	// And in play a left click is the mouse player's A (p2_click_throw.h).
+	const int mousePort = p2_host_mouse_port();
+	if (p2_host_click_throw(mousePort, menu ? 0 : 1) != 0 && status[mousePort].err == PAD_ERR_NONE) {
+		status[mousePort].button |= PAD_BUTTON_A;
+	}
 }
 
 // Pointer aim (port/game/pointer_aim.cpp): 1 while the captains are in play, with no menu or

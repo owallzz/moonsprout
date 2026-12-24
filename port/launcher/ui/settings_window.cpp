@@ -2026,6 +2026,13 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "keys still walk. Off keeps Classic stick aiming. Takes effect once the mouse moves "
                     "over the game. Works in online games too, also when others use Classic aim.",
         });
+    rows.toggle(s.input.clickThrow,
+        {
+            .label = "Left Click Throws",
+            .help = "While you play, the left mouse button does the same as A: hold it to pick up a "
+                    "Pikmin, let go to throw. Your key for A keeps working. Clicks in menus never throw. "
+                    "Works in online games too.",
+        });
     rows.toggle(s.input.menuPointer,
         {
             .label = "Mouse in Game Menus",
