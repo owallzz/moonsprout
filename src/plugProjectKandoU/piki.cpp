@@ -476,7 +476,7 @@ PSM::Creature* Piki::getPSCreature()
  */
 bool Piki::canVsBattle()
 {
-	return mCurrentState->battleOK();
+	return mCurrentState->battleOK() PC_ONLY(&& !p2_vs_heave_holding(this));
 }
 
 /**

@@ -89,7 +89,7 @@ void GameState::init(VsGameSection* section, StateArg* stateArg)
 void GameState::clearLoseCauses()
 {
 	mLoseCauses[0].clear();
-	mLoseCauses[1].clear(); PC_ONLY(p2_vs_match_reset();)
+	mLoseCauses[1].clear(); PC_ONLY(p2_vs_match_reset(); p2_vs_heave_reset();)
 	mSubState = 0;
 }
 
@@ -196,7 +196,7 @@ void GameState::exec(VsGameSection* section)
 	checkPikminZero(section);
 
 	if (gameSystem->isVersusMode()) {
-		section->calcVsScores();
+		section->calcVsScores(); PC_ONLY(p2_vs_heave_tick(section, this);)
 		if (!gameSystem->paused()) {
 			section->updateCardGeneration();
 			section->mCardMgr->update();
@@ -570,7 +570,7 @@ void GameState::onRedOrBlueSuckStart(VsGameSection* section, int player, bool is
 {
 	if (isYellow) {
 		section->mYellowMarbleCounts[player]++;
-		if (isYellow && section->mYellowMarbleCounts[player] < VS_WIN_YELLOW_MARBLE_NUM) {
+		if (isYellow && section->mYellowMarbleCounts[player] < PC_SWITCH(p2_vs_win_marbles(), VS_WIN_YELLOW_MARBLE_NUM)) {
 			return;
 		}
 	}
@@ -1007,11 +1007,11 @@ void GameState::update_GameChallenge(VsGameSection* section)
 		int marbleCountP1 = section->mMarbleCount[0];
 		int marbleCountP2 = section->mMarbleCount[1];
 
-		if (section->mMarbleCount[0] == VS_WIN_YELLOW_MARBLE_NUM && moviePlayer->isFlag(MVP_IsActive)) {
+		if (section->mMarbleCount[0] == PC_SWITCH(p2_vs_win_marbles(), VS_WIN_YELLOW_MARBLE_NUM) && moviePlayer->isFlag(MVP_IsActive)) {
 			marbleCountP1 = section->mMarbleCount[0] - 1;
 		}
 
-		if (section->mMarbleCount[1] == VS_WIN_YELLOW_MARBLE_NUM && moviePlayer->isFlag(MVP_IsActive)) {
+		if (section->mMarbleCount[1] == PC_SWITCH(p2_vs_win_marbles(), VS_WIN_YELLOW_MARBLE_NUM) && moviePlayer->isFlag(MVP_IsActive)) {
 			marbleCountP2 = section->mMarbleCount[1] - 1;
 		}
 

@@ -412,13 +412,13 @@ void VsGameSection::postSetupFloatMemory()
 		mMarbleRedBlue[1]      = nullptr;
 		mMarbleRedBlue[0]      = nullptr;
 		Vector3f position      = Vector3f(0.0f);
-		createRedBlueBedamas(position);
+		PC_ONLY(const bool heave = p2_net_vs_rules() == P2_VS_RULES_HEAVE; if (!heave)) createRedBlueBedamas(position);
 
 		for (int i = 0; i < VS_YELLOW_MARBLE_NUM; i++) {
 			mMarbleYellow[i] = nullptr;
 		}
 
-		createYellowBedamas(VS_YELLOW_MARBLE_NUM);
+		PC_ONLY(if (heave) p2_vs_heave_setup(this); else) createYellowBedamas(VS_YELLOW_MARBLE_NUM);
 		initCardPellets();
 	}
 
@@ -891,10 +891,10 @@ bool GameMessageVsGetOtakara::actVs(VsGameSection* section)
 		section->mMarbleCount[mPlayerID]++;
 
 		// update the 1 away bgm mix
-		PSSetLastBeedamaDirection(mPlayerID == 0, section->mMarbleCount[mPlayerID] == (VS_WIN_YELLOW_MARBLE_NUM - 1));
+		PSSetLastBeedamaDirection(mPlayerID == 0, section->mMarbleCount[mPlayerID] == (PC_SWITCH(p2_vs_win_marbles(), VS_WIN_YELLOW_MARBLE_NUM) - 1));
 
 		// If the player has 4 marbles, end the game
-		if (section->mMarbleCount[mPlayerID] >= VS_WIN_YELLOW_MARBLE_NUM) {
+		if (section->mMarbleCount[mPlayerID] >= PC_SWITCH(p2_vs_win_marbles(), VS_WIN_YELLOW_MARBLE_NUM)) {
 			section->mCurrentState->onBattleFinished(section, mPlayerID, true);
 		}
 	}

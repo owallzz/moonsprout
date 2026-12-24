@@ -12,8 +12,13 @@
 // brought the blue marble home. A 2-player Challenge course runs out of time instead. For testing what
 // comes after a match.
 //
-// tools/net/vs_match_test.py uses both. They change the match, so its checksums match no other run,
+// MPPM_HEAVE_TEST=<round>;<round>;... in a Heave match sends Pikmin to the marble two seconds into each
+// round. A round is <red>:<blue>, or <red>:<blue>+<red>:<blue> where the second part comes five seconds
+// later. The last one repeats.
+//
+// tools/net/vs_match_test.py uses these. They change the match, so its checksums match no other run,
 // and online every player needs the same values.
+#include "Game/Entities/ItemOnyon.h"
 #include "Game/GameSystem.h"
 #include "Game/MapMgr.h"
 #include "Game/Navi.h"
@@ -21,12 +26,14 @@
 #include "Game/PikiMgr.h"
 #include "Game/VsGame.h"
 #include "Game/VsGameSection.h"
+#include "Game/pelletMgr.h"
 #include "PikiAI.h"
 #include "p2_host.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 namespace {
 
@@ -101,9 +108,81 @@ static void end_test_tick()
 	fflush(stdout);
 }
 
+// Sends Pikmin that are not on the marble yet; those of a team are taken in list order.
+static void heave_send(Game::Pellet* marble, const int* wanted)
+{
+	int sent[2] = { 0, 0 };
+	Iterator<Game::Piki> it(Game::pikiMgr);
+	CI_LOOP(it)
+	{
+		Game::Piki* piki = *it;
+		const int team   = p2_color_team(piki->getKind());
+		if (team < 0 || !piki->isAlive() || sent[team] >= wanted[team] || piki->getCurrActionID() == PikiAI::ACT_Transport) continue;
+		PikiAI::ActTransportArg arg;
+		arg.mPellet = marble;
+		arg.mGoal   = nullptr;
+		Vector3f pos = marble->getPosition();
+		// Each team in a half circle on the side of its own Onion.
+		const Vector3f home = Game::ItemOnyon::mgr->getOnyon(team == 0 ? ONYON_TYPE_RED : ONYON_TYPE_BLUE)->getPosition();
+		const f32 angle     = atan2f(home.x - pos.x, home.z - pos.z) + 0.15f * (f32)(sent[team] % 15 - 7);
+		pos.x += 100.0f * sinf(angle);
+		pos.z += 100.0f * cosf(angle);
+		pos.y = Game::mapMgr->getMinY(pos);
+		piki->setPosition(pos, false);
+		piki->mBrain->start(PikiAI::ACT_Transport, &arg);
+		sent[team]++;
+	}
+	for (int i = 0; i < p2_navi_count(); i++) { // the captains come along, to watch
+		Game::Navi* navi = Game::naviMgr->getAt(i);
+		if (navi == nullptr || !navi->isAlive()) continue;
+		Vector3f pos        = marble->getPosition();
+		const Vector3f home = Game::ItemOnyon::mgr->getOnyon(p2_navi_team(i) == 0 ? ONYON_TYPE_RED : ONYON_TYPE_BLUE)->getPosition();
+		const f32 angle     = atan2f(home.x - pos.x, home.z - pos.z) + 0.3f * (f32)i;
+		pos.x += 160.0f * sinf(angle);
+		pos.z += 160.0f * cosf(angle);
+		pos.y = Game::mapMgr->getMinY(pos);
+		navi->setPosition(pos, false);
+	}
+	printf("mppm: heave test: sent %d red, %d blue\n", sent[0], sent[1]);
+	fflush(stdout);
+}
+
+static void heave_test_tick()
+{
+	static const char* const sEnv = getenv("MPPM_HEAVE_TEST");
+	static const char* sAt        = sEnv;
+	static int sRoundTicks        = 0;
+	if (sEnv == nullptr || !p2_vs_heave() || !Game::gameSystem->isFlag(Game::GAMESYS_IsPlaying) || Game::gameSystem->paused()) return;
+	Game::VsGameSection* section = (Game::VsGameSection*)Game::gameSystem->getSection();
+	Game::Pellet* marble         = section->mMarbleYellow[0];
+	if (marble == nullptr || !marble->isAlive()) {
+		if (sRoundTicks > 0) {
+			const char* next = strchr(sAt, ';');
+			if (next != nullptr) sAt = next + 1;
+		}
+		sRoundTicks = 0;
+		return;
+	}
+	sRoundTicks++;
+	int n[4]        = { 0, 0, 0, 0 };
+	const int parts = sscanf(sAt, "%d:%d+%d:%d", &n[0], &n[1], &n[2], &n[3]);
+	if (sRoundTicks == 60 && parts >= 2) heave_send(marble, n);
+	if (sRoundTicks == 210 && parts == 4) heave_send(marble, n + 2);
+	if (sRoundTicks % 150 == 0) {
+		P2HeaveHud hud;
+		if (p2_vs_heave_hud(&hud)) {
+			const Vector3f pos = marble->getPosition();
+			printf("mppm: heave test: t=%d red=%d blue=%d tug=%.3f pos=%.0f,%.0f left=%d rounds=%d-%d\n", sRoundTicks, hud.power[0],
+			       hud.power[1], hud.tug, pos.x, pos.z, hud.seconds, hud.rounds[0], hud.rounds[1]);
+			fflush(stdout);
+		}
+	}
+}
+
 void p2_net_fight_test_tick()
 {
 	end_test_tick();
+	heave_test_tick();
 	static const bool sOn = getenv("MPPM_VS_FIGHT_TEST") != nullptr;
 	if (!sOn || !p2_net_session_active() || Game::gameSystem == nullptr || !Game::gameSystem->isVersusMode() || Game::pikiMgr == nullptr
 	    || Game::naviMgr == nullptr || Game::mapMgr == nullptr) {

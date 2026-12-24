@@ -132,7 +132,7 @@ void ObjVs::doCreate(JKRArchive* arc)
 	mPaneObake2P            = og::Screen::CopyPictureToPane(paneObake, root2, msVal.mRouletteXOffs, msVal.mRouletteP2YOffs, MC64('obake2P', 0x6F62616B653250));
 	mPaneObake1P->setAlpha(mAlphaObakeP1 * 255.0f);
 	mPaneObake2P->setAlpha(mAlphaObakeP2 * 255.0f);
-	setOnOffBdama(false);
+	setOnOffBdama(false); PC_ONLY(for (int i = p2_vs_win_marbles(); i < 4; i++) { mPane_bedama1P[i]->hide(); mPane_nodama1P[i]->hide(); mPane_bedama2P[i]->hide(); mPane_nodama2P[i]->hide(); })
 }
 
 /**
@@ -142,7 +142,7 @@ void ObjVs::doCreate(JKRArchive* arc)
 bool ObjVs::isCompBdama(int i)
 {
 	bool complete = false;
-	if (i == 3) {
+	if (i == PC_SWITCH(p2_vs_win_marbles(), 4) - 1) {
 		complete   = true;
 		mDoneState = 1;
 	}
@@ -227,7 +227,7 @@ void ObjVs::setOnOffBdama(bool doEfx)
 	bool p1win = false;
 	bool p2win = false;
 
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < PC_SWITCH(p2_vs_win_marbles(), 4); i++) {
 		f32 scale1 = mScaleMgrP1_1[i]->calc();
 		f32 scale2 = mScaleMgrP2_1[i]->calc();
 		f32 scale3 = mScaleMgrP1_2[i]->calc();
@@ -313,7 +313,7 @@ void ObjVs::setOnOffBdama(bool doEfx)
 		if (mBedamaGetTimer <= 0.0f && doEfx) {
 			ogSound->setBdamaGet();
 			f32 scale = 0.6f;
-			for (int i = 0; i < 4; i++) {
+			for (int i = 0; i < PC_SWITCH(p2_vs_win_marbles(), 4); i++) {
 				mScaleMgrP1_1[i]->up();
 				startBdamaComp(mPane_bedama1P[i]);
 				p1win = true;
@@ -325,7 +325,7 @@ void ObjVs::setOnOffBdama(bool doEfx)
 		mBedamaGetTimer -= sys->mDeltaTime;
 		if (mBedamaGetTimer <= 0.0f && doEfx) {
 			ogSound->setBdamaGet();
-			for (int i = 0; i < 4; i++) {
+			for (int i = 0; i < PC_SWITCH(p2_vs_win_marbles(), 4); i++) {
 				mScaleMgrP2_1[i]->up();
 				startBdamaComp(mPane_bedama2P[i]);
 				p2win = true;

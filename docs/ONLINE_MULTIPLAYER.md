@@ -574,6 +574,7 @@ It is not free:
   - 3-team fixes in §3.5. Free agents need team = none in the whistle filter (`interactPiki.cpp:58-65`).
 - **Net notes:** pellets switch between rigid-body and simple physics by LOD (`pelletMgr.cpp:1322-1342`), so checklist item 5 is mandatory.
 - **Effort:** Heave 1v1 and 2v2 is M. 3-team is L and follows after launch.
+- **As built:** Heave 1v1 and 2v2 are in the game, on every Battle map: [online/HEAVE.md](online/HEAVE.md). The Tri-Onion ruleset and the Turncoat card are not built.
 
 #### Bounty Swap. F 7 (1v1) / about 5 (4-team), fun 8
 

@@ -645,7 +645,7 @@ int ActPathMove::exec()
 		return ACTEXEC_Continue;
 	}
 
-	switch (mState) {
+	PC_ONLY(if (p2_vs_heave_turned(mPellet, mOnyon)) initPathfinding(true);) switch (mState) {
 	case PATHMOVE_Pathfinding:
 		return execPathfinding();
 
@@ -791,7 +791,7 @@ f32 ActPathMove::getCarrySpeed()
 	f32 maxSpeed = static_cast<Game::PikiParms*>(mParent->mParms)->mPikiParms.mRunSpeed.mValue * maxFactor;
 	f32 minSpeed = static_cast<Game::PikiParms*>(mParent->mParms)->mPikiParms.mRunSpeed.mValue * minFactor;
 
-	int min = pellet->getPelletConfigMin();
+	PC_ONLY(if (p2_vs_heave_marble(pellet)) return p2_vs_heave_speed(minSpeed, maxSpeed);) int min = pellet->getPelletConfigMin();
 	int max = pellet->getPelletConfigMax();
 
 	carryPower = pellet->getCarryPower();

@@ -12,6 +12,10 @@ Checks:
             on this computer play online matches that end after a few seconds (MPPM_VS_END_TEST). After
             each one the select screen comes up and player 1 picks another stage or course. Both games
             stay the same, and the recording plays back with the same checksums;
+  heave     a Heave match for 4 captains: the marble goes to the team with more Pikmin on it, turns around
+            when the other team gets more, and the time limit ends a match;
+  heave-online  (needs --server) an online Heave match that Blue wins by two rounds. Both games stay
+             the same, and the recording plays back with the same checksums;
   quit      (needs --server) player 1 quits on that screen instead, and both games leave.
 
 The parts run at the same time and take about two minutes.
@@ -81,14 +85,15 @@ def presses(cycle):
     return ";".join("%.1f:%s:%d" % (at, name, 600 if name == "b" else 150) for at, name in steps)
 
 
-def pair(test, name, mode, stage, pad, extra, ticks):
+def pair(test, name, mode, stage, pad, extra, ticks, end=END_TICKS):
     """A host with a controller and a client without one. Returns [(log, exit code), (log, exit code)]."""
     code_file = test.path(name + ".code")
     if os.path.exists(code_file):
         os.remove(code_file)
     flags = ["--server", "http://127.0.0.1:%d" % test.args.port, "--net-bind", "127.0.0.1", "--ready", "--exit-after-ticks",
              str(ticks), "--cvar", "game.idleDemo=false"]
-    extra = dict(extra, MPPM_VS_END_TEST=END_TICKS)
+    if end:
+        extra = dict(extra, MPPM_VS_END_TEST=end)
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
         host = pool.submit(test.game, name + "-host", "off", flags + [
             "--host", "--slot", "0", "--expect", "2", "--code-file", code_file, "--mode", mode, "--stage", str(stage)], 170,
@@ -118,13 +123,50 @@ def select(test, mode, stage, pad, ticks):
     host_log, client_log = test.samples(mode + "-host"), test.samples(mode + "-client")
     if len(host_log) < ticks // 30 or host_log != client_log:
         return "the two games differ"
-    logs = glob.glob(os.path.join(test.path(mode + "-host-data"), "**", "net", "sessions", "*.mpnl"), recursive=True)
+    # The end-of-match test must be on here too: it changes the match.
+    return replay(test, mode, {"MPPM_VS_END_TEST": END_TICKS})
+
+
+def replay(test, name, extra):
+    """The host's recording, played back against its checksums."""
+    logs = glob.glob(os.path.join(test.path(name + "-host-data"), "**", "net", "sessions", "*.mpnl"), recursive=True)
     if not logs:
         return "no recording"
-    # The end-of-match test must be on here too: it changes the match.
-    _, code = test.game(mode + "-replay", "off", ["--replay", logs[0], "--headless-ticks", "--checksum-verify",
-                                                  test.path(mode + "-host.cksum")], extra={"MPPM_VS_END_TEST": END_TICKS})
+    _, code = test.game(name + "-replay", "off", ["--replay", logs[0], "--headless-ticks", "--checksum-verify",
+                                                  test.path(name + "-host.cksum")], extra=extra)
     return "" if code == 0 else "the recording plays back differently (exit %s)" % code
+
+
+def heave(test):
+    """Red alone, then both with Blue ahead; the clock is short, so the match ends on distance or rounds."""
+    flags = ["--vs-stage", "0", "--vs-rules", "heave", "--vs-players", "4", "--seed", "7", "--headless-ticks",
+             "--exit-after-ticks"]
+    text, code = test.game("heave", "off", flags + ["2400"], extra={"MPPM_HEAVE_TEST": "4:0+0:10", "MPPM_HEAVE_TICKS": "1500"})
+    tugs = [float(t) for t in re.findall(r"heave test: t=\d+ .* tug=(\S+)", text)]
+    wins = re.findall(r"mppm: heave: (\w+) wins \((\w+)", text)
+    print("      heave: tug %s, wins %s" % (" ".join("%.2f" % t for t in tugs[:8]), wins))
+    if code != 0 or len(tugs) < 4:
+        return "exit %s, %d positions" % (code, len(tugs))
+    if max(tugs[:3]) < 0.01 or min(tugs) > -0.1:
+        return "the marble did not go to the heavier team"
+    return "" if wins and wins[0][0] == "blue" else "the time limit did not end the match"
+
+
+def heave_online(test):
+    """Blue wins two rounds on the smallest map, then the match."""
+    extra = {"MPPM_HEAVE_TEST": "0:10;0:10"}
+    runs = pair(test, "heave", "heave", 1, ["dpup"], extra, 3000, None)
+    rounds = [re.findall(r"heave: next round, (\d-\d)", text) for text, _ in runs]
+    print("      heave: rounds %s" % ", ".join(rounds[0]))
+    if any(code != 0 for _, code in runs):
+        return "exit %s" % [code for _, code in runs]
+    if rounds[0] != rounds[1] or rounds[0][:1] != ["0-1"]:
+        return "rounds %s" % rounds
+    if any("select screen between matches" not in text for text, _ in runs):
+        return "the match did not end"
+    if test.samples("heave-host") != test.samples("heave-client"):
+        return "the two games differ"
+    return replay(test, "heave", extra)
 
 
 def four_players(test):
@@ -156,14 +198,16 @@ def main():
     ap.add_argument("--server")
     ap.add_argument("--port", type=int, default=47231, help="port of the lobby server")
     ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "mppm-vs-match-test"))
-    ap.add_argument("--only", choices=["fights", "repeat", "2v2", "battle", "challenge", "quit"], help="run one part")
+    ap.add_argument("--only", choices=["fights", "repeat", "2v2", "battle", "challenge", "quit", "heave", "heave-online"], help="run one part")
     args = ap.parse_args()
     args.exe, args.out = os.path.abspath(args.exe), os.path.abspath(args.out)
     os.makedirs(args.out, exist_ok=True)
     test = arenas_test()(args)
-    parts = {"fights": lambda: fights(test), "repeat": lambda: repeat(test), "2v2": lambda: four_players(test)}
+    parts = {"fights": lambda: fights(test), "repeat": lambda: repeat(test), "2v2": lambda: four_players(test),
+             "heave": lambda: heave(test)}
     online = {"battle": lambda: select(test, "battle", 2, ["dpdown", "dpdown", "dpdown", "b"], 1800),
               "challenge": lambda: select(test, "challenge", 0, ["dpright", "dpright", "b", "b"], 2700),
+              "heave-online": lambda: heave_online(test),
               "quit": lambda: leave(test)}
     server = None
     if args.server:

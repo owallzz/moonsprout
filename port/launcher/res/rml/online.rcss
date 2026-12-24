@@ -497,9 +497,117 @@ wait-row {
     left: 0;
     right: 0;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
     pointer-events: none;
     transition: top 0.26s cubic-out;
+}
+
+/* ==== The Heave strip (heave_strip.hpp): rounds, clock, tug bar ==== */
+
+heave-strip {
+    display: none;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-md);
+    margin-bottom: 8dp;
+    padding: 6dp 16dp;
+    border-radius: 16dp;
+    border-width: 1dp;
+    border-color: rgba(var(--color-border-rgb), 60%);
+    background-color: var(--surface-bar);
+}
+
+heave-strip.open {
+    display: flex;
+}
+
+heave-team {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+heave-rounds {
+    display: block;
+    min-width: 16dp;
+    text-align: center;
+    font-family: var(--font-family-heading);
+    font-size: var(--font-size-xl);
+}
+
+heave-middle {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+}
+
+heave-clock {
+    display: block;
+    font-size: var(--font-size-base);
+}
+
+heave-strip.urgent heave-clock {
+    color: var(--color-warning);
+}
+
+heave-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+heave-power {
+    display: block;
+    width: 32dp;
+    text-align: center;
+    opacity: 0.7;
+}
+
+heave-strip.lead-red #heave-power-0,
+heave-strip.lead-blue #heave-power-1 {
+    opacity: 1;
+}
+
+/* Vermillion to blue, the colours of the team markers. The marble's left is a percentage of this. */
+heave-track {
+    display: block;
+    position: relative;
+    width: 200dp;
+    height: 8dp;
+    margin: 6dp 8dp;
+    border-radius: 4dp;
+    decorator: horizontal-gradient(#D55E00FF #0072B2FF);
+}
+
+heave-centre {
+    position: absolute;
+    left: 50%;
+    top: -3dp;
+    width: 2dp;
+    height: 14dp;
+    margin-left: -1dp;
+    background-color: #FFFFFF;
+}
+
+heave-marble {
+    position: absolute;
+    left: 50%;
+    top: -4dp;
+    width: 12dp;
+    height: 12dp;
+    margin-left: -8dp;
+    border-width: 2dp;
+    border-color: #1A1A2E;
+    border-radius: 8dp;
+    background-color: #FFD83A;
+    transition: left 0.2s linear-in-out;
+}
+
+heave-strip.waiting heave-marble {
+    opacity: 0.35;
 }
 
 body.online-overlay.bar-open wait-row {
