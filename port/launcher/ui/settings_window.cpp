@@ -35,6 +35,7 @@
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_touch.h>
 
 #include <algorithm>
 #include <array>
@@ -70,6 +71,22 @@ constexpr bool kWideAspects = true;
 // shots, buries the cast's feet and keeps large leaves over the logo; Valley of Repose renders its
 // rock ridge as vertical streaks on about half of launches. A stored value still loads the area.
 constexpr bool kAllSceneAreas = false;
+
+// Whether the Touch settings have a use here. Android always: a phone's screen is there even before
+// SDL has seen a finger on it. A laptop's trackpad is a touch device to SDL too, but not a direct one.
+bool touch_available() {
+#ifdef __ANDROID__
+    return true;
+#else
+    int count = 0;
+    SDL_TouchID* devices = SDL_GetTouchDevices(&count);
+    const bool found = devices != nullptr && std::any_of(devices, devices + count, [](SDL_TouchID id) {
+        return SDL_GetTouchDeviceType(id) == SDL_TOUCH_DEVICE_DIRECT;
+    });
+    SDL_free(devices);
+    return found;
+#endif
+}
 
 // ---- Hooks registered by the packages that own a button's feature ----
 
@@ -2016,6 +2033,25 @@ void SettingsWindow::build_input(Rml::Element* content) {
                     "to choose it, right click to go back, and scroll to move up and down. A left click "
                     "also moves message boxes on. Controllers and keys work as before.",
         });
+
+    if (touch_available()) {
+        rows.section("Touch");
+        rows.toggle(s.input.touchControls,
+            {
+                .label = "Touch Controls",
+                .help = "Show a stick and buttons on the screen while you play by touch. Drag a thumb over the "
+                        "free right side of the screen to turn the camera. The controls step aside when "
+                        "you use a controller, and come back when you touch the screen.",
+            });
+        rows.number(s.input.touchSize, {.min = 70, .max = 140, .step = 10, .suffix = "%"},
+            {.label = "Touch Control Size", .help = "How large the on-screen controls are. They never grow past "
+                                                    "what fits the screen."});
+        rows.number(s.input.touchOpacity, {.min = 20, .max = 100, .step = 10, .suffix = "%"},
+            {.label = "Touch Control Opacity", .help = "How solid the on-screen controls look over the game."});
+        rows.number(s.input.touchCameraSpeed, {.min = 25, .max = 300, .step = 25, .suffix = "%"},
+            {.label = "Touch Camera Speed", .help = "How far the camera turns when you drag a thumb over the free "
+                                                    "right side of the screen."});
+    }
 }
 
 void SettingsWindow::build_audio(Rml::Element* content) {

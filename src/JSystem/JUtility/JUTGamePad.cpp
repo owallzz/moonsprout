@@ -1,5 +1,8 @@
 #include "JSystem/JUtility/JUTGamePad.h"
 #include "JSystem/JMath.h"
+#if TARGET_PC
+#include "p2_camera_look.h"
+#endif
 
 u32 JUTGamePad::CRumble::sChannelMask[PAD_MAX_CONTROLLERS] = { 0x80000000, 0x40000000, 0x20000000, 0x10000000 };
 static u32 channel_mask[PAD_MAX_CONTROLLERS]               = { 0x80000000, 0x40000000, 0x20000000, 0x10000000 };
@@ -450,6 +453,7 @@ void JUTGamePad::CButton::update(PADStatus const* padStatus, u32 stickStatus)
 
 	mAnalogL = (s32)mTriggerLeft / 150.0f;
 	mAnalogR = (s32)mTriggerRight / 150.0f;
+	PC_ONLY(if (buttons & p2look::kFlag) { mAnalogL = 0.0f; mAnalogR = 0.0f; }) // PC: these bytes turn the camera this tick
 }
 
 /**

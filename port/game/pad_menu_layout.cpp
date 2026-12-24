@@ -19,6 +19,7 @@
 #include "Screen/screenMgr.h"
 #include "Controller.h"
 
+#include "p2_camera_look.h"
 #include "p2_host.h"
 #include "p2_menu_mouse.h"
 #include "p2_vtable.h"
@@ -112,6 +113,13 @@ extern "C" void p2_game_pad_menu_layout(PADStatus* status)
 		PADStatus& pad = status[port];
 		const bool connected = pad.err == PAD_ERR_NONE;
 		pad.button        = p2_host_menu_pad(port, pad.button, menu ? 1 : 0, connected ? 1 : 0);
+	}
+	// The thumb that turns the camera (p2_camera_look.h). The host has dropped its motion if this is a menu.
+	const int turn = menu ? 0 : p2_host_camera_look();
+	if (turn != 0 && status[0].err == PAD_ERR_NONE) {
+		status[0].button |= p2look::kFlag;
+		status[0].triggerLeft  = p2look::pack(turn);
+		status[0].triggerRight = p2look::pack(0);
 	}
 	// After the remap: the mouse presses the game's own A and B (port/include/p2_menu_mouse.h), on
 	// the port that reads the menu: the player who opened a menu over the field (in 2-Player, either

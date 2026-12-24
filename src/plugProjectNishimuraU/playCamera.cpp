@@ -4,6 +4,11 @@
 #include "Game/MapMgr.h"
 #include "PSSystem/PSSystemIF.h"
 #include "nans.h"
+#if TARGET_PC
+#include "p2_camera_look.h"
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 
 namespace Game {
 
@@ -205,7 +210,7 @@ void PlayCamera::doUpdate()
 	changeTargetTheta();
 	changeTargetAtPosition();
 	setCollisionCameraTargetPhi(flags);
-	updateParms(flags);
+	PC_ONLY(turnByHand();) updateParms(flags);
 	for (int i = 0; i < 3; i++) {
 		if (mVibrateEnabled[i]) {
 			updateVibration(i);
@@ -821,5 +826,30 @@ f32 PlayCamera::getCollisionCameraTargetPhi(f32 angle, f32 dist)
 
 	return angle;
 }
+
+#if TARGET_PC
+// The camera motion in this captain's pad (port/include/p2_camera_look.h). The hand is already smooth,
+// so the view turns with it at once instead of easing after the goal.
+void PlayCamera::turnByHand()
+{
+	Controller* pad = mTargetObj->mController1;
+	if (!pad || !mCanInput || mChangePlayerState != CAMCHANGE_None || !(pad->getButton() & p2look::kFlag)) {
+		return;
+	}
+	const f32 turn = p2look::unpack(pad->mButton.mTriggerLeft);
+	mFollowTime    = 0.0f; // the hand wins over L's turn to the cursor
+	f32 angle      = mCameraAngleTarget - turn;
+	clampAngle(angle);
+	mCameraAngleTarget = angle;
+	angle              = mCameraAngleCurrent - turn;
+	clampAngle(angle);
+	mCameraAngleCurrent = angle;
+
+	static const bool sLog = getenv("MPPM_CAMERA_LOOK_LOG") != nullptr;
+	if (sLog) {
+		fprintf(stderr, "[camera-look] captain %d turn %.3f yaw %.3f\n", mTargetObj->mNaviIndex, turn, mCameraAngleCurrent);
+	}
+}
+#endif
 
 } // namespace Game

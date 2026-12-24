@@ -950,6 +950,13 @@ void reset_input_state() noexcept {
     sNavAxisSource = 0;
 }
 
+void press_menu_key() noexcept {
+    if (auto* context = aurora::rmlui::get_context()) {
+        dispatch_menu_key(*context);
+        sync_input_block();
+    }
+}
+
 bool last_input_gamepad() noexcept {
     return sLastInputGamepad;
 }
@@ -1006,6 +1013,21 @@ void handle_event(const SDL_Event& event) noexcept {
     }
 
     if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+#if defined(__ANDROID__)
+        // The system's Back button or gesture: out of an open menu one step at a time, and the
+        // in-game menu when none is open (also the way there with the touch controls off).
+        if (event.key.scancode == SDL_SCANCODE_AC_BACK) {
+            if (event.key.down && !event.key.repeat) {
+                if (any_document_visible()) {
+                    emit_key_tap(*context, Rml::Input::KI_ESCAPE);
+                } else {
+                    dispatch_menu_key(*context);
+                }
+                sync_input_block();
+            }
+            return;
+        }
+#endif
         handle_bound_key(*context, event.key);
         sync_input_block();
         return;

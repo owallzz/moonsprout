@@ -586,6 +586,12 @@ add_executable(menu_mouse_test EXCLUDE_FROM_ALL tests/menu_mouse_test.cpp)
 target_compile_features(menu_mouse_test PRIVATE cxx_std_20)
 target_include_directories(menu_mouse_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
 
+# Touch controls self-test (port/launcher/touch_layout.hpp: layout, hit test, fingers to pad state):
+# `ninja -C build-pc touch_controls_test`, then run it.
+add_executable(touch_controls_test EXCLUDE_FROM_ALL tests/touch_controls_test.cpp)
+target_compile_features(touch_controls_test PRIVATE cxx_std_20)
+target_include_directories(touch_controls_test PRIVATE ${CMAKE_SOURCE_DIR}/port/launcher ${CMAKE_SOURCE_DIR}/port/include)
+
 # Menu scale rule self-test (docs/launcher/DESIGN.md 9.3): `ninja -C build-pc ui_scale_test`. Pure logic.
 add_executable(ui_scale_test EXCLUDE_FROM_ALL tests/ui_scale_test.cpp)
 target_compile_features(ui_scale_test PRIVATE cxx_std_20)
@@ -636,6 +642,8 @@ add_test(NAME pointer_aim_test COMMAND pointer_aim_test)
 set_tests_properties(pointer_aim_test PROPERTIES LABELS unit)
 add_test(NAME menu_mouse_test COMMAND menu_mouse_test)
 set_tests_properties(menu_mouse_test PROPERTIES LABELS unit)
+add_test(NAME touch_controls_test COMMAND touch_controls_test)
+set_tests_properties(touch_controls_test PROPERTIES LABELS unit)
 add_test(NAME ui_scale_test COMMAND ui_scale_test)
 set_tests_properties(ui_scale_test PROPERTIES LABELS unit)
 add_test(NAME material_id_test COMMAND material_id_test ${CMAKE_SOURCE_DIR}/src/JSystem/J3D/J3DModelLoader.cpp)

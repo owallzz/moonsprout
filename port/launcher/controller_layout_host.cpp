@@ -4,6 +4,7 @@
 #include "mppm/controller_layout.hpp"
 
 #include "settings.hpp"
+#include "touch_controls.hpp"
 
 #include <SDL3/SDL_gamepad.h>
 #include <dolphin/pad.h>
@@ -282,8 +283,8 @@ uint16_t remap_menu_buttons(unsigned port, uint16_t buttons) {
         return buttons;
     }
     const MenuButtons mode = menu_buttons(port);
-    if (mode == MenuButtons::Match || PADGetIndexForPort(port) < 0) {
-        return buttons; // keyboard keys are bound to GameCube buttons directly
+    if (mode == MenuButtons::Match || PADGetIndexForPort(port) < 0 || (port == 0 && mppm::touch::active())) {
+        return buttons; // keyboard keys and the on-screen pad are GameCube buttons already
     }
     const auto layout = read_layout(port);
     return layout ? remap_menu_buttons(buttons, mode, &*layout) : buttons;
@@ -357,6 +358,9 @@ std::string summary(unsigned port) {
 extern "C" unsigned short p2_host_menu_pad(unsigned port, unsigned short buttons, int menu, int connected) {
     using namespace mppm::controls;
     static MenuEdgeState sEdge[PAD_MAX_CONTROLLERS];
+    if (port == 0) {
+        mppm::touch::after_pad_read(menu != 0);
+    }
     if (port >= PAD_MAX_CONTROLLERS) {
         return buttons;
     }

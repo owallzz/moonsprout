@@ -7,6 +7,7 @@
 // needs the setting on (MPPM_POINTER_AIM=1 or --cvar input.pointerAim=true).
 
 #include "settings.hpp"
+#include "touch_controls.hpp"
 #include "ui/ui.hpp"
 
 #include <p2_pointer_aim.h>
@@ -89,6 +90,11 @@ extern "C" int p2_host_pointer_aim(float* fx, float* fy, int* port) {
     }
     if (mppm::ui::any_document_visible()) {
         return 0; // the launcher has the mouse (and the game's pads are blocked)
+    }
+    if (mppm::touch::active()) {
+        sEngaged = false; // SDL's mouse is a finger: a thumb on the stick is not aiming
+        sLastX   = -1.0f;
+        return 0;
     }
     float mx = 0.0f;
     float my = 0.0f;

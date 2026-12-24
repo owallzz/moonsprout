@@ -7,6 +7,7 @@
 #include "disc.hpp"
 #include "menu_bar.hpp"
 #include "menu_mouse_host.hpp"
+#include "touch_controls.hpp"
 #include "integration.hpp"
 #include "live_apply.hpp"
 #include "prelaunch.hpp"
@@ -350,6 +351,7 @@ bool init(const AuroraInfo& info) {
     live::init();
     SDL_AddEventWatch(flush_on_quit, nullptr);
     ui::install_in_game_ui(); // overlay, scrim and F1 bar (menu_bar.hpp), below any start menu
+    touch::install();
     integration::init();
     sInitialized = true;
     // A direct boot draws no start menu: the game's own first frame follows.
@@ -363,6 +365,7 @@ bool init(const AuroraInfo& info) {
 void before_events() {
     if (sInitialized) {
         menu_mouse::before_events();
+        touch::before_events();
     }
 }
 
@@ -382,6 +385,9 @@ void handle_event(const SDL_Event& event) {
     if (sInitialized) {
         if (event.type >= SDL_EVENT_DROP_FILE && event.type <= SDL_EVENT_DROP_POSITION) {
             handle_drop(event);
+        }
+        if (touch::handle_event(event)) {
+            return; // a finger on an on-screen control
         }
         menu_mouse::handle_event(event);
         integration::handle_event(event);
