@@ -1006,13 +1006,13 @@ Additional rules:
 
 ### 6.7 Update status
 
-Notify only. The action opens `https://github.com/owallzz/moonsprout/releases/latest` in the browser.
+The action opens the update window (UPDATES.md). Nothing is downloaded before the player asks.
 
 | `state` | Display |
 |---|---|
 | (none), or up to date | nothing |
 | `checking` | "Checking for updates..." in Nunito 600 15dp, `--color-muted`, with the three-bead loader |
-| `available` | A pill button, 36dp tall, padding `0 16dp 0 8dp`. Fill `linear-gradient(180deg, #FFE27A, #FFD23F)`, text `--color-ink` in Fredoka 600 16dp: "Update available: v0.4.0". A 24dp orb at the left holds a `psychiatry` sprout icon in `--color-leaf-deep`; an `open_in_new` icon (16dp) sits at the right |
+| `available` | A pill button, 36dp tall, padding `0 16dp 0 8dp`. Fill `linear-gradient(180deg, #FFE27A, #FFD23F)`, text `--color-ink` in Fredoka 600 16dp: "Update available: v0.4.0". A 24dp orb at the left holds a `psychiatry` sprout icon in `--color-leaf-deep`; a `download` icon (16dp) sits at the right |
 | `failed` | "Couldn't check for updates" in `--color-muted`, 15dp. It fades out after 6s. No toast and no modal |
 
 On first appearing, the pill uses the sprout-in recipe (0.42s `back-out`), once. `elastic-out` was tried and wobbled the small pill several times before it settled. Its orb icon then has the leaf-sway loop. Focus order: reachable with Right from the menu or from "Change", and with Down from Quit when no "Change" link is shown (with one, Down from Quit goes to "Change", which sits directly under the column; Left from the pill goes back to it). On 16:9 and wider windows the pill sits in the version row, level with the disc line, so the bottom row reads "Change ... pill" in focus order.

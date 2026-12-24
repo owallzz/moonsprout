@@ -15,7 +15,9 @@
 #include "saves_window.hpp"
 #include "touch_controls.hpp"
 #include "settings.hpp"
+#include "self_update.hpp"
 #include "update_check.hpp"
+#include "update_window.hpp"
 #include "verify_window.hpp"
 #include "mppm/controller_layout.hpp"
 #include "mppm/input_defaults.hpp"
@@ -115,6 +117,7 @@ void register_settings_actions() {
             update_check::poll();
             return update_check::summary();
         });
+    ui::set_settings_action(SettingsAction::InstallUpdate, [] { ui::open_update_window(); });
     ui::set_settings_action(SettingsAction::PresetManager, [] { ui::open_presets_window(); });
     // A remembered verification belongs to one file (SETTINGS 2, Verify Disc).
     sConnections.push_back(settings().backend.discPath.on_change([] { disc::forget_verification(); }));
@@ -295,6 +298,7 @@ void update() {
     apply_player_leds(false);
     touch::update();
     ui::online_ui::update();
+    self_update::frame();
 }
 
 void handle_event(const SDL_Event& event) {

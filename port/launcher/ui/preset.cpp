@@ -253,7 +253,7 @@ PresetWindow::PresetWindow(bool firstRun) : WindowSmall("modal"), mFirstRun(firs
         mCards.push_back(std::move(card));
     }
 
-    // Under RecompLauncher there is no update check to agree to (launcher::update_check::managed).
+    // Where something else brings updates there is no check to agree to (launcher::update_check::managed).
     if (!launcher::update_check::managed()) {
         auto* updates = append(mDialog, "preset-updates");
         // A question, not a setting changed from its default: no "modified" marker.
@@ -261,8 +261,8 @@ PresetWindow::PresetWindow(bool firstRun) : WindowSmall("modal"), mFirstRun(firs
             bind(settings().interface.checkForUpdates,
                 {.key = "Check for Updates", .isModified = [] { return false; }}));
         append_text(append(updates, "preset-caption"),
-            fmt::format("Tell me when a new version of {0} is out. {0} asks GitHub at startup; "
-                        "nothing\u00A0is\u00A0downloaded.",
+            fmt::format("Tell me when a new version of {0} is out. {0} asks GitHub at startup; nothing is "
+                        "downloaded unless\u00A0you\u00A0choose\u00A0to.",
                 branding::kProductName));
     }
 

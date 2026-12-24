@@ -60,8 +60,9 @@ the console's audio effects (reverb, filters) aren't recreated yet. See
   [docs/launcher/PRESETS.md](docs/launcher/PRESETS.md).
 - **Online play (experimental).** 2-Player Battle over the internet, with lockstep netcode, join
   codes and a small lobby and relay server you can host yourself ([server/](server/README.md)).
-- **Update check.** Moonsprout can tell you when a new release is out. It never downloads anything
-  by itself.
+- **Updates.** Moonsprout can tell you when a new release is out, and on Windows and Linux install it
+  when you say so. It checks the download first, and goes back to your old version if the new one
+  doesn't start.
 
 <p align="center">
   <img src="docs/images/settings.png" alt="The settings window" width="640">

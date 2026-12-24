@@ -1161,8 +1161,8 @@ key and ignored. Reduce Motion no longer changes `effective_launch_animation()`.
 **HUD Layout**, **HUD Width Limit**: ASPECT.md sections 4 and 7.
 
 **Check for Updates** and **Check Now**
-- Help: "Look for a new mppm release when the start menu opens. mppm only tells you about it; it
-  never downloads or installs anything. The check contacts GitHub and sends no personal
+- Help: "Look for a new mppm release when the start menu opens. mppm only tells you about it;
+  nothing is downloaded until you choose to. The check contacts GitHub and sends no personal
   information."
 - Hook: `borealis::update::check_latest_github_release` (`B:include/borealis/update.hpp:74`,
   linked at `M:CMakeLists.txt:174-175`) against `owallzz/moonsprout`. Once per process, from the start
@@ -1170,6 +1170,11 @@ key and ignored. Reduce Motion no longer changes `effective_launch_animation()`.
   release page with `SDL_OpenURL`.
 - "Check Now" shows one of: "You're up to date (vX).", "mppm vY is available.", "Couldn't reach
   GitHub. Try again later."
+- **Install Update** (enabled once an update was found) opens the update window: UPDATES.md.
+- A copy that something else keeps up to date (RecompLauncher, a package built with
+  `-DMPPM_SELF_UPDATE=OFF`) shows one line that says who, and never contacts GitHub.
+- In a Flatpak the check works, and **Get Update** takes the place of Install Update: the window shows the
+  file to download and the `flatpak install --user` command.
 
 **Controller Messages**: "Tell you when a controller connects or disconnects."
 (`ui.cpp:182,216`.)

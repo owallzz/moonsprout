@@ -19,6 +19,7 @@
 #include "disc.hpp"
 #include "mppm/launcher.hpp"
 #include "mods_window.hpp"
+#include "process_args.hpp"
 #include "saves_window.hpp"
 #include "settings.hpp"
 
@@ -38,19 +39,14 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <shellapi.h>
 #else
 #include <fcntl.h>
 #include <unistd.h>
 #if defined(__APPLE__)
-#include <crt_externs.h>
 #include <mach-o/dyld.h>
 #elif defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
 #include <jni.h>
-#elif defined(__linux__)
-#include <fstream>
-#include <iterator>
 #endif
 #endif
 
@@ -71,48 +67,12 @@ std::vector<std::string> sLaunchArguments;
 
 // The arguments after the program name, as the process was started.
 std::vector<std::string> original_arguments() {
-    std::vector<std::string> args;
-#if defined(_WIN32)
-    int argc = 0;
-    if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
-        for (int i = 1; i < argc; i++) {
-            const int len = WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, nullptr, 0, nullptr, nullptr);
-            std::string arg(len > 0 ? len - 1 : 0, '\0');
-            if (len > 1) {
-                WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, arg.data(), len, nullptr, nullptr);
-            }
-            args.push_back(std::move(arg));
-        }
-        LocalFree(argv);
-    }
-#elif defined(__APPLE__)
-    const int argc = *_NSGetArgc();
-    char** argv = *_NSGetArgv();
-    for (int i = 1; i < argc; i++) {
-        args.emplace_back(argv[i] != nullptr ? argv[i] : "");
-    }
-#elif defined(__ANDROID__)
+#if defined(__ANDROID__)
     // /proc/self/cmdline is the zygote's app process, not ours: use the copy launcher::preinit kept.
-    args = sLaunchArguments;
-#elif defined(__linux__)
-    // NUL-separated, with a trailing NUL after the last argument.
-    std::ifstream file("/proc/self/cmdline", std::ios::binary);
-    const std::string all{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-    std::size_t start = 0;
-    bool first = true;
-    while (start < all.size()) {
-        std::size_t end = all.find('\0', start);
-        if (end == std::string::npos) {
-            end = all.size();
-        }
-        if (!first) {
-            args.push_back(all.substr(start, end - start));
-        }
-        first = false;
-        start = end + 1;
-    }
+    return sLaunchArguments;
+#else
+    return process_args::original();
 #endif
-    return args;
 }
 
 // Whether a --cvar assignment ("key=value") still holds its var: a choice made since in Settings
@@ -173,38 +133,6 @@ std::vector<std::string> restart_arguments(RestartTarget target) {
 
 #if defined(_WIN32)
 
-// Quotes one argument the way CommandLineToArgvW reads it back.
-std::wstring quote_argument(const std::string& utf8) {
-    const int len = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
-    std::wstring arg(len > 0 ? len - 1 : 0, L'\0');
-    if (len > 1) {
-        MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, arg.data(), len);
-    }
-    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-        return arg;
-    }
-    std::wstring out = L"\"";
-    for (std::size_t i = 0;; i++) {
-        std::size_t backslashes = 0;
-        while (i < arg.size() && arg[i] == L'\\') {
-            i++;
-            backslashes++;
-        }
-        if (i == arg.size()) {
-            out.append(backslashes * 2, L'\\');
-            break;
-        }
-        if (arg[i] == L'"') {
-            out.append(backslashes * 2 + 1, L'\\');
-        } else {
-            out.append(backslashes, L'\\');
-        }
-        out.push_back(arg[i]);
-    }
-    out.push_back(L'"');
-    return out;
-}
-
 void relaunch(const std::vector<std::string>& args) {
     wchar_t exe[MAX_PATH * 4];
     const DWORD n = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
@@ -212,10 +140,7 @@ void relaunch(const std::vector<std::string>& args) {
         std::fprintf(stderr, "mppm: restart failed: cannot find the executable\n");
         return;
     }
-    std::wstring commandLine = L"\"" + std::wstring(exe, n) + L"\"";
-    for (const std::string& arg : args) {
-        commandLine += L" " + quote_argument(arg);
-    }
+    std::wstring commandLine = process_args::command_line(std::wstring(exe, n), args);
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
@@ -334,6 +259,9 @@ std::string executable_path() {
     }
     return {};
 #elif defined(__linux__)
+    // An AppImage's program is in a mount that can go away when this process lets go of it: start the image.
+    const char* image = std::getenv("APPIMAGE");
+    const char* mount = std::getenv("APPDIR");
     char buf[4096];
     const ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (len <= 0) {
@@ -343,6 +271,10 @@ std::string executable_path() {
     constexpr std::string_view kDeleted = " (deleted)";
     if (path.ends_with(kDeleted)) {
         path.resize(path.size() - kDeleted.size());
+    }
+    if (image != nullptr && mount != nullptr && image[0] != '\0' && mount[0] != '\0' &&
+        path.starts_with(std::string(mount) + '/') && access(image, X_OK) == 0) {
+        return image;
     }
     return path;
 #else

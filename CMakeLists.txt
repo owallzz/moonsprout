@@ -450,6 +450,11 @@ target_include_directories(mppm_launcher
 target_link_libraries(mppm_launcher PRIVATE borealis::config borealis::io borealis::file_select
         borealis::disc borealis::update borealis::log borealis::http aurora::core aurora::card aurora::gx aurora::pad aurora::vi
         fmt::fmt ZLIB::ZLIB) # http + zlib: texture pack download and unzip (texture_pack_install.cpp)
+# Moonsprout looks for new releases and installs them itself (docs/launcher/UPDATES.md). Turn it off for
+# a build that something else keeps up to date, such as a distribution's package. Leave it on for the
+# Flatpak: it only tells the player there (it is recognised when it runs).
+option(MPPM_SELF_UPDATE "Look for new releases on GitHub and install them on request" ON)
+target_compile_definitions(mppm_launcher PRIVATE MPPM_SELF_UPDATE=$<BOOL:${MPPM_SELF_UPDATE}>)
 if (WIN32)
     target_link_libraries(mppm_launcher PRIVATE ws2_32) # LiveSplit Server client (livesplit.cpp)
 endif ()
@@ -540,6 +545,14 @@ add_executable(zip_extract_test EXCLUDE_FROM_ALL tests/zip_extract_test.cpp port
 target_compile_features(zip_extract_test PRIVATE cxx_std_20)
 target_include_directories(zip_extract_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
 target_link_libraries(zip_extract_test PRIVATE borealis::io ZLIB::ZLIB)
+
+# Self-update self-test (docs/launcher/UPDATES.md): `ninja -C build-pc update_core_test`, then run it.
+# Unpacking, the swap, the rollback at every step, the journal and the watched first start.
+add_executable(update_core_test EXCLUDE_FROM_ALL tests/update_core_test.cpp port/launcher/update_core.cpp
+        port/launcher/process_args.cpp port/launcher/zip_extract.cpp port/mods/pure/sha256.cpp)
+target_compile_features(update_core_test PRIVATE cxx_std_20)
+target_include_directories(update_core_test PRIVATE ${CMAKE_SOURCE_DIR}/port)
+target_link_libraries(update_core_test PRIVATE borealis::io ZLIB::ZLIB)
 
 # Speedrun timer rules self-test (docs/launcher/SPEEDRUN.md): `ninja -C build-pc speedrun_test`.
 add_executable(speedrun_test EXCLUDE_FROM_ALL tests/speedrun_test.cpp port/launcher/speedrun_core.cpp
@@ -645,6 +658,8 @@ foreach (_t p2net_selftest p2bitflag_test controller_layout_test)
         set_tests_properties(${_t} PROPERTIES LABELS unit)
     endif ()
 endforeach ()
+add_test(NAME update_core_test COMMAND update_core_test)
+set_tests_properties(update_core_test PROPERTIES LABELS unit)
 add_test(NAME speedrun_test COMMAND speedrun_test)
 set_tests_properties(speedrun_test PROPERTIES LABELS unit)
 add_test(NAME rando_test COMMAND rando_test)

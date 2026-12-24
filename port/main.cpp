@@ -16,6 +16,7 @@
 #include <mppm/frame_policy.hpp>
 #include <mppm/input_defaults.hpp>
 #include <mppm/launcher.hpp>
+#include <mppm/self_update_boot.hpp>
 
 #include "frame_pacer.hpp"
 #include "net/probe.h"
@@ -1208,6 +1209,9 @@ int main(int argc, char** argv)
 #if defined(__ANDROID__)
 	mppm_android_redirect_stdio(); // stdout and stderr to logcat
 #endif
+	// Finishes an update prepared by the last run, before anything opens a file of this copy. May start
+	// the new version and leave (docs/launcher/UPDATES.md).
+	mppm::launcher::self_update::on_process_start();
 	// Keep the default SIGINT/SIGTERM behaviour: SDL would turn them into a quit event that a stuck
 	// game loop never reads.
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");

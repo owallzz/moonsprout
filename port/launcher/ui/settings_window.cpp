@@ -19,6 +19,7 @@
 #include "../livesplit.hpp"
 #include "../presets.hpp"
 #include "../speedrun.hpp"
+#include "../update_check.hpp"
 #include "../video.hpp"
 #include "mppm/launcher.hpp"
 #include "text_field.hpp"
@@ -2369,22 +2370,22 @@ void SettingsWindow::build_interface(Rml::Element* content) {
             .isDisabled = liveOff, .disabledNote = liveOffNote});
 
     rows.section("Updates");
-    if (started_by_recomplauncher()) {
-        // RecompLauncher installs every release itself; the update check is off (update_check.hpp).
+    using launcher::update_check::Manager;
+    if (const Manager manager = launcher::update_check::manager(); manager != Manager::None) {
+        // Something else installs every release; the update check is off (update_check.hpp).
+        const char* who = manager == Manager::RecompLauncher ? "RecompLauncher" : "your package manager";
         rows.info(
             {
                 .label = "Updates",
-                .help = fmt::format("RecompLauncher installs new {0} releases for you, so {0} doesn't "
-                                    "look for them itself.",
-                    product()),
+                .help = fmt::format("New {0} releases come from {1}, so {0} doesn't look for them itself.", product(), who),
             },
-            "Kept up to date by RecompLauncher");
+            fmt::format("Kept up to date by {}", who));
     } else {
         rows.toggle(s.interface.checkForUpdates,
             {
                 .label = "Check for Updates",
                 .help = fmt::format("Look for a new {0} release when the start menu opens. {0} only tells you "
-                                    "about it; it never downloads or installs anything. The check contacts "
+                                    "about it; nothing is downloaded until you choose to. The check contacts "
                                     "GitHub and sends no personal information.",
                     product()),
             });
@@ -2405,6 +2406,33 @@ void SettingsWindow::build_interface(Rml::Element* content) {
                 }
             },
             [] { return sCheckNowPressed ? action_status(SettingsAction::CheckForUpdates) : Rml::String{}; });
+        rows.add_action(
+            {
+                .label = launcher::update_check::in_flatpak() ? "Get Update" : "Install Update",
+                .help = launcher::update_check::in_flatpak()
+                            ? fmt::format("Shows how to install the new {} Flatpak. Your settings, saves and mods stay as "
+                                          "they are.",
+                                  product())
+                            : fmt::format("Download the new release, check it, and install it when {} restarts. Your "
+                                          "settings, saves and mods stay as they are.",
+                                  product()),
+                .isDisabled =
+                    [] {
+                        return launcher::update_check::state() != launcher::update_check::State::Available ||
+                               !action_handler(SettingsAction::InstallUpdate);
+                    },
+                .disabledNote = "No update has been found.",
+            },
+            [] {
+                if (const auto& handler = action_handler(SettingsAction::InstallUpdate)) {
+                    handler();
+                }
+            },
+            [] {
+                return launcher::update_check::state() == launcher::update_check::State::Available
+                           ? fmt::format("v{}", launcher::update_check::latest_version())
+                           : std::string{};
+            });
     }
 
     rows.section("Notifications");
