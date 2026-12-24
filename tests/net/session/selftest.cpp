@@ -4,6 +4,7 @@
 #include "netsim.hpp"
 
 #include "../../../port/net/session/clock_sync.hpp"
+#include "../../../port/net/session/connector.hpp"
 #include "../../../port/net/session/delay.hpp"
 #include "../../../port/net/session/host_core.hpp"
 #include "../../../port/net/session/wire.hpp"
@@ -15,6 +16,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1426,6 +1429,171 @@ bool case_specdesync()
 	return ok;
 }
 
+// ---- connector: the ICE fallback (TURN agent, builtin relay) -------------------------------------
+
+// Records what a Connector asks of its transport; events are fed by the test.
+class FakeTransport : public mppm::net::Transport {
+public:
+	struct Agent {
+		bool controlling = false, relayOnly = false, alive = true;
+		std::string remoteDesc;
+		std::vector<std::string> cands;
+	};
+	std::map<mppm::net::PeerId, Agent> agents;
+	std::vector<std::string> connects, relayRegs;
+	mppm::net::PeerId next = 1;
+
+	std::string local_address() const override { return "10.0.0.1:5000"; }
+	std::vector<std::string> local_addresses() const override { return { local_address() }; }
+	mppm::net::PeerId connect(const std::string& ipPort, uint32_t) override
+	{
+		connects.push_back(ipPort);
+		return next++;
+	}
+	void punch(const std::string&, int) override { }
+	void relay_register(const std::string& ipPort, const uint8_t[16]) override { relayRegs.push_back(ipPort); }
+	mppm::net::PeerId ice_create(bool controlling, uint32_t, bool relayOnly) override
+	{
+		agents[next] = Agent{ controlling, relayOnly, true, {}, {} };
+		return next++;
+	}
+	std::string ice_local_description(mppm::net::PeerId p) override { return "sdp-of-" + std::to_string(p); }
+	bool ice_set_remote_description(mppm::net::PeerId p, const std::string& sdp) override
+	{
+		if (!agents.count(p) || !agents[p].alive) return false;
+		agents[p].remoteDesc = sdp;
+		return true;
+	}
+	bool ice_add_remote_candidate(mppm::net::PeerId p, const std::string& c) override
+	{
+		if (!agents.count(p) || !agents[p].alive) return false;
+		agents[p].cands.push_back(c);
+		return true;
+	}
+	void ice_set_remote_gathering_done(mppm::net::PeerId) override { }
+	bool ice_gather(mppm::net::PeerId) override { return true; }
+	bool send(mppm::net::PeerId, mppm::net::Channel, const uint8_t*, size_t, bool) override { return true; }
+	void disconnect(mppm::net::PeerId, uint32_t) override { }
+	void reset(mppm::net::PeerId p) override
+	{
+		if (agents.count(p)) agents[p].alive = false;
+	}
+	void service(uint32_t, std::vector<mppm::net::Event>&) override { }
+	void wake() override { }
+	bool stats(mppm::net::PeerId, mppm::net::PeerStats&) const override { return false; }
+};
+
+mppm::net::Event ev(mppm::net::Event::Kind k, mppm::net::PeerId peer, const std::string& text = {}, uint32_t connectData = 0)
+{
+	mppm::net::Event e;
+	e.kind        = k;
+	e.peer        = peer;
+	e.text        = text;
+	e.connectData = connectData;
+	return e;
+}
+
+// A host and one client (member 1) whose lobby signals go straight to each other.
+struct ConnRig {
+	FakeTransport ht, ct;
+	std::vector<std::string> log;
+	std::unique_ptr<Connector> host, client;
+	ConnRig(NetMode mode, const std::vector<mppm::net::IceServer>& ice, const mppm::net::RelayInfo& relay)
+	{
+		auto lg  = [this](const std::string& s) { log.push_back(s); };
+		host     = std::make_unique<Connector>(ht, mode, true, 0,
+                                           [this](uint32_t, const std::string& k, const std::string& d) { client->on_signal(0, k, d, 0); }, lg);
+		client   = std::make_unique<Connector>(ct, mode, false, 1,
+                                             [this](uint32_t, const std::string& k, const std::string& d) { host->on_signal(1, k, d, 0); }, lg);
+		host->set_lobby(ice, relay);
+		client->set_lobby(ice, relay);
+		host->host_created(0);
+		host->member_joined(1, 0);
+	}
+	bool logged(const char* needle) const
+	{
+		for (const std::string& l : log)
+			if (l.find(needle) != std::string::npos) return true;
+		return false;
+	}
+};
+
+bool case_connector()
+{
+	bool ok        = true;
+	using K        = mppm::net::Event::Kind;
+	const int64_t s = 1000000000LL;
+	const mppm::net::IceServer stun{ "stun:stun.example:3478", "", "" };
+	const mppm::net::IceServer turn{ "turn:turn.example:3478?transport=udp", "u", "c" };
+
+	{ // TURN fallback: a second, relay-only agent after 6 s; its signals reach the host's second agent.
+		ConnRig r(NetMode::Auto, { stun, turn }, {});
+		r.client->client_joined(0);
+		CHECK(r.ct.agents.size() == 1 && !r.ct.agents[1].relayOnly, "first agent not created plainly");
+		CHECK(r.ht.agents.size() == 1 && r.ct.agents[1].remoteDesc == "sdp-of-1", "first agent's answer missing (%s)",
+		      r.ct.agents[1].remoteDesc.c_str());
+		r.client->tick(5 * s);
+		CHECK(r.ct.agents.size() == 1, "fallback started before 6 s");
+		r.client->tick(6 * s + 1);
+		CHECK(r.ct.agents.size() == 2 && r.ct.agents[2].relayOnly, "no relay-only agent after 6 s");
+		CHECK(r.ht.agents.size() == 2 && r.ht.agents[2].remoteDesc == "sdp-of-2", "host's second agent got %s",
+		      r.ht.agents.size() == 2 ? r.ht.agents[2].remoteDesc.c_str() : "-");
+		CHECK(r.ct.agents[2].remoteDesc == "sdp-of-2", "the answer went to the wrong agent (%s)", r.ct.agents[2].remoteDesc.c_str());
+		r.client->on_event(ev(K::IceCandidate, 2, "a=candidate:relay"), 6 * s);
+		CHECK(r.ht.agents[2].cands.size() == 1 && r.ht.agents[2].cands[0] == "a=candidate:relay" && r.ht.agents[1].cands.empty(),
+		      "the fallback candidate did not reach the host's second agent");
+		r.host->on_event(ev(K::IceCandidate, 2, "a=candidate:h2"), 6 * s);
+		r.host->on_event(ev(K::IceCandidate, 1, "a=candidate:h1"), 6 * s);
+		CHECK(r.ct.agents[2].cands.size() == 1 && r.ct.agents[1].cands.size() == 1, "host candidates misrouted");
+		r.client->on_event(ev(K::Connected, 2), 7 * s);
+		CHECK(r.client->connected() && r.client->connected_peer() == 2, "fallback connection not taken");
+		CHECK(!r.ct.agents[1].alive && r.ct.agents[2].alive, "the losing agent was not released");
+		r.client->tick(30 * s);
+		CHECK(!r.client->timed_out(), "timed out while connected");
+		CHECK(r.logged("trying a TURN relay agent"), "fallback not logged");
+	}
+	{ // The first agent fails early: the fallback starts at once, before 6 s.
+		ConnRig r(NetMode::Ice, { stun, turn }, {});
+		r.client->client_joined(0);
+		r.client->on_event(ev(K::IceState, 1, "failed"), 2 * s);
+		r.client->tick(2 * s);
+		CHECK(r.ct.agents.size() == 2 && r.ct.agents[2].relayOnly && !r.ct.agents[1].alive, "no fallback after an ICE failure");
+	}
+	{ // Builtin relay offered with STUN: ICE first, then the relay alongside it.
+		mppm::net::RelayInfo relay;
+		relay.ipPort = "203.0.113.5:3479";
+		ConnRig r(NetMode::Auto, { stun }, relay);
+		r.client->client_joined(0);
+		CHECK(r.ct.relayRegs.empty(), "relay registered before the fallback");
+		r.client->tick(6 * s + 1);
+		CHECK(r.ct.relayRegs.size() == 1 && r.ct.agents.size() == 1, "fallback did not register with the relay");
+		r.client->on_event(ev(K::RelayRegistered, 0, "203.0.113.5:41000"), 7 * s);
+		CHECK(r.ct.connects.size() == 1 && r.ct.connects[0] == "203.0.113.5:41000", "no connect through the relay");
+		const mppm::net::PeerId relayPeer = r.ct.next - 1;
+		r.client->on_event(ev(K::Connected, relayPeer), 8 * s);
+		CHECK(r.client->connected() && !r.ct.agents[1].alive, "relay connection not taken over the ICE agent");
+	}
+	{ // Nothing to fall back to: one agent, then the 20 s timeout.
+		ConnRig r(NetMode::Auto, { stun }, {});
+		r.client->client_joined(0);
+		r.client->tick(7 * s);
+		CHECK(r.ct.agents.size() == 1 && r.logged("offers no relay"), "unexpected fallback");
+		r.client->tick(19 * s);
+		CHECK(!r.client->timed_out(), "timed out before 20 s");
+		r.client->tick(20 * s + 1);
+		CHECK(r.client->timed_out() && !r.ct.agents[1].alive, "no timeout at 20 s");
+	}
+	{ // A forged "#1" desc reuses the member's second agent; a member never gets a third.
+		ConnRig r(NetMode::Auto, { stun, turn }, {});
+		r.client->client_joined(0);
+		r.host->on_signal(1, "desc", "#1 x", 0);
+		r.host->on_signal(1, "desc", "#1 y", 0);
+		r.host->on_signal(1, "desc", "z", 0);
+		CHECK(r.ht.agents.size() == 2, "host made %zu agents for one member", r.ht.agents.size());
+	}
+	return ok;
+}
+
 struct Case {
 	const char* name;
 	std::function<bool()> fn;
@@ -1470,6 +1638,7 @@ int main(int argc, char** argv)
 		{ "pendingcap", case_pendingcap },
 		{ "kick", case_kick },
 		{ "specdesync", case_specdesync },
+		{ "connector", case_connector },
 	};
 	for (const Case& c : cases) {
 		if (!only.empty() && std::find(only.begin(), only.end(), c.name) == only.end()) continue;

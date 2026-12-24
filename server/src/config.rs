@@ -15,7 +15,7 @@ pub enum RelayMode {
     SharedSecret,
     /// The builtin UDP relay (MPRL v1).
     Builtin,
-    /// Cloudflare Realtime TURN (not available yet).
+    /// Cloudflare Realtime TURN: credentials minted through the Cloudflare API and cached.
     Cloudflare,
 }
 
@@ -76,6 +76,15 @@ pub struct Args {
     /// Lifetime of minted TURN credentials, seconds.
     #[arg(long, default_value_t = 21600)]
     pub turn_ttl: u64,
+    /// Cloudflare TURN key id (cloudflare mode).
+    #[arg(long, env = "MPPM_CF_TURN_KEY_ID")]
+    pub cf_turn_key_id: Option<String>,
+    /// Cloudflare TURN key API token (cloudflare mode). Never sent to clients.
+    #[arg(long, env = "MPPM_CF_TURN_API_TOKEN", hide_env_values = true)]
+    pub cf_turn_token: Option<String>,
+    /// Base URL of the Cloudflare Realtime API (tests point it at a local stub).
+    #[arg(long, default_value = "https://rtc.live.cloudflare.com", hide = true)]
+    pub cf_api: String,
     /// Builtin relay: address the control port and the member ports bind to.
     #[arg(long, default_value = "127.0.0.1")]
     pub relay_bind: IpAddr,
@@ -113,6 +122,9 @@ pub struct Args {
     pub trust_proxy: Option<TrustProxy>,
 }
 
+/// Longest credential lifetime the Cloudflare TURN API accepts (48 h).
+pub const CF_MAX_TTL: u64 = 172_800;
+
 fn parse_port_range(s: &str) -> Result<(u16, u16), String> {
     let (lo, hi) = s.split_once('-').ok_or_else(|| format!("expected LO-HI, got {s:?}"))?;
     let lo: u16 = lo.trim().parse().map_err(|_| format!("bad port {lo:?}"))?;
@@ -137,7 +149,18 @@ impl Args {
     pub fn validate(&self) -> Result<(), String> {
         match self.mode() {
             RelayMode::Cloudflare => {
-                return Err("relay mode cloudflare is not available yet (deferred TURN spike)".into())
+                let key = self.cf_turn_key_id.as_deref().unwrap_or("");
+                if key.is_empty() || self.cf_turn_token.as_deref().unwrap_or("").is_empty() {
+                    return Err("--relay-mode cloudflare needs --cf-turn-key-id and --cf-turn-token \
+                                (or MPPM_CF_TURN_KEY_ID and MPPM_CF_TURN_API_TOKEN)"
+                        .into());
+                }
+                if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                    return Err("--cf-turn-key-id may only hold letters, digits, - and _".into());
+                }
+                if self.turn_ttl > CF_MAX_TTL {
+                    return Err(format!("--turn-ttl is at most {CF_MAX_TTL} seconds with Cloudflare TURN"));
+                }
             }
             RelayMode::Static => {
                 if self.turn.is_none() || self.turn_user.is_none() || self.turn_pass.is_none() {
@@ -186,9 +209,17 @@ mod tests {
     }
 
     #[test]
-    fn cloudflare_refused() {
-        let a = Args::parse_from(["mppm-server", "--relay-mode", "cloudflare"]);
-        assert_eq!(a.validate().unwrap_err(), "relay mode cloudflare is not available yet (deferred TURN spike)");
+    fn cloudflare_needs_key() {
+        let cf = |extra: &[&str]| {
+            let mut v = vec!["mppm-server", "--relay-mode", "cloudflare"];
+            v.extend_from_slice(extra);
+            Args::parse_from(v).validate()
+        };
+        assert!(cf(&[]).unwrap_err().starts_with("--relay-mode cloudflare needs"));
+        assert!(cf(&["--cf-turn-key-id", "k1"]).is_err());
+        assert!(cf(&["--cf-turn-key-id", "k1", "--cf-turn-token", "t"]).is_ok());
+        assert!(cf(&["--cf-turn-key-id", "../x", "--cf-turn-token", "t"]).is_err());
+        assert!(cf(&["--cf-turn-key-id", "k1", "--cf-turn-token", "t", "--turn-ttl", "200000"]).is_err());
     }
 
     #[test]

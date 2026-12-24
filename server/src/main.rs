@@ -1,6 +1,7 @@
 //! mppm-server: lobby (join codes, membership), WebSocket signalling and the builtin UDP relay for
 //! mppm online play. See README.md (running, flags, self-hosting) and PROTOCOL.md (the wire protocol).
 
+mod cloudflare;
 mod codes;
 mod config;
 mod ice;
@@ -132,6 +133,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     };
     let mode = args.mode();
     let port_file = args.port_file.clone();
+    let cf_args = (mode == RelayMode::Cloudflare).then(|| args.clone());
     let app = App::new(args, relay.clone(), announce);
 
     if let Some(r) = &relay {
@@ -159,6 +161,11 @@ async fn run(args: Args) -> anyhow::Result<()> {
             .map_err(|e| anyhow::anyhow!("cannot write --port-file {}: {e}", p.display()))?;
     }
     emit(&format!("mppm-server: listening http={http_addr} {relay_part} mode={}", mode.as_str()));
+    // After the ready line, which must be the first line on stderr. Until the first credentials are
+    // minted, clients get the --stun list only.
+    if let Some(cf_args) = cf_args {
+        tokio::spawn(cloudflare::run_refresher(cf_args, app.ice.cf.clone()));
+    }
 
     let router = rest::router(app.clone());
     let server = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>());

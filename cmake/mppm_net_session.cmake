@@ -30,7 +30,8 @@ set(P2NET_SELFTEST_SOURCES
         ${CMAKE_SOURCE_DIR}/port/net/session/client_core.cpp
         ${CMAKE_SOURCE_DIR}/port/net/session/endpoint.cpp
         ${CMAKE_SOURCE_DIR}/port/net/session/mem_transport.cpp
-        ${CMAKE_SOURCE_DIR}/port/net/session/game_side.cpp)
+        ${CMAKE_SOURCE_DIR}/port/net/session/game_side.cpp
+        ${CMAKE_SOURCE_DIR}/port/net/session/connector.cpp)
 add_executable(p2net_selftest EXCLUDE_FROM_ALL ${P2NET_SELFTEST_SOURCES})
 target_compile_features(p2net_selftest PRIVATE cxx_std_20)
 target_include_directories(p2net_selftest PRIVATE ${CMAKE_SOURCE_DIR}/port/include)

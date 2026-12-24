@@ -5,6 +5,7 @@ use hmac::{Hmac, Mac};
 use serde_json::{json, Value};
 use sha1::Sha1;
 
+use crate::cloudflare::CfCache;
 use crate::config::{Args, RelayMode};
 
 /// coturn `use-auth-secret` (TURN REST API) credential: base64(HMAC-SHA1(secret, username)).
@@ -24,6 +25,8 @@ pub struct IceConfig {
     turn_pass: String,
     turn_secret: String,
     turn_ttl: u64,
+    /// Cloudflare mode: the minted ICE servers, filled by cloudflare::run_refresher.
+    pub cf: CfCache,
 }
 
 impl IceConfig {
@@ -36,6 +39,7 @@ impl IceConfig {
             turn_pass: a.turn_pass.clone().unwrap_or_default(),
             turn_secret: a.turn_secret.clone().unwrap_or_default(),
             turn_ttl: a.turn_ttl,
+            cf: CfCache::default(),
         }
     }
 
@@ -53,6 +57,13 @@ impl IceConfig {
                 let credential = turn_credential(&self.turn_secret, &username);
                 out.push(json!({ "urls": [turn], "username": username, "credential": credential }));
             }
+            (RelayMode::Cloudflare, _) => {
+                // Expired credentials are left out: the client then connects directly or not at all.
+                let cache = self.cf.read().unwrap_or_else(|e| e.into_inner());
+                if let Some(cf) = cache.as_ref().filter(|cf| cf.expires > now) {
+                    out.extend(cf.servers.iter().cloned());
+                }
+            }
             _ => {}
         }
         Value::Array(out)
@@ -68,6 +79,29 @@ mod tests {
     fn hmac_vector() {
         // python3: base64.b64encode(hmac.new(b"north", b"1764000000:3", hashlib.sha1).digest())
         assert_eq!(turn_credential("north", "1764000000:3"), "tz73U4Kkw6KkWeFfmzeQRzoBQe0=");
+    }
+
+    #[test]
+    fn cloudflare_list() {
+        let a = Args::parse_from([
+            "mppm-server",
+            "--relay-mode",
+            "cloudflare",
+            "--cf-turn-key-id",
+            "k",
+            "--cf-turn-token",
+            "t",
+            "--stun",
+            "stun:s:3478",
+        ]);
+        let ice = IceConfig::from_args(&a);
+        // Nothing minted yet: STUN only.
+        assert_eq!(ice.list(1, 100), json!([{ "urls": ["stun:s:3478"] }]));
+        let turn = json!({ "urls": ["turn:t:3478?transport=udp"], "username": "u", "credential": "c" });
+        *ice.cf.write().unwrap() = Some(crate::cloudflare::CfIce { servers: vec![turn.clone()], expires: 200 });
+        assert_eq!(ice.list(1, 100), json!([{ "urls": ["stun:s:3478"] }, turn]));
+        // Expired: left out.
+        assert_eq!(ice.list(1, 200), json!([{ "urls": ["stun:s:3478"] }]));
     }
 
     #[test]

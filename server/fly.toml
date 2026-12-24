@@ -15,13 +15,18 @@ kill_timeout = "5s"
 
 [env]
   RUST_LOG = "mppm_server=info,warn"
-  # Relay: none for now. Players connect directly or by ICE hole punching with the STUN server below.
-  # A relay for players behind strict NATs needs a dedicated IPv4 (UDP) or an external TURN service.
-  MPPM_RELAY_MODE = "none"
+  # Relay: Cloudflare Realtime TURN. Players connect directly or by ICE hole punching where they can;
+  # players behind strict NATs fall back to a Cloudflare TURN relay. The server needs two secrets, set
+  # BEFORE deploying (without them it refuses to start):
+  #   fly secrets set --stage MPPM_CF_TURN_KEY_ID=<key id> MPPM_CF_TURN_API_TOKEN=<token>
+  # Forks without a Cloudflare account: set this to "none".
+  MPPM_RELAY_MODE = "cloudflare"
 
 [experimental]
   # Appended to the image ENTRYPOINT (which already binds 0.0.0.0:8080): Fly sets Fly-Client-IP.
-  cmd = ["--trust-proxy", "--stun", "stun:stun.cloudflare.com:3478"]
+  # --turn-ttl 43200: TURN credentials last 12 h and are renewed every 6 h, so every member holds
+  # them for at least the 6 h a session can live.
+  cmd = ["--trust-proxy", "--stun", "stun:stun.cloudflare.com:3478", "--turn-ttl", "43200"]
 
 [http_service]
   internal_port = 8080

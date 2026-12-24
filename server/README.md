@@ -58,7 +58,9 @@ any other server must be `https://` (the game connects to `wss://<host>/v1/ws`).
 | `--turn URL` | - | TURN server (`turn:host:3478`) for `static` and `shared-secret`. |
 | `--turn-user U`, `--turn-pass P` | - | Fixed TURN credentials (`static`). |
 | `--turn-secret S` | `$MPPM_TURN_SECRET` | coturn `static-auth-secret` (`shared-secret`). Never sent to clients. |
-| `--turn-ttl SECONDS` | `21600` | Lifetime of minted TURN credentials. |
+| `--turn-ttl SECONDS` | `21600` | Lifetime of minted TURN credentials (at most 172800 with `cloudflare`). |
+| `--cf-turn-key-id ID` | `$MPPM_CF_TURN_KEY_ID` | Cloudflare Realtime TURN key id (`cloudflare`). |
+| `--cf-turn-token T` | `$MPPM_CF_TURN_API_TOKEN` | That key's API token (`cloudflare`). Never sent to clients. |
 | `--relay-bind IP` | `127.0.0.1` | Builtin relay: address of the control port and member ports (IPv4). |
 | `--relay-port PORT` | `3479` | Builtin relay: UDP control port (0 = any). |
 | `--relay-ports LO-HI` | `41000-41999` | Builtin relay: member ports. |
@@ -82,8 +84,13 @@ sessions starting and ending, never join codes or secrets.
   checks with the same secret. Use this for a public self-hosted server (see `docker-compose.yml`).
 - `builtin`: this binary relays UDP itself (PROTOCOL.md, "Builtin relay"). No coturn needed; open
   the control port and the member port range. Each relayed player uses about 12 KB/s.
-- `cloudflare`: Cloudflare Realtime TURN credentials. **Not available yet** (it waits for a
-  compatibility test of libjuice with Cloudflare TURN); the server refuses to start with it.
+- `cloudflare`: Cloudflare Realtime TURN (the official server). Create a TURN key in the Cloudflare
+  dashboard (Realtime > TURN Server) and give the server its id and API token. The server mints one
+  credential set with `--turn-ttl` through the Cloudflare API, hands it to every member, and mints a
+  new one when half the lifetime has passed, so each member gets at least half of it. Only UDP `stun:`
+  and `turn:` URLs are passed on (the game's ICE library speaks no TCP or TLS TURN). If minting fails,
+  members get the `--stun` list alone and the server retries with a backoff (15 s up to 5 min).
+  Cloudflare bills relayed traffic past 1 TB a month.
 
 ## Self-hosting
 
@@ -106,8 +113,11 @@ deploys them automatically.
 - [`fly.toml`](fly.toml): the official lobby, `moonsprout-lobby` on Fly.io (one machine that stops
   when idle; forks pick their own app name, `fly launch --copy-config --no-deploy`, then
   `fly deploy --ha=false`). Fly
-  terminates TLS. UDP relaying on Fly needs a dedicated IPv4 address and is not configured here; use
-  `shared-secret` with an external coturn, or `builtin` on a VPS.
+  terminates TLS. It runs in `cloudflare` mode, so the relay is Cloudflare's and Fly carries no UDP.
+  Set the two secrets **before** deploying, or the server refuses to start:
+  `fly secrets set --stage MPPM_CF_TURN_KEY_ID=<key id> MPPM_CF_TURN_API_TOKEN=<token>`. A fork
+  without a Cloudflare account sets `MPPM_RELAY_MODE = "none"` in its copy, or uses `shared-secret`
+  with an external coturn.
 
 For the builtin relay on a VPS without Docker:
 
@@ -130,8 +140,10 @@ the game's server URL. Join codes live on the server that created them.
 | `src/rest.rs` | HTTP routes: the REST endpoints, `/v1/health` and the WebSocket upgrade. |
 | `src/ws.rs` | `GET /v1/ws`: one task per WebSocket, the client messages and the server events (PROTOCOL.md, "WebSocket protocol"). |
 | `src/proto.rs` | Wire formats: the WebSocket JSON messages and the MPRL v1 relay datagrams. |
-| `src/ice.rs` | The ICE server list a member gets for each relay mode (minted `shared-secret` credentials). |
+| `src/ice.rs` | The ICE server list a member gets for each relay mode (minted `shared-secret` credentials, the cached Cloudflare list). |
+| `src/cloudflare.rs` | Cloudflare TURN: the API call, the URL filter, the task that keeps the credentials fresh. |
 | `src/relay.rs` | The builtin UDP relay (MPRL v1): the control port, one member port per client, the kbps cap. |
 | `src/ratelimit.rs` | Token buckets and the per-address limits (scaled by `--limits-scale`). |
 | `tests/common/mod.rs` | Test helpers: the real binary on 127.0.0.1, a WebSocket client, a small HTTP client. |
 | `tests/rest.rs`, `tests/ws.rs`, `tests/relay.rs` | REST, attach, rate limits and ICE lists; the WebSocket flows; the relay with real UDP sockets (member ports 47000-47049). |
+| `tests/cloudflare.rs` | `cloudflare` mode against a local stub of the Cloudflare API, and with the API unreachable. |

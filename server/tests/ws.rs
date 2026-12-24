@@ -322,7 +322,7 @@ async fn shutdown_closes_everyone() {
 async fn bad_flags() {
     let (code, err) = run_to_exit(&["--relay-mode", "cloudflare"]);
     assert_eq!(code, 2);
-    assert!(err.contains("relay mode cloudflare is not available yet (deferred TURN spike)"), "{err}");
+    assert!(err.contains("--relay-mode cloudflare needs --cf-turn-key-id"), "{err}");
     let (code, _) = run_to_exit(&["--relay-mode", "static", "--turn", "turn:x:1"]);
     assert_eq!(code, 2);
     let (code, _) = run_to_exit(&["--relay-mode", "shared-secret", "--turn", "turn:x:1"]);

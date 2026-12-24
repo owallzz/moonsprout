@@ -66,7 +66,7 @@ public:
 	net::PeerId connect(const std::string& ipPort, uint32_t connectData) override;
 	void punch(const std::string&, int) override { }
 	void relay_register(const std::string&, const uint8_t[16]) override { }
-	net::PeerId ice_create(bool, uint32_t) override { return net::kNoPeer; }
+	net::PeerId ice_create(bool, uint32_t, bool) override { return net::kNoPeer; }
 	std::string ice_local_description(net::PeerId) override { return {}; }
 	bool ice_set_remote_description(net::PeerId, const std::string&) override { return false; }
 	bool ice_add_remote_candidate(net::PeerId, const std::string&) override { return false; }

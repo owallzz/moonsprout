@@ -149,9 +149,9 @@ that did attach get `closed {reason:"expired"}`); an unattached REST join is dro
 | `static` | `--stun` entries, then `{"urls":[--turn],"username":--turn-user,"credential":--turn-pass}` | `null` |
 | `shared-secret` | `--stun` entries, then `{"urls":[--turn],"username":"<expiry>:<member id>","credential":base64(HMAC-SHA1(--turn-secret, username))}` with expiry = now + `--turn-ttl` (Unix seconds); this is coturn's `use-auth-secret` scheme | `null` |
 | `builtin` (`--relay`) | `--stun` entries | `{"addr":"<--relay-public or --relay-bind>:<control port>","token":"<32 hex>"}` |
-| `cloudflare` | the server refuses to start (deferred) | - |
+| `cloudflare` | `--stun` entries, then the entries of Cloudflare's `generate-ice-servers` answer, keeping only `stun:` and UDP `turn:` URLs (at most 8; `stun:` URLs already in `--stun` are dropped). The `turn:` entry carries the minted `username` and `credential`, shared by every member and valid for at least half of `--turn-ttl`. While no credentials are minted, or once they expire, the `--stun` entries alone | `null` |
 
-Clients never receive the TURN secret. Check value: secret `north`, username `1764000000:3` give the
+Clients never receive the TURN secret or the Cloudflare API token. Check value: secret `north`, username `1764000000:3` give the
 credential `tz73U4Kkw6KkWeFfmzeQRzoBQe0=`.
 
 ## Builtin relay: MPRL v1 (UDP)

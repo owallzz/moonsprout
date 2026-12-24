@@ -122,7 +122,10 @@ public:
     // Creates an agent for one remote member. The client side is controlling; once IceState
     // "connected" arrives, the controlling side's transport starts the ENet connect over the agent
     // itself (with `connectData`), and Connected follows on both sides.
-    virtual PeerId ice_create(bool controlling, uint32_t connectData) = 0;
+    // relayOnly: this agent signals only its relay (TURN) candidates, so the remote side checks only
+    // the TURN path; the remote candidates are kept. Needs a TURN server in iceServers, and an agent
+    // outside mux mode (libjuice has no TURN in mux mode, so the host never gets a relay candidate).
+    virtual PeerId ice_create(bool controlling, uint32_t connectData, bool relayOnly = false) = 0;
     virtual std::string ice_local_description(PeerId peer) = 0;  // SDP (without filtered candidates)
     virtual bool ice_set_remote_description(PeerId peer, const std::string& sdp) = 0;
     virtual bool ice_add_remote_candidate(PeerId peer, const std::string& candidateLine) = 0;
