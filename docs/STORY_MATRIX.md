@@ -24,6 +24,11 @@ colour in the Onions (so a day never starts in extinction) and day 10. Then it g
 | `zukan:teki` / `zukan:pellet` | The world map, then the Piklopedia or the Treasure Hoard from there, with every entry shown (`TZukanBase::mShowAllObjects`), stepped down with the d-pad. | Still running after 4 × `MPPM_STORY_TICKS` reads; the log lists each entry shown. |
 | `ending:debt` / `ending:complete` | The Valley of Repose, then the ending as the repay demo enters it at the end of a day (debt paid, or every treasure): movie, credits, final results, with A pressed now and then. | Still in the ending after 4 × `MPPM_STORY_TICKS` reads; the log lists each ending step. |
 
+`MPPM_STORY_COOP=1` (with `--cvar game.coopStory=true`) runs an `area:` or `cave:` target with two players and
+also checks co-op story; `MPPM_STORY_COOP_DO` adds one action by player 2. `MPPM_STORY_DAY1=1` makes `area:0` a
+new story's first day. All three are described at the top of `port/game/story/story_test.cpp`; see
+[COOP_STORY.md](COOP_STORY.md).
+
 In areas and caves, A is pressed every 90 reads so that message boxes do not hold the run.
 
 | Environment | Effect |

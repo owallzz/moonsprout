@@ -234,6 +234,7 @@ struct Settings {
         Var<TitleSeason> titleSeason;
         Var<CutsceneSkip> cutsceneSkip;           // original = the GameCube's skip rules
         Var<CaveSaves> caveSaves;                 // every-floor = the GameCube's save before each sublevel
+        Var<bool> coopStory;                      // player 2 plays the second captain in story mode
         Var<bool> fastForward;                    // later
     } game;
 

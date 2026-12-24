@@ -512,7 +512,7 @@ void GameState::exec(SingleGameSection* game)
 		return;
 	}
 
-	Screen::gGame2DMgr->setGamePad(game->mControllerP1);
+	Screen::gGame2DMgr->setGamePad(PC_SWITCH(p2_coop_menu_pad(game), game->mControllerP1));
 
 	// Check status of opened pause menu
 	int menustate = Screen::gGame2DMgr->check_SMenu();
@@ -555,11 +555,11 @@ void GameState::exec(SingleGameSection* game)
 	default:
 		// Check open pause menu
 		if (!gameSystem->isFlag(GAMESYS_DisablePause) && moviePlayer->mDemoState == DEMOSTATE_Inactive && !gameSystem->paused()
-		    && game->mControllerP1->getButtonDown() & Controller::PRESS_START) {
+		    && PC_SWITCH(p2_coop_start_pad(game), game->mControllerP1)->getButtonDown() & Controller::PRESS_START) {
 			og::Screen::DispMemberSMenuAll disp;
 			game->setDispMemberSMenu(disp);
 			if (Screen::gGame2DMgr->open_SMenu(disp)) {
-				gameSystem->setPause(true, "open-sm", 3);
+				PC_ONLY(p2_coop_start_opened();) gameSystem->setPause(true, "open-sm", 3);
 				gameSystem->setMoviePause(true, "open-sm");
 			}
 		}

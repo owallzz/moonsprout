@@ -71,13 +71,18 @@ void ObjCave::doCreate(JKRArchive* arc)
 	mTotalPoko    = new og::Screen::TotalPokoScreen;
 	mSensorScreen = new P2DScreen::Mgr_tuning;
 
-	mBloGroup = new og::Screen::BloGroup(6);
+	mBloGroup = new og::Screen::BloGroup(PC_SWITCH(7, 6));
 	mBloGroup->addBlo("doping.blo", mDoping, 0x1040000, arc);
 	mBloGroup->addBlo("orima.blo", mLifeGauge1, 0x1040000, arc);
 	mBloGroup->addBlo("orima.blo", mLifeGauge2, 0x1040000, arc);
 	mBloGroup->addBlo("cave_pikmin.blo", mPikiCounter, 0x1040000, arc);
 	mBloGroup->addBlo("grand_cave_poko.blo", mTotalPoko, 0x1040000, arc);
 	mBloGroup->addBlo("sensor.blo", mSensorScreen, 0x1040000, arc);
+#if TARGET_PC
+	mCoopCounter = new og::Screen::PikminCounterCave;
+	mBloGroup->addBlo("cave_pikmin.blo", mCoopCounter, 0x1040000, arc);
+	mCoopCounter->setCallBack(arc);
+#endif
 
 	mDoping->setCallBack(arc);
 	mLifeGauge1->setCallBack(&mDisp->mOlimarData, og::Screen::CallBack_LifeGauge::LIFEGAUGE_OLIMAR);
@@ -126,11 +131,11 @@ void ObjCave::commonUpdate()
 	if (mDisp) {
 		if (mDisp->mIsFinalFloor) {
 			mPaneChika->hide();
-			mPaneFinalf->show();
+			mPaneFinalf->show(); PC_ONLY(p2_coop_hud_floor(mCoopCounter, true);)
 
 		} else {
 			mPaneChika->show();
-			mPaneFinalf->hide();
+			mPaneFinalf->hide(); PC_ONLY(p2_coop_hud_floor(mCoopCounter, false);)
 		}
 
 		mDoping->setParam(mDisp->mOlimarData);
@@ -186,7 +191,7 @@ void ObjCave::commonUpdate()
 
 	f32 cosTheta = -(cosf((mScale + 1.0f) * PI / 2));
 	mBloGroup->scale((1.0f - cosTheta) * 0.4f + 1.0f);
-	mBloGroup->update();
+	PC_ONLY(p2_coop_hud(mCoopCounter, mPikiCounter, mLifeGauge1, mDoping, mDisp->mDataGame, mDisp->mOlimarData, mDisp->mLouieData);) mBloGroup->update();
 
 	if (mDisp->mDrawSensor && mDoSensorEff && mDisp->mAppearRadar) {
 		mOtakara->startSensorEff();

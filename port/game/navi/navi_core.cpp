@@ -138,7 +138,7 @@ Game::Navi* p2_navi_alive_orima(int type)
 
 Game::Navi* p2_navi_sim_target(Game::Creature* from)
 {
-	if (!p2_nplayer() || from == nullptr) return Game::naviMgr->getActiveNavi();
+	if ((!p2_nplayer() && !p2_coop_partner(0)) || from == nullptr) return Game::naviMgr->getActiveNavi();
 	const int n = p2_navi_count();
 	float d2[P2_MAX_NAVI];
 	bool alive[P2_MAX_NAVI];

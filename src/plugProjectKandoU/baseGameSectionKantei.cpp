@@ -120,7 +120,7 @@ void BaseGameSection::startKantei2D()
 			disp.mTotalPokosCave = cavemoney;
 			disp.mTotalPokos     = totalmoney + cavemoney;
 			disp.mPelletOffset   = PelletList::Mgr::getOffsetFromDictionaryNo(obj->mConfig->mParams.mDictionary.mData - 1);
-			if (gameSystem->isMultiplayerMode()) {
+			if (gameSystem->isMultiplayerMode() PC_ONLY(|| p2_coop_active())) {
 				disp.mSecondaryController = mControllerP2;
 			} else {
 				disp.mSecondaryController = nullptr;

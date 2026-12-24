@@ -2635,7 +2635,7 @@ void NaviContainerState::init(Navi* navi, StateArg* stateArg)
 	}
 
 	if (mIsScreenOpen) {
-		gameSystem->setFrozen(true, "open-cont");
+		PC_ONLY(p2_coop_menu_from(navi->mNaviIndex);) gameSystem->setFrozen(true, "open-cont");
 		gameSystem->setMoviePause(true, "open-cont");
 	}
 

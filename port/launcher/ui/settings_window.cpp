@@ -2074,6 +2074,13 @@ void SettingsWindow::build_gameplay(Rml::Element* content) {
         {.label = "Pause in Background", .help = "Pause the game when you switch to another window."});
 
     rows.section("Story");
+    rows.toggle(s.game.coopStory,
+        {
+            .label = "Two-Player Story",
+            .help = "Play story mode together. When a second controller is connected, the screen splits and "
+                    "player 2 plays the second captain, from the first day on. Disconnect it to go back to "
+                    "one player.",
+        });
     rows.choices(s.game.cutsceneSkip,
         {{CutsceneSkip::Original, "As Original"}, {CutsceneSkip::AnyButton, "Any Button"},
             {CutsceneSkip::Auto, "Automatically"}},

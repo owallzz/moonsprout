@@ -70,13 +70,18 @@ void ObjGround::doCreate(JKRArchive* arc)
 	mPikiCounter  = new og::Screen::PikminCounter;
 	mSensorScreen = new P2DScreen::Mgr_tuning;
 
-	mBloGroup = new og::Screen::BloGroup(6);
+	mBloGroup = new og::Screen::BloGroup(PC_SWITCH(7, 6));
 	mBloGroup->addBlo("sun_meter.blo", mSunMeter, 0x1040000, arc);
 	mBloGroup->addBlo("doping.blo", mDoping, 0x1040000, arc);
 	mBloGroup->addBlo("orima.blo", mLifeGauge1, 0x1040000, arc);
 	mBloGroup->addBlo("orima.blo", mLifeGauge2, 0x1040000, arc);
 	mBloGroup->addBlo("gr_pikmin.blo", mPikiCounter, 0x1040000, arc);
 	mBloGroup->addBlo("sensor.blo", mSensorScreen, 0x1040000, arc);
+#if TARGET_PC
+	mCoopCounter = new og::Screen::PikminCounter;
+	mBloGroup->addBlo("gr_pikmin.blo", mCoopCounter, 0x1040000, arc);
+	mCoopCounter->setCallBack(arc);
+#endif
 
 	mSunMeter->setCallBack();
 	mDoping->setCallBack(arc);
@@ -128,7 +133,7 @@ void ObjGround::commonUpdate()
 	mBloGroup->rotate((f32)width / 2, (f32)height / 2, J2DROTATE_Z, 0.0f);
 	f32 cosTheta = -(cosf((mScale + 1.0f) * PI / 2));
 	mBloGroup->scale((1.0f - cosTheta) * 0.4f + 1.0f);
-	mBloGroup->update();
+	PC_ONLY(p2_coop_hud(mCoopCounter, mPikiCounter, mLifeGauge1, mDoping, mDisp->mDataGame, mDisp->mOlimarData, mDisp->mLouieData);) mBloGroup->update();
 
 	mOtakara->setParam(mDisp->mTreasureDist, mDisp->mRadarState, mDisp->mRadarEnabled, mDisp->mAllTreasuresGotten);
 	mOtakara->updateInit();

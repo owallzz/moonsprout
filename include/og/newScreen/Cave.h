@@ -69,6 +69,9 @@ struct ObjCave : public ::Screen::ObjBase {
 	og::Screen::NaviLifeGauge* mLifeGauge1;      // _48
 	og::Screen::NaviLifeGauge* mLifeGauge2;      // _4C
 	og::Screen::PikminCounterCave* mPikiCounter; // _50
+#if TARGET_PC
+	og::Screen::PikminCounterCave* mCoopCounter; // player 1's squad while co-op story splits the screen
+#endif
 	og::Screen::TotalPokoScreen* mTotalPoko;     // _54
 	P2DScreen::Mgr_tuning* mSensorScreen;        // _58
 	f32 mFadeLevel;                              // _5C

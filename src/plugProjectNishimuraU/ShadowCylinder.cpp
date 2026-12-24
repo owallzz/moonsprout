@@ -384,7 +384,7 @@ ShadowCylinder2::ShadowCylinder2(Game::ShadowParms* parm, Color4* color)
 	u16 y    = sys->getRenderModeObj()->efbHeight;
 	u16 x    = sys->getRenderModeObj()->fbWidth;
 	int size = GXGetTexBufferSize(x / 2, y / 2, PC_SWITCH(GX_CTF_A8, GX_CTF_R8), GX_FALSE, 0); // see copyShadowTexture
-	if (gameSystem && !gameSystem->isMultiplayerMode()) {
+	if (gameSystem && !gameSystem->isMultiplayerMode() PC_ONLY(&& !gameSystem->isStoryMode())) { // host: co-op can start later
 		mTexImg    = new (0x20) ResTIMG*[1];
 		mTexImg[0] = (ResTIMG*)(new (0x20) u8[size]);
 		mTexObj    = new GXTexObj[1];

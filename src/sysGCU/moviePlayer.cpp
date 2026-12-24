@@ -192,7 +192,7 @@ int MoviePlayer::play(MovieConfig* config, MoviePlayArg& arg, bool flag)
 		if (Screen::gGame2DMgr) {
 			Screen::gGame2DMgr->stopFinalFloorSound();
 		}
-		mAltNavi   = mTargetNavi;
+		PC_ONLY(p2_coop_movie_play(arg.mOrigin, arg.mMovieName, arg.mNaviID);) mAltNavi = mTargetNavi;
 		mAltCamera = mActingCamera;
 		cameraMgr->controllerLock(CAMNAVI_Both);
 		config->dump();
@@ -560,7 +560,7 @@ bool MoviePlayer::update(Controller* input1, Controller* input2)
 		}
 		return true;
 
-	case DEMOSTATE_Loading:
+	case DEMOSTATE_Loading: PC_ONLY(p2_coop_movie_begin();)
 		if (mFadeTimer > 0.0f) {
 			mFadeTimer -= sys->mDeltaTime;
 		}

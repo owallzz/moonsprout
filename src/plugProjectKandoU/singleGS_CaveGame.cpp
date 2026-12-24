@@ -156,6 +156,12 @@ void CaveState::exec(SingleGameSection* game)
 		if (navi) {
 			Vector3f naviPos = navi->getPosition();
 			Cave::randMapMgr->radarMapPartsOpen(naviPos);
+#if TARGET_PC
+			if (Navi* partner = p2_coop_partner(navi->mNaviIndex)) {
+				naviPos = partner->getPosition();
+				Cave::randMapMgr->radarMapPartsOpen(naviPos);
+			}
+#endif
 		}
 	}
 
@@ -228,7 +234,7 @@ void CaveState::draw(SingleGameSection* game, Graphics& gfx)
  */
 void CaveState::check_SMenu(SingleGameSection* game)
 {
-	Screen::gGame2DMgr->setGamePad(game->mControllerP1);
+	Screen::gGame2DMgr->setGamePad(PC_SWITCH(p2_coop_menu_pad(game), game->mControllerP1));
 	int state = Screen::gGame2DMgr->check_SMenu();
 	switch (state) {
 	case Screen::Game2DMgr::CHECK2D_SMenu_Cancel: // unpause and resume gameplay
@@ -273,13 +279,13 @@ void CaveState::check_SMenu(SingleGameSection* game)
 	case Screen::Game2DMgr::CHECK2D_SMenu_Error:
 		// Conditions to open pause menu
 		if (!(gameSystem->isFlag(GAMESYS_DisablePause)) && moviePlayer->mDemoState == DEMOSTATE_Inactive && !gameSystem->paused()
-		    && game->mControllerP1->getButtonDown() & Controller::PRESS_START) {
+		    && PC_SWITCH(p2_coop_start_pad(game), game->mControllerP1)->getButtonDown() & Controller::PRESS_START) {
 			og::Screen::DispMemberSMenuAll disp;
 			game->setDispMemberSMenu(disp);
 			if (!Screen::gGame2DMgr->open_SMenu(disp)) {
 				return;
 			}
-			gameSystem->setPause(true, "open-sm", 3);
+			PC_ONLY(p2_coop_start_opened();) gameSystem->setPause(true, "open-sm", 3);
 			gameSystem->setMoviePause(true, "open-sm");
 		}
 		break;
